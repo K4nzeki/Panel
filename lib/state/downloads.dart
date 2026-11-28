@@ -9,6 +9,7 @@ import 'package:http/http.dart' as http;
 import '../models/entry.dart';
 import '../models/reader.dart';
 import '../services/background.dart';
+import '../services/connectivity.dart';
 import '../services/downloads.dart';
 import '../services/sources/reader_source.dart';
 import 'providers.dart';
@@ -52,7 +53,7 @@ class DownloadTask {
 }
 
 class DownloadsState {
-  const DownloadsState({
+  DownloadsState({
     this.done = const {},
     this.queue = const [],
     this.activeId,
@@ -61,10 +62,13 @@ class DownloadsState {
     this.waitingForConnection = false,
     this.failed = const {},
     this.scanned = false,
-  });
+  }) : downloadedEntryIds = {for (final d in done.values) d.entryId};
 
   /// Finished downloads by [downloadId].
   final Map<String, DownloadedChapter> done;
+
+  /// O(1) lookup for whether an entry has any downloaded chapter.
+  final Set<String> downloadedEntryIds;
 
   /// Waiting, in order (the active one first).
   final List<DownloadTask> queue;
@@ -235,13 +239,22 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
         state = state.copyWith(activeId: task.id, activeDone: 0, activeTotal: 0);
         try {
           final d = await _download(task);
+          ConnectivityService.markOnline();
+          if (ref.read(onlineProvider) != true) {
+            ref.read(onlineProvider.notifier).state = true;
+          }
           if (d != null) {
             state = state.copyWith(done: {...state.done, d.id: d});
           }
         } on _Offline {
-          state = state.copyWith(waitingForConnection: true, clearActive: true);
-          ref.read(onlineProvider.notifier).state = false;
-          return;
+          final online = await ConnectivityService.isOnline(force: true);
+          if (!online) {
+            state = state.copyWith(waitingForConnection: true, clearActive: true);
+            ref.read(onlineProvider.notifier).state = false;
+            return;
+          }
+          state = state.copyWith(
+              failed: {...state.failed, task.id: "Couldn't reach ${task.link.sourceName}."});
         } catch (e) {
           state = state.copyWith(
               failed: {...state.failed, task.id: sourceError(e, task.link.sourceName).message});
@@ -330,3 +343,37 @@ final downloadsSizeProvider = FutureProvider<int>((ref) {
   ref.watch(downloadsProvider.select((s) => s.done.length));
   return DownloadStore.usedBytes();
 });
+
+// ---------------------------------------------------------------------------
+// Auto-download new chapters (per series)
+// ---------------------------------------------------------------------------
+
+class AutoDownloadNotifier extends Notifier<Set<String>> {
+  static const _key = 'auto_download_entries_v1';
+
+  @override
+  Set<String> build() {
+    final raw = ref.read(sharedPrefsProvider).getStringList(_key) ?? const [];
+    return raw.where((s) => s.trim().isNotEmpty).toSet();
+  }
+
+  bool isEnabled(String entryId) => state.contains(entryId);
+
+  Future<void> toggle(String entryId) => set(entryId, !isEnabled(entryId));
+
+  Future<void> set(String entryId, bool on) async {
+    if (state.contains(entryId) == on) return;
+    final next = {...state};
+    if (on) {
+      next.add(entryId);
+    } else {
+      next.remove(entryId);
+    }
+    state = next;
+    await ref.read(sharedPrefsProvider).setStringList(_key, next.toList());
+  }
+}
+
+final autoDownloadProvider =
+    NotifierProvider<AutoDownloadNotifier, Set<String>>(
+        AutoDownloadNotifier.new);
