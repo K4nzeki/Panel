@@ -4,7 +4,7 @@
 /frontend-design
 ```
 
-#Reduced token consumption
+# Reduced token consumption
 ```text
 /caveman
 /ponytail
