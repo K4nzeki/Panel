@@ -1,9 +1,14 @@
 package com.readlist.panel;
 
+import android.app.KeyguardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.FeatureInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
@@ -85,6 +90,15 @@ public class MainActivity extends FlutterFragmentActivity {
                                 result.success(null);
                                 break;
                             }
+                            case "hasInternet": {
+                                result.success(hasInternetConnection());
+                                break;
+                            }
+                            case "hasDeviceCredential": {
+                                KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+                                result.success(km != null && km.isDeviceSecure());
+                                break;
+                            }
                             case "installApk": {
                                 String path = call.argument("path");
                                 File apk = new File(path);
@@ -132,5 +146,22 @@ public class MainActivity extends FlutterFragmentActivity {
             out.add(m);
         }
         return out;
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean hasInternetConnection() {
+        ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm == null) return true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Network active = cm.getActiveNetwork();
+            if (active == null) return false;
+            NetworkCapabilities caps = cm.getNetworkCapabilities(active);
+            if (caps == null) return false;
+            boolean hasInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+            boolean validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+            return hasInternet && (validated || Build.VERSION.SDK_INT < Build.VERSION_CODES.P);
+        }
+        android.net.NetworkInfo info = cm.getActiveNetworkInfo();
+        return info != null && info.isConnected();
     }
 }
