@@ -52,6 +52,12 @@ void main() {
     CoverCache.client = MockClient((_) async => http.Response('', 404));
     const url = 'https://site.test/covers/missing.jpg';
 
+    // Open the cover folder outside the fake clock first. init() is shared
+    // (memoized): if the widget started it inside the fake zone, the
+    // runAsync() below would wait on a future that only the fake zone can
+    // finish, and the test would never complete.
+    await tester.runAsync(CoverCache.init);
+
     await tester.pumpWidget(wrap(const CoverImage(
         url: url, title: 'omniscient reader', width: 60, height: 90)));
     // Let the (fake) download finish outside the test's fake clock.
