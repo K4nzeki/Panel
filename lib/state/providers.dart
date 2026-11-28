@@ -465,12 +465,13 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
       if (!ref.mounted || !ref.read(onlineProvider)) return;
       try {
         final provider = chaptersProvider(id);
-        if (ref.exists(provider)) {
-          await ref.read(provider.notifier).refresh();
+        final notifier = ref.read(provider.notifier);
+        if (ref.read(provider).loading) {
+          // Just opened (or already loading): its own fetch is the one
+          // request; wait for it.
+          await notifier.settled();
         } else {
-          // Opening it loads the saved list, then a fresh one (one request).
-          ref.read(provider);
-          await ref.read(provider.notifier).settled();
+          await notifier.refresh();
         }
       } catch (_) {}
     }
