@@ -14,7 +14,7 @@ flutter analyze
 flutter test
 ```
 
-Needs Flutter 3.32 or newer (`flutter --version`).
+Needs Flutter 3.29 or newer (`flutter --version`).
 
 ## Versioning
 
@@ -26,7 +26,7 @@ from it. The format is `MAJOR.MINOR.PATCH+BUILD`. Bump it in every release:
 |---|---|---|
 | Major update: big redesign, breaking change (old data or links need migrating) | +1.0.0 | 3.0.0+13 |
 | Minor update: a new feature | +0.1.0 | 2.2.0+13 |
-| Bugs & errors fixed only | +0.0.1 | 2.1.2+13 |
+| Bugs & erros fixed only | +0.0.1 | 2.1.2+13 |
 
 - A bigger bump resets the numbers after it to 0 (2.1.1 → 2.2.0, not 2.2.1).
 - If a release has a mix of changes, use the biggest one.
@@ -34,9 +34,8 @@ from it. The format is `MAJOR.MINOR.PATCH+BUILD`. Bump it in every release:
   Android refuses to install an update whose build number isn't higher than
   the installed one.
 
-Current: **2.6.0+17**. New: auto-download new chapters per series (series page and chapter menu), Incognito sources (left out of search, reading leaves no history or Stats, only the resume spot is kept; "Read privately" in Discover), Hide Lock (PIN to hide titles or whole lists, optionally the whole app), reading time shown as hrs:mins on Stats, sort by unread count, reader tap zones (automatic, left/right, L shape, top/bottom, off) and one pinch / double-tap zoom over the whole reader. Fixed: the false "offline" notice on networks Android hadn't validated (it now checks for itself and re-checks until the connection is back), sort direction ("Oldest first" / "Title A–Z" could open reversed), covers lost offline after their link changed. Faster: lazy tabs and off-thread list loading at launch, coalesced list saves, reader downloads only the pages near you, batched background writes and no checks on low battery, spring motion, 0 ms press feedback and continuous (superellipse) corners.
-
-Previous: **2.5.0+16** — New performance and reader enhancements: startup speed and loading screen optimization with deferred background initialization, strict concurrency limits and rate-limiting on network requests and background cover scanning to prevent FPS drops and phone heating, optimized update and cover discovery with batching and timestamps, lazy chapter loading during reading with aggressive off-screen cache eviction to conserve RAM and GPU, refined reader tapping zones (left/right tap for page turning, center tap for toggling UI/controls), enhanced pinch-to-zoom support with smooth panning and double-tap reset, persistent cover art across quits and logins, tactile UI interactions with smooth continuous corners (squircles), momentum/inertial glide and rubber-band edge resistance scroll physics.
+Current: **2.4.0+15**. New performance and reader enhancements: startup speed and loading screen optimization with deferred background initialization, strict concurrency limits and rate-limiting on network requests and background cover scanning to prevent FPS drops and phone heating, optimized update and cover discovery with batching and timestamps, lazy chapter loading during reading with aggressive off-screen cache eviction to conserve RAM and GPU, refined reader tapping zones (left/right tap for page turning, center tap for toggling UI/controls), enhanced pinch-to-zoom support with smooth panning and double-tap reset, persistent cover art across quits and logins, tactile UI interactions with smooth continuous corners (squircles), momentum/inertial glide and rubber-band edge resistance scroll physics.
+Current: **2.5.0+16**. New performance and reader enhancements: startup speed and loading screen optimization with deferred background initialization, strict concurrency limits and rate-limiting on network requests and background cover scanning to prevent FPS drops and phone heating, optimized update and cover discovery with batching and timestamps, lazy chapter loading during reading with aggressive off-screen cache eviction to conserve RAM and GPU, refined reader tapping zones (left/right tap for page turning, center tap for toggling UI/controls), enhanced pinch-to-zoom support with smooth panning and double-tap reset, persistent cover art across quits and logins, tactile UI interactions with smooth continuous corners (squircles), momentum/inertial glide and rubber-band edge resistance scroll physics.
 
 Previous: **2.4.0+15** — Updates moved from the bottom bar to a bell
 at the top of Library, To Read, Discover and Stats; Discover browses and

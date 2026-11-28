@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart' show kTouchSlop;
 import 'package:flutter/physics.dart';
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart';
@@ -35,16 +34,22 @@ abstract final class AppMotion {
   static bool reduceMotion(BuildContext context) =>
       MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
+  /// Continuous-curvature (squircle) border shape.
+  static ContinuousRectangleBorder squircle(
     double radius, {
     BorderSide side = BorderSide.none,
   }) =>
+      ContinuousRectangleBorder(
         borderRadius: BorderRadius.circular(radius),
         side: side,
       );
 
+  /// Continuous-curvature (squircle) shape with custom [BorderRadiusGeometry].
+  static ContinuousRectangleBorder squircleBorder(
     BorderRadiusGeometry borderRadius, {
     BorderSide side = BorderSide.none,
   }) =>
+      ContinuousRectangleBorder(
         borderRadius: borderRadius,
         side: side,
       );
@@ -65,6 +70,8 @@ class SquircleClip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (radius <= 0) return child;
+    return ClipPath(
+      clipper: ShapeBorderClipper(shape: AppMotion.squircle(radius)),
       child: child,
     );
   }
@@ -100,20 +107,11 @@ class _TactilePressState extends State<TactilePress>
     value: 1.0,
   );
   bool _down = false;
-  Offset? _downAt;
 
   @override
   void dispose() {
     _controller.dispose();
     super.dispose();
-  }
-
-  /// The finger moved off like a scroll or swipe: let go of the press, so a
-  /// card doesn't stay pushed in while the list scrolls under the finger.
-  void _onMove(PointerMoveEvent e) {
-    final at = _downAt;
-    if (!_down || at == null) return;
-    if ((e.position - at).distance > kTouchSlop) _onUp();
   }
 
   void _animateTo(double target) {
@@ -132,9 +130,9 @@ class _TactilePressState extends State<TactilePress>
     _controller.animateWith(sim);
   }
 
+  void _onDown(PointerDownEvent _) {
     if (!widget.enabled || _down) return;
     _down = true;
-    _downAt = e.position;
     _animateTo(widget.pressedScale);
   }
 
@@ -149,7 +147,6 @@ class _TactilePressState extends State<TactilePress>
     return Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: _onDown,
-      onPointerMove: _onMove,
       onPointerUp: (_) => _onUp(),
       onPointerCancel: (_) => _onUp(),
       child: AnimatedBuilder(

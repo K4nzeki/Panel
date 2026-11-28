@@ -116,42 +116,8 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
   @override
   Future<List<Entry>> build() async {
     _lifecycle?.dispose();
-    _lifecycle = AppLifecycleListener(
-      onResume: () {
-        _foreground = true;
-        if (!ref.read(onlineProvider)) {
-          _offlineAttempt = 0;
-          _scheduleOfflineRetry();
-        }
-        unawaited(refresh());
-      },
-      // Leaving the app: write what's waiting now (the OS may kill it), and
-      // stop looking for the connection until it's back on screen.
-      onHide: () {
-        _foreground = false;
-        _offlineRetry?.cancel();
-        _flushToDisk();
-      },
-      onPause: _flushToDisk,
-      onDetach: _flushToDisk,
-    );
-    ref.onDispose(() {
-      _lifecycle?.dispose();
-      _offlineRetry?.cancel();
-      _flushToDisk();
-    });
-
-    // Marked offline: check again now and then (5 s, 10 s, 20 s … at most
-    // every minute) while the app is open, so the offline icon and toast
-    // never stay stuck after the connection is back.
-    ref.listen<bool>(onlineProvider, (_, online) {
-      _offlineRetry?.cancel();
-      if (online) {
-        _offlineAttempt = 0;
-      } else {
-        _scheduleOfflineRetry();
-      }
-    });
+    _lifecycle = AppLifecycleListener(onResume: () => unawaited(refresh()));
+    ref.onDispose(() => _lifecycle?.dispose());
 
     // Re-register extension cover headers/fetchers once native extensions load.
     ref.listen(readerSourcesProvider, (_, _) {
@@ -159,14 +125,13 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     });
 
     final prefs = ref.read(sharedPrefsProvider);
-    // Fold in what the background job found while the app was closed. Uses
-    // the settings main() just loaded: no extra round trip before the list
-    // shows (patches written after that are picked up on the next resume).
-    final startup = await LocalStore.loadForStartup(prefs);
-    var saved = startup.entries;
+    // Fold in what the background job found while the app was closed.
+    final baseList = await LocalStore.readEntriesFast(prefs);
+    final patches = await LocalStore.takeBackgroundPatches();
+    var saved = patches.isEmpty ? baseList : LocalStore.applyPatches(baseList, patches);
     final repaired = _repairCoverLinks(saved);
     final restored = _restoreRememberedCovers(repaired);
-    final mutated = startup.patched ||
+    final mutated = patches.isNotEmpty ||
         !identical(repaired, saved) ||
         !identical(restored, repaired);
     saved = restored;
@@ -203,35 +168,8 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
 
   void _set(List<Entry> list) {
     state = AsyncData(list);
-    // Coalesced: a burst of changes (reading, imports) is saved once.
-    LocalStore.writeEntriesSoon(list);
+    unawaited(LocalStore.writeEntries(list));
     _saveCovers(list);
-  }
-
-  bool _foreground = true;
-  Timer? _offlineRetry;
-  int _offlineAttempt = 0;
-
-  void _scheduleOfflineRetry() {
-    _offlineRetry?.cancel();
-    if (!_foreground) return;
-    _offlineRetry =
-        Timer(ConnectivityService.retryDelay(_offlineAttempt++), () async {
-      if (!ref.mounted || !_foreground || ref.read(onlineProvider)) return;
-      final online = await ConnectivityService.isOnline(force: true);
-      if (!ref.mounted) return;
-      if (online) {
-        _setOnline(true);
-        unawaited(refresh());
-      } else {
-        _scheduleOfflineRetry();
-      }
-    });
-  }
-
-  static void _flushToDisk() {
-    unawaited(LocalStore.flushEntries());
-    unawaited(CoverCache.flushIndex());
   }
 
   String _coverUrls = '';
@@ -433,8 +371,8 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
       await Notifications.showUpdates(updates);
       if (updates.isNotEmpty) {
         await ref.read(inboxProvider.notifier).reload();
+        await _autoDownloadUpdates(updates);
       }
-      unawaited(_refreshAutoDownloads());
     } catch (e) {
       // Confirm true connectivity before flagging the app offline.
       await _reportNetworkError(e);
@@ -445,33 +383,18 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     }
   }
 
-  /// Titles with auto-download on: loads their chapter lists again (one at
-  /// a time, spaced out), so chapters that came out are queued — on MangaDex
-  /// and on extension sites alike. Runs with the new-chapter check (at most
-  /// every 5 hours, or pull-to-refresh), never in a loop of its own.
-  Future<void> _refreshAutoDownloads() async {
+  Future<void> _autoDownloadUpdates(List<SeriesUpdate> updates) async {
     if (!ref.mounted) return;
     final autoIds = ref.read(autoDownloadProvider);
     if (autoIds.isEmpty) return;
     final links = ref.read(readingLinksProvider);
     final incognito = ref.read(incognitoSourceIdsProvider);
-    var first = true;
-    for (final id in autoIds) {
-      final link = links[id];
+    for (final u in updates) {
+      if (!autoIds.contains(u.entry.id)) continue;
+      final link = links[u.entry.id];
       if (link == null || incognito.contains(link.sourceId)) continue;
-      if (!_current.any((e) => e.id == id)) continue;
-      if (!first) await Future<void>.delayed(const Duration(milliseconds: 1200));
-      first = false;
-      if (!ref.mounted || !ref.read(onlineProvider)) return;
       try {
-        final provider = chaptersProvider(id);
-        if (ref.exists(provider)) {
-          await ref.read(provider.notifier).refresh();
-        } else {
-          // Opening it loads the saved list, then a fresh one (one request).
-          ref.read(provider);
-          await ref.read(provider.notifier).settled();
-        }
+        await ref.read(chaptersProvider(u.entry.id).notifier).refresh();
       } catch (_) {}
     }
   }
@@ -1063,25 +986,12 @@ enum SortOption {
   oldest('Oldest first', Icons.hourglass_bottom_rounded),
   title('Title A–Z', Icons.sort_by_alpha_rounded),
   progress('Most chapters', Icons.trending_up_rounded),
-  unread('Most unread', Icons.mark_chat_unread_outlined),
+  unread('Unread count', Icons.mark_chat_unread_outlined),
   custom('My order', Icons.drag_indicator_rounded);
 
   const SortOption(this.label, this.icon);
   final String label;
   final IconData icon;
-
-  /// The label for the flipped order (see [ListQuery.reversed]).
-  String labelFor({required bool reversed}) => !reversed
-      ? label
-      : switch (this) {
-          recent => 'Least recent activity',
-          added => 'Added first',
-          oldest => 'Newest first',
-          title => 'Title Z–A',
-          progress => 'Fewest chapters',
-          unread => 'Fewest unread',
-          custom => label,
-        };
 
   static SortOption? tryParse(String? raw) {
     if (raw == null) return null;
@@ -1099,12 +1009,10 @@ class ListQuery {
     this.type,
     this.status,
     this.sort = SortOption.recent,
-    this.reversed = false,
+    this.sortAscending = false,
     this.grid = false,
   });
 
-  /// What a tab shows before you pick anything: To Read is a queue, so the
-  /// title saved longest ago comes first.
   factory ListQuery.defaultsFor(ListTab tab) => ListQuery(
         sort: tab == ListTab.toRead ? SortOption.oldest : SortOption.recent,
       );
@@ -1113,24 +1021,20 @@ class ListQuery {
   final EntryType? type;
   final EntryStatus? status; // library tab only
   final SortOption sort;
-
-  /// The opposite of what [sort]'s label says (tap the chosen sort again):
-  /// e.g. "Unread count" reversed puts the fewest unread first.
-  final bool reversed;
+  final bool sortAscending;
   final bool grid;
 
   bool get isFiltered => search.trim().isNotEmpty || type != null || status != null;
 
   /// Drag-to-reorder only makes sense on the full, unfiltered custom order.
-  bool get canReorder =>
-      sort == SortOption.custom && !reversed && !isFiltered && !grid;
+  bool get canReorder => sort == SortOption.custom && !isFiltered && !grid;
 
   ListQuery copyWith({
     String? search,
     Nullable<EntryType>? type,
     Nullable<EntryStatus>? status,
     SortOption? sort,
-    bool? reversed,
+    bool? sortAscending,
     bool? grid,
   }) =>
       ListQuery(
@@ -1138,22 +1042,18 @@ class ListQuery {
         type: type != null ? type.value : this.type,
         status: status != null ? status.value : this.status,
         sort: sort ?? this.sort,
-        reversed: reversed ?? this.reversed,
+        sortAscending: sortAscending ?? this.sortAscending,
         grid: grid ?? this.grid,
       );
 
-  /// Saved across restarts: filters, sort and view. Not the search text.
   Map<String, dynamic> toJson() => {
         'type': type?.label,
         'status': status?.label,
         'sort': sort.name,
-        'rev': reversed,
+        'asc': sortAscending,
         'grid': grid,
       };
 
-  /// [raw] from [toJson]. v1 saves (`asc`) had a direction flag that meant
-  /// different things per sort, so it's dropped: they open in each sort's
-  /// natural order.
   static ListQuery fromJson(Object? raw, ListTab tab) {
     final fallback = ListQuery.defaultsFor(tab);
     if (raw is! Map) return fallback;
@@ -1163,36 +1063,22 @@ class ListQuery {
           ? EntryStatus.tryParse(raw['status'] as String?)
           : null,
       sort: SortOption.tryParse(raw['sort'] as String?) ?? fallback.sort,
-      reversed: raw['rev'] == true,
+      sortAscending: raw['asc'] == true,
       grid: raw['grid'] == true,
     );
   }
-
-  @override
-  bool operator ==(Object other) =>
-      other is ListQuery &&
-      other.search == search &&
-      other.type == type &&
-      other.status == status &&
-      other.sort == sort &&
-      other.reversed == reversed &&
-      other.grid == grid;
-
-  @override
-  int get hashCode => Object.hash(search, type, status, sort, reversed, grid);
 }
 
 class ListQueryNotifier extends Notifier<ListQuery> {
   ListQueryNotifier(this.tab);
   final ListTab tab;
 
-  static String keyFor(ListTab tab) => 'list_query_v2_${tab.name}';
-  static String _oldKeyFor(ListTab tab) => 'list_query_v1_${tab.name}';
+  static String _keyFor(ListTab tab) => 'list_query_v1_${tab.name}';
 
   @override
   ListQuery build() {
     final prefs = ref.read(sharedPrefsProvider);
-    final raw = prefs.getString(keyFor(tab)) ?? prefs.getString(_oldKeyFor(tab));
+    final raw = prefs.getString(_keyFor(tab));
     if (raw == null) return ListQuery.defaultsFor(tab);
     try {
       return ListQuery.fromJson(jsonDecode(raw), tab);
@@ -1210,16 +1096,17 @@ class ListQueryNotifier extends Notifier<ListQuery> {
 
   void setSearch(String search) {
     if (state.search == search) return;
-    // Search text is only for now: it isn't saved across restarts.
+    // Search text is transient for the active session, not persisted across restarts.
     state = state.copyWith(search: search);
   }
 
-  /// Picks [sort] in its natural order; picking the sort that's already on
-  /// flips it (oldest ⇄ newest, most ⇄ fewest unread…). "My order" has one
-  /// direction only.
   void setSort(SortOption sort) {
-    final flip = sort == state.sort && sort != SortOption.custom;
-    update((q) => q.copyWith(sort: sort, reversed: flip ? !q.reversed : false));
+    // Tapping the already-selected unread sort toggles ascending/descending;
+    // selecting a fresh sort sets its natural direction.
+    final asc = sort == state.sort
+        ? !state.sortAscending
+        : (sort == SortOption.oldest || sort == SortOption.title || sort == SortOption.custom);
+    update((q) => q.copyWith(sort: sort, sortAscending: asc));
   }
 
   void toggleGrid() => update((q) => q.copyWith(grid: !q.grid));
@@ -1230,13 +1117,12 @@ class ListQueryNotifier extends Notifier<ListQuery> {
   void setType(EntryType? type) =>
       update((q) => q.copyWith(type: Nullable(type)));
 
-  void clearFilters() => update((q) => ListQuery(
-      search: '', sort: q.sort, reversed: q.reversed, grid: q.grid));
+  void clearFilters() => update(
+      (q) => ListQuery(sort: q.sort, sortAscending: q.sortAscending, grid: q.grid));
 
   void _save(ListQuery q) {
-    unawaited(ref
-        .read(sharedPrefsProvider)
-        .setString(keyFor(tab), jsonEncode(q.toJson())));
+    unawaited(
+        ref.read(sharedPrefsProvider).setString(_keyFor(tab), jsonEncode(q.toJson())));
   }
 }
 
@@ -1244,42 +1130,11 @@ final listQueryProvider =
     NotifierProvider.family<ListQueryNotifier, ListQuery, ListTab>(
         ListQueryNotifier.new);
 
-/// Chapters out that you haven't read: the new-chapter count, or what's
-/// left of the known total.
-int unreadForSort(Entry e) {
+int _unreadForSort(Entry e) {
   if (e.unreadChapters > 0) return e.unreadChapters;
   final known = e.knownChapters;
   if (known != null && known > e.chapter) return known - e.chapter;
   return 0;
-}
-
-/// Sorts [list] in place by [sort] — in the order its label says, or the
-/// opposite when [reversed]. Ties keep a stable, sensible order (most
-/// recent activity first, then title). Public for tests.
-void sortEntries(List<Entry> list, SortOption sort, {bool reversed = false}) {
-  final epoch = DateTime(0);
-  int natural(Entry a, Entry b) => switch (sort) {
-        SortOption.recent => b.activityAt.compareTo(a.activityAt),
-        SortOption.added =>
-          (b.createdAt ?? epoch).compareTo(a.createdAt ?? epoch),
-        SortOption.oldest =>
-          (a.createdAt ?? epoch).compareTo(b.createdAt ?? epoch),
-        SortOption.title =>
-          a.title.toLowerCase().compareTo(b.title.toLowerCase()),
-        SortOption.progress => b.chapter.compareTo(a.chapter),
-        SortOption.unread => unreadForSort(b).compareTo(unreadForSort(a)),
-        SortOption.custom => a.position.compareTo(b.position),
-      };
-  int tie(Entry a, Entry b) {
-    final t = b.activityAt.compareTo(a.activityAt);
-    return t != 0 ? t : a.title.toLowerCase().compareTo(b.title.toLowerCase());
-  }
-
-  final flip = reversed && sort != SortOption.custom;
-  list.sort((a, b) {
-    final n = flip ? natural(b, a) : natural(a, b);
-    return n != 0 ? n : tie(a, b);
-  });
 }
 
 /// Entries for a tab, after Hide Lock, search / filters / sort.
@@ -1304,7 +1159,37 @@ final visibleEntriesProvider =
         (e.author?.toLowerCase().contains(needle) ?? false);
   }).toList();
 
-  sortEntries(list, q.sort, reversed: q.reversed);
+  switch (q.sort) {
+    case SortOption.recent:
+      list.sort((a, b) => q.sortAscending
+          ? a.activityAt.compareTo(b.activityAt)
+          : b.activityAt.compareTo(a.activityAt));
+    case SortOption.added:
+      list.sort((a, b) => q.sortAscending
+          ? (a.createdAt ?? DateTime(0)).compareTo(b.createdAt ?? DateTime(0))
+          : (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
+    case SortOption.oldest:
+      list.sort((a, b) => q.sortAscending
+          ? (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0))
+          : (a.createdAt ?? DateTime(0)).compareTo(b.createdAt ?? DateTime(0)));
+    case SortOption.title:
+      list.sort((a, b) => q.sortAscending
+          ? b.title.toLowerCase().compareTo(a.title.toLowerCase())
+          : a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+    case SortOption.progress:
+      list.sort((a, b) => q.sortAscending
+          ? a.chapter.compareTo(b.chapter)
+          : b.chapter.compareTo(a.chapter));
+    case SortOption.unread:
+      list.sort((a, b) {
+        final ua = _unreadForSort(a);
+        final ub = _unreadForSort(b);
+        final cmp = q.sortAscending ? ua.compareTo(ub) : ub.compareTo(ua);
+        return cmp != 0 ? cmp : b.activityAt.compareTo(a.activityAt);
+      });
+    case SortOption.custom:
+      list.sort((a, b) => a.position.compareTo(b.position));
+  }
   return list;
 });
 

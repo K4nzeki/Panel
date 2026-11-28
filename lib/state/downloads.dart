@@ -343,3 +343,37 @@ final downloadsSizeProvider = FutureProvider<int>((ref) {
   ref.watch(downloadsProvider.select((s) => s.done.length));
   return DownloadStore.usedBytes();
 });
+
+// ---------------------------------------------------------------------------
+// Auto-download new chapters (per series)
+// ---------------------------------------------------------------------------
+
+class AutoDownloadNotifier extends Notifier<Set<String>> {
+  static const _key = 'auto_download_entries_v1';
+
+  @override
+  Set<String> build() {
+    final raw = ref.read(sharedPrefsProvider).getStringList(_key) ?? const [];
+    return raw.where((s) => s.trim().isNotEmpty).toSet();
+  }
+
+  bool isEnabled(String entryId) => state.contains(entryId);
+
+  Future<void> toggle(String entryId) => set(entryId, !isEnabled(entryId));
+
+  Future<void> set(String entryId, bool on) async {
+    if (state.contains(entryId) == on) return;
+    final next = {...state};
+    if (on) {
+      next.add(entryId);
+    } else {
+      next.remove(entryId);
+    }
+    state = next;
+    await ref.read(sharedPrefsProvider).setStringList(_key, next.toList());
+  }
+}
+
+final autoDownloadProvider =
+    NotifierProvider<AutoDownloadNotifier, Set<String>>(
+        AutoDownloadNotifier.new);

@@ -107,9 +107,6 @@ class AppTheme {
           base.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
     );
     final radius = BorderRadius.circular(16);
-    // Shapes are continuous-curvature (superellipse) corners: the curve
-    // eases into the straight edge, iOS-style, instead of a circular arc
-    // meeting it with a visible jump in curvature.
 
     return base.copyWith(
       textTheme: text,
@@ -127,7 +124,7 @@ class AppTheme {
         margin: EdgeInsets.zero,
         color: scheme.surfaceContainerLow,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedSuperellipseBorder(
+        shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(20),
           side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
         ),
@@ -176,19 +173,19 @@ class AppTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: const Size(64, 52),
-          shape: RoundedSuperellipseBorder(borderRadius: radius),
+          shape: RoundedRectangleBorder(borderRadius: radius),
           textStyle: text.labelLarge?.copyWith(fontSize: 15),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(64, 52),
-          shape: RoundedSuperellipseBorder(borderRadius: radius),
+          shape: RoundedRectangleBorder(borderRadius: radius),
           side: BorderSide(color: scheme.outlineVariant),
         ),
       ),
       chipTheme: base.chipTheme.copyWith(
-        shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         side: BorderSide(color: scheme.outlineVariant),
         backgroundColor: scheme.surfaceContainerLow,
         selectedColor: scheme.primary.withValues(alpha: 0.18),
@@ -199,27 +196,27 @@ class AppTheme {
         backgroundColor: scheme.surface,
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
-        shape: const RoundedSuperellipseBorder(
+        shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
         ),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: scheme.surface,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(24)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(14)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
         elevation: 2,
-        shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(18)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       ),
       listTileTheme: ListTileThemeData(
-        shape: RoundedSuperellipseBorder(borderRadius: radius),
+        shape: RoundedRectangleBorder(borderRadius: radius),
       ),
       dividerTheme: DividerThemeData(color: scheme.outlineVariant, space: 1),
     );

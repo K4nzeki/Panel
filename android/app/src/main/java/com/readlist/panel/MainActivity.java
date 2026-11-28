@@ -91,19 +91,6 @@ public class MainActivity extends FlutterFragmentActivity {
                                 break;
                             }
                             case "hasInternet": {
-                                result.success(networkState() == NET_VALIDATED);
-                                break;
-                            }
-                            case "networkState": {
-                                result.success(networkState());
-                                break;
-                            }
-                            case "hasDeviceCredential": {
-                                KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
-                                result.success(km != null && km.isDeviceSecure());
-                                break;
-                            }
-                            case "hasInternet": {
                                 result.success(hasInternetConnection());
                                 break;
                             }
@@ -159,5 +146,22 @@ public class MainActivity extends FlutterFragmentActivity {
             out.add(m);
         }
         return out;
+    }
+
+    @SuppressWarnings("deprecation")
+    private boolean hasInternetConnection() {
+        ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm == null) return true;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Network active = cm.getActiveNetwork();
+            if (active == null) return false;
+            NetworkCapabilities caps = cm.getNetworkCapabilities(active);
+            if (caps == null) return false;
+            boolean hasInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
+            boolean validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+            return hasInternet && (validated || Build.VERSION.SDK_INT < Build.VERSION_CODES.P);
+        }
+        android.net.NetworkInfo info = cm.getActiveNetworkInfo();
+        return info != null && info.isConnected();
     }
 }

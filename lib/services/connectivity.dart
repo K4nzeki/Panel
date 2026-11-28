@@ -51,19 +51,6 @@ class ConnectivityService {
     return _inFlight = f;
   }
 
-  /// What Android says about the active network, or null when it can't
-  /// say (older native side, tests).
-  static Future<NativeNetwork?> _nativeState() async {
-    try {
-      final v = await _channel
-          .invokeMethod<int>('networkState')
-          .timeout(const Duration(seconds: 2));
-      return nativeNetworkFrom(v);
-    } catch (_) {
-      return null;
-    }
-  }
-
   static Future<bool> _check() async {
     final override = probeOverride;
     if (override != null) {
@@ -75,30 +62,27 @@ class ConnectivityService {
     }
     if (kIsWeb) return true;
 
+    // On Android, ConnectivityManager gives an instant OS-level answer.
     if (Platform.isAndroid) {
+      try {
+        final hasNet = await _channel
+            .invokeMethod<bool>('hasInternet')
+            .timeout(const Duration(seconds: 2));
+        if (hasNet == false) return false;
+        if (hasNet == true) return true;
+      } catch (_) {
+        // Older native side or unit test without channel: fall back to DNS.
+      }
     }
 
     // Multi-endpoint DNS lookup fallback: succeed if ANY reliable host resolves.
+    for (final host in const ['one.one.one.one', 'dns.google', 'api.mangadex.org']) {
+      try {
+        final res = await InternetAddress.lookup(host)
+            .timeout(const Duration(seconds: 3));
+        if (res.isNotEmpty && res.first.rawAddress.isNotEmpty) return true;
+      } catch (_) {}
     }
-  }
-
-  /// Seconds to wait before asking again after the [attempt]th check that
-  /// found no connection (0-based): 5, 10, 20, 40, 60, 60… — quick to notice
-  /// the connection coming back, without polling the phone awake.
-  static Duration retryDelay(int attempt) {
-    final a = attempt < 0 ? 0 : (attempt > 4 ? 4 : attempt);
-    final s = 5 * (1 << a);
-    return Duration(seconds: s > 60 ? 60 : s);
+    return false;
   }
 }
-
-/// Android's view of the active network (see MainActivity.networkState).
-enum NativeNetwork { none, unvalidated, validated }
-
-@visibleForTesting
-NativeNetwork? nativeNetworkFrom(Object? v) => switch (v) {
-      0 => NativeNetwork.none,
-      1 => NativeNetwork.unvalidated,
-      2 => NativeNetwork.validated,
-      _ => null,
-    };

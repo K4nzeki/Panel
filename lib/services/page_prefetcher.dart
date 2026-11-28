@@ -15,11 +15,6 @@ import 'dart:async';
 /// [order] loads only those pages, in that order, instead: the reader uses
 /// it ([edgeOrder]) to get the first pages of the next chapter and the last
 /// pages of the previous one ready before you scroll into them.
-///
-/// [window] keeps it light instead: only the page you're on, the
-/// [window] pages after it and the one before are loaded; [focus] slides
-/// that window as you read. The reader uses this so a 200-page chapter
-/// doesn't download (and heat the phone) far ahead of you.
 class PagePrefetcher {
   PagePrefetcher({
     required this.count,
@@ -27,14 +22,10 @@ class PagePrefetcher {
     int start = 0,
     this.concurrency = 3,
     List<int>? order,
-    this.window,
   })  : assert(concurrency > 0),
-        assert(window == null || window >= 0),
         _load = load,
         _queue = order == null
-            ? (window == null
-                ? prefetchOrder(count, start)
-                : windowOrder(count, start, window))
+            ? prefetchOrder(count, start)
             : <int>{
                 for (final i in order)
                   if (i >= 0 && i < count) i,
@@ -42,20 +33,6 @@ class PagePrefetcher {
 
   final int count;
   final int concurrency;
-
-  /// Pages ahead of the current one to keep loaded, or null for all.
-  final int? window;
-
-  /// The pages a [window]ed prefetch wants around [current]: it, the
-  /// [window] after it, then the one before.
-  static List<int> windowOrder(int count, int current, int window) {
-    if (count <= 0) return [];
-    final c = current.clamp(0, count - 1);
-    return [
-      for (var i = c; i <= c + window && i < count; i++) i,
-      if (c - 1 >= 0) c - 1,
-    ];
-  }
   final Future<void> Function(int index) _load;
 
   final List<int> _queue;
@@ -104,45 +81,20 @@ class PagePrefetcher {
   void start() {
     if (_started || _cancelled) return;
     _started = true;
-    if (_queue.isEmpty && window == null) {
+    if (_queue.isEmpty) {
       _finish();
       return;
     }
-    _spawn();
-  }
-
-  /// Starts workers for queued pages, up to [concurrency].
-  void _spawn() {
-    if (!_started || _cancelled) return;
-    // Counted first: each worker takes a page off the queue right away.
-    final free = concurrency - _workers;
-    final n = free < _queue.length ? free : _queue.length;
+    final n = concurrency < _queue.length ? concurrency : _queue.length;
     for (var i = 0; i < n; i++) {
       _workers++;
       unawaited(_work());
     }
   }
 
-  /// Every page was tried.
-  bool get _allTried => done.length + failed.length >= count;
-
-  /// Loads [index] and the pages after it next. With a [window], the
-  /// window moves to [index]: pages that fell out of it are no longer
-  /// waiting, the new ones are queued.
+  /// Loads [index] and the pages after it next.
   void focus(int index) {
     if (_cancelled || index < 0 || index >= count) return;
-    final w = window;
-    if (w != null) {
-      _queue
-        ..clear()
-        ..addAll([
-          for (final i in windowOrder(count, index, w))
-            if (!done.contains(i) && !failed.contains(i) && !_running.contains(i))
-              i,
-        ]);
-      _spawn();
-      return;
-    }
     final ahead = [
       for (var i = index; i < count; i++)
         if (_queue.contains(i)) i,
@@ -176,11 +128,7 @@ class PagePrefetcher {
       }
     } finally {
       _workers--;
-      // A windowed prefetch just waits for the window to move; it's only
-      // finished once every page was tried (or it's cancelled).
-      if (_workers == 0 && (window == null || _cancelled || _allTried)) {
-        _finish();
-      }
+      if (_workers == 0) _finish();
     }
   }
 

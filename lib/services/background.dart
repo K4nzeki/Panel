@@ -25,14 +25,8 @@ class Background {
       _taskName,
       _taskName,
       frequency: UpdateChecker.interval,
-      // Not while the battery is low: checks wait instead of adding drain
-      // and heat when the phone can least afford it.
-      constraints: Constraints(
-        networkType: NetworkType.connected,
-        requiresBatteryNotLow: true,
-      ),
-      // update: keeps the schedule, picks up changed constraints.
-      existingWorkPolicy: ExistingPeriodicWorkPolicy.update,
+      constraints: Constraints(networkType: NetworkType.connected),
+      existingWorkPolicy: ExistingPeriodicWorkPolicy.keep,
     );
     await Notifications.init();
   }
@@ -60,9 +54,6 @@ void callbackDispatcher() {
 
       await Notifications.init();
       final checker = UpdateChecker();
-      // Findings are kept in memory and saved in batches, not one storage
-      // write per title.
-      final saver = _BatchedPatches();
       // New chapters for what you're reading (skipped if the app already
       // checked in the last 5 hours), then covers for titles missing one.
       // Progress shows as a quiet notification instead of in the app.
@@ -70,7 +61,7 @@ void callbackDispatcher() {
         try {
           final updates = await checker.run(
             entries,
-            saver.add,
+            LocalStore.addBackgroundPatch,
             onProgress: (done, total) => Notifications.showProgress(
                 Notifications.chaptersProgressId, 'Checking for new chapters',
                 done: done, total: total),
@@ -79,14 +70,13 @@ void callbackDispatcher() {
         } on UpdateOffline {
           return true; // WorkManager only runs us when online; try next time
         } finally {
-          await saver.flush();
           await Notifications.endProgress(Notifications.chaptersProgressId);
         }
       }
       try {
         await checker.fillCovers(
           await LocalStore.readEntries(),
-          saver.add,
+          LocalStore.addBackgroundPatch,
           AniListService(),
           extensions: await ExtensionCoverFinder.load(),
           onProgress: (done, total) => Notifications.showProgress(
@@ -94,7 +84,6 @@ void callbackDispatcher() {
               done: done, total: total),
         );
       } finally {
-        await saver.flush();
         await Notifications.endProgress(Notifications.coversProgressId);
       }
       return true;
@@ -102,25 +91,6 @@ void callbackDispatcher() {
       return false; // WorkManager retries later
     }
   });
-}
-
-/// Patches from one background run, saved [_every] at a time (and at the
-/// end) instead of with a storage write each.
-class _BatchedPatches {
-  static const _every = 12;
-  final _pending = <String, Map<String, dynamic>>{};
-
-  Future<void> add(String id, Map<String, dynamic> patch) async {
-    _pending[id] = {...?_pending[id], ...patch};
-    if (_pending.length >= _every) await flush();
-  }
-
-  Future<void> flush() async {
-    if (_pending.isEmpty) return;
-    final batch = Map.of(_pending);
-    _pending.clear();
-    await LocalStore.addBackgroundPatches(batch);
-  }
 }
 
 class Notifications {

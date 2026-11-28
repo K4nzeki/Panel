@@ -7,14 +7,11 @@ import 'package:flutter_riverpod/legacy.dart';
 import '../models/entry.dart';
 import '../models/reader.dart';
 import '../services/chapter_cache.dart';
-import '../services/connectivity.dart';
-import '../services/downloads.dart' show DownloadStore;
 import '../services/extension_repo.dart' show Extension;
 import '../services/sources/apk_source.dart';
 import '../services/sources/mangadex_source.dart';
 import '../services/sources/reader_source.dart';
 import '../services/sources/site_source.dart';
-import '../utils/tap_zones.dart';
 import 'downloads.dart';
 import 'extensions.dart';
 import 'providers.dart';
@@ -273,76 +270,6 @@ class ReadingLinksNotifier extends Notifier<Map<String, ReadingLink>> {
   void unlink(String entryId) => _put(entryId, null);
 }
 
-/// Titles read without a trace (see [incognitoSourceIdsProvider]): read
-/// privately from Discover (not in your list), or read from an extension
-/// marked Incognito. Their bookmark (where you stopped) is kept so you can
-/// pick up again; nothing else is recorded.
-bool isIncognitoEntry(Ref ref, String entryId) {
-  if (entryId.startsWith(privateEntryPrefix)) return true;
-  try {
-    final link = ref.read(readingLinksProvider)[entryId];
-    return link != null &&
-        ref.read(incognitoSourceIdsProvider).contains(link.sourceId);
-  } catch (_) {
-    return false;
-  }
-}
-
-/// Ids of titles opened with "Read privately" start with this.
-const privateEntryPrefix = 'incognito:';
-
-/// The id a series read privately from [sourceId] gets: the same every
-/// time, so its bookmark is found again next time you read it privately.
-String privateEntryId(String sourceId, String seriesKey) =>
-    '$privateEntryPrefix${base64Url.encode(utf8.encode('$sourceId\n$seriesKey'))}';
-
-/// Series opened with "Read privately" (from an Incognito extension in
-/// Discover) during this run of the app. Never saved and never in your
-/// list, history or Stats; only their reading link (where you stopped) is
-/// kept, under [privateEntryId].
-class PrivateEntriesNotifier extends Notifier<Map<String, Entry>> {
-  @override
-  Map<String, Entry> build() => const {};
-
-  /// The private stand-in for [series] on [source], linked to it.
-  Entry open(ReaderSource source, SourceSeries series, EntryType type) {
-    final id = privateEntryId(source.id, series.key);
-    final entry = state[id] ??
-        Entry(
-          id: id,
-          title: series.title,
-          type: type,
-          status: EntryStatus.reading,
-          chapter: 0,
-          position: 0,
-          coverUrl: series.coverUrl,
-        );
-    state = {...state, id: entry};
-    final link = ref.read(readingLinksProvider)[id];
-    if (link == null || link.sourceId != source.id) {
-      ref.read(readingLinksProvider.notifier).choose(id, source, series);
-    }
-    return entry;
-  }
-}
-
-final privateEntriesProvider =
-    NotifierProvider<PrivateEntriesNotifier, Map<String, Entry>>(
-        PrivateEntriesNotifier.new);
-
-/// [entryId] in your list, or a series being read privately.
-Entry? findEntry(WidgetRef ref, String entryId, {bool watch = false}) {
-  if (entryId.startsWith(privateEntryPrefix)) {
-    return watch
-        ? ref.watch(privateEntriesProvider.select((m) => m[entryId]))
-        : ref.read(privateEntriesProvider)[entryId];
-  }
-  final list = watch
-      ? ref.watch(entriesProvider).value
-      : ref.read(entriesProvider).value;
-  return (list ?? const <Entry>[]).where((e) => e.id == entryId).firstOrNull;
-}
-
 final readingLinksProvider =
     NotifierProvider<ReadingLinksNotifier, Map<String, ReadingLink>>(
         ReadingLinksNotifier.new);
@@ -390,8 +317,6 @@ class ReadChaptersNotifier extends Notifier<Map<String, Set<String>>> {
   /// library's chapter count forward (never back). Returns false, and does
   /// nothing, when this chapter was already recorded.
   bool finish(String entryId, ChapterInfo chapter) {
-    // Incognito: only the "where you stopped" bookmark is kept, no history.
-    if (isIncognitoEntry(ref, entryId)) return false;
     final had = state[entryId] ?? const <String>{};
     if (had.contains(chapter.key)) return false;
     // Insertion order = oldest first, so trimming drops the oldest.
@@ -567,46 +492,6 @@ final continuousScrollProvider =
         ContinuousScrollNotifier.new);
 
 // ---------------------------------------------------------------------------
-// Taps and zoom (reader settings, for every title)
-// ---------------------------------------------------------------------------
-
-/// Where taps turn pages (see [TapZones]).
-class TapZonesNotifier extends Notifier<TapZones> {
-  static const _key = 'reader_tap_zones_v1';
-
-  @override
-  TapZones build() =>
-      TapZones.fromKey(ref.read(sharedPrefsProvider).getString(_key));
-
-  void set(TapZones zones) {
-    if (state == zones) return;
-    state = zones;
-    unawaited(ref.read(sharedPrefsProvider).setString(_key, zones.key));
-  }
-}
-
-final tapZonesProvider =
-    NotifierProvider<TapZonesNotifier, TapZones>(TapZonesNotifier.new);
-
-/// Double tap zooms in (and back out). On by default. Off, single taps
-/// act at once instead of waiting a moment to see if a second one follows.
-class DoubleTapZoomNotifier extends Notifier<bool> {
-  static const _key = 'reader_double_tap_zoom_v1';
-
-  @override
-  bool build() => ref.read(sharedPrefsProvider).getBool(_key) ?? true;
-
-  void set(bool on) {
-    if (state == on) return;
-    state = on;
-    unawaited(ref.read(sharedPrefsProvider).setBool(_key, on));
-  }
-}
-
-final doubleTapZoomProvider =
-    NotifierProvider<DoubleTapZoomNotifier, bool>(DoubleTapZoomNotifier.new);
-
-// ---------------------------------------------------------------------------
 // Chapter lists (offline first)
 // ---------------------------------------------------------------------------
 
@@ -688,11 +573,7 @@ class ChaptersNotifier extends Notifier<ChapterList> {
       final source = ref.read(readerSourcesProvider).forLink(link);
       final list = await source.chapters(link.seriesKey);
       if (!_live(gen)) return;
-      // What was known until now (the saved copy, or the last fetch): new
-      // chapters are the ones it didn't have.
-      final before = state.downloadedOnly ? const <ChapterInfo>[] : state.chapters;
       state = ChapterList(chapters: list, fetchedAt: DateTime.now());
-      _autoDownload(before, list, link);
       ref.read(onlineProvider.notifier).state = true;
       unawaited(ChapterCache.write(link.sourceId, link.seriesKey, list));
       // More chapters out than we knew: the library shows them as new.
@@ -709,9 +590,7 @@ class ChaptersNotifier extends Notifier<ChapterList> {
     } catch (e) {
       if (!_live(gen)) return;
       final err = sourceError(e, link.sourceName);
-      // One site failing (down, blocked, slow) isn't the phone being
-      // offline: only say so once a real connection check agrees.
-      if (err.offline) unawaited(_confirmOffline());
+      if (err.offline) ref.read(onlineProvider.notifier).state = false;
       if (state.chapters.isNotEmpty && !state.downloadedOnly) {
         state = state.copyWith(loading: false, error: err);
       } else {
@@ -725,50 +604,6 @@ class ChaptersNotifier extends Notifier<ChapterList> {
         );
       }
     }
-  }
-
-  /// Auto-download on for this title: queues the chapters that just
-  /// appeared and you haven't read (see [chaptersToAutoDownload]).
-  void _autoDownload(
-      List<ChapterInfo> before, List<ChapterInfo> now, ReadingLink link) {
-    try {
-      if (!DownloadStore.supported) return;
-      if (!ref.read(autoDownloadProvider).contains(entryId)) return;
-      final entry = (ref.read(entriesProvider).value ?? const <Entry>[])
-          .where((e) => e.id == entryId)
-          .firstOrNull;
-      if (entry == null) return;
-      final fresh = chaptersToAutoDownload(
-        before: before,
-        now: now,
-        readUpTo: entry.chapter,
-        scanlators: link.scanlators,
-      );
-      if (fresh.isEmpty) return;
-      ref.read(downloadsProvider.notifier).enqueue(entry, link, fresh);
-    } catch (_) {
-      // Downloads not ready (or not possible here): the next check retries.
-    }
-  }
-
-  Future<void> _confirmOffline() async {
-    final online = await ConnectivityService.isOnline(force: true);
-    if (!ref.mounted) return;
-    if (online) {
-      ConnectivityService.markOnline();
-    } else {
-      ref.read(onlineProvider.notifier).state = false;
-    }
-  }
-
-  /// Waits until the current load is over (a fresh list or an error).
-  Future<ChapterList> settled() async {
-    final end = DateTime.now().add(const Duration(seconds: 40));
-    while (ref.mounted && DateTime.now().isBefore(end)) {
-      if (!state.loading) return state;
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-    }
-    return state;
   }
 
   /// Waits until there's a list to work with: the saved copy, a fresh one,

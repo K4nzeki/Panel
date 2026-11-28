@@ -7,7 +7,6 @@ import '../state/downloads.dart';
 import '../state/providers.dart';
 import '../state/reader.dart';
 import '../theme.dart';
-import '../utils/motion.dart';
 import '../utils/dates.dart';
 import 'common.dart';
 import 'entry_sheet.dart';
@@ -52,12 +51,7 @@ class EntryTile extends ConsumerWidget {
         return ok == true; // cancelled → the row slides back
       },
       onDismissed: (_) => deleteWithUndo(context, ref, entry),
-      // Presses in the moment a finger lands (no tap delay), springs back
-      // on release; a scroll that starts on it cancels it.
-      child: TactilePress(
-       pressedScale: 0.98,
-       pressedOpacity: 1.0,
-       child: Card(
+      child: Card(
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => showEntrySheet(context, entry.id),
@@ -68,7 +62,6 @@ class EntryTile extends ConsumerWidget {
                 CoverImage(
                   url: entry.coverUrl,
                   title: entry.title,
-                  entryId: entry.id,
                   width: 58,
                   height: 82,
                 ),
@@ -97,7 +90,7 @@ class EntryTile extends ConsumerWidget {
                             TagChip('×${entry.reread}',
                                 icon: Icons.replay_rounded),
                           if (ref.watch(downloadsProvider.select((s) =>
-                              s.downloadedEntryIds.contains(entry.id))))
+                              s.done.values.any((d) => d.entryId == entry.id))))
                             Tooltip(
                               message: 'Has downloaded chapters',
                               child: Icon(Icons.download_done_rounded,
@@ -145,7 +138,6 @@ class EntryTile extends ConsumerWidget {
             ),
           ),
         ),
-       ),
       ),
     );
   }
@@ -261,21 +253,14 @@ class EntryGridCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final statusColor = context.statusColors.of(entry.status);
-    return TactilePress(
-     pressedScale: 0.96,
-     pressedOpacity: 1.0,
-     child: GestureDetector(
+    return GestureDetector(
       onTap: () => showEntrySheet(context, entry.id),
-      child: ClipRSuperellipse(
+      child: ClipRRect(
         borderRadius: BorderRadius.circular(18),
         child: Stack(
           fit: StackFit.expand,
           children: [
-            CoverImage(
-                url: entry.coverUrl,
-                title: entry.title,
-                entryId: entry.id,
-                radius: 0),
+            CoverImage(url: entry.coverUrl, title: entry.title, radius: 0),
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -340,7 +325,6 @@ class EntryGridCard extends ConsumerWidget {
           ],
         ),
       ),
-     ),
     );
   }
 }

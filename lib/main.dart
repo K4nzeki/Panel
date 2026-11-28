@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -11,12 +9,9 @@ import 'state/providers.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  // Settings and the saved-cover index load side by side: covers show from
-  // the very first frame, even offline, without the two waits adding up.
-  final (prefs, _) = await (
-    SharedPreferences.getInstance(),
-    CoverCache.init(),
-  ).wait;
+  final prefs = await SharedPreferences.getInstance();
+  // Saved covers show from the very first frame, even offline.
+  await CoverCache.init();
   // New-chapter checks every 5 hours while the app is closed (Android).
   // Set up after the first frame, not before it: WorkManager and the
   // notifications plugin each take a round trip to Android, and waiting on
