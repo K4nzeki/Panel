@@ -1,14 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:flutter_riverpod/legacy.dart';
+
 
 import '../models/entry.dart';
+import '../state/privacy.dart';
 import '../state/providers.dart';
 import '../theme.dart';
 import '../utils/dates.dart';
 import '../widgets/add_title_sheet.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_card.dart';
+import '../widgets/pin_prompt.dart';
 import '../widgets/updates_button.dart';
 
 /// Library tab (everything except To Read) and the To Read tab.
@@ -31,7 +33,7 @@ class _ListScreenState extends ConsumerState<ListScreen> {
 
   bool get _isLibrary => widget.tab == ListTab.library;
 
-  StateController<ListQuery> get _query =>
+  ListQueryNotifier get _query =>
       ref.read(listQueryProvider(widget.tab).notifier);
 
   @override
@@ -77,8 +79,7 @@ class _ListScreenState extends ConsumerState<ListScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
                   child: TextField(
                     controller: _search,
-                    onChanged: (v) =>
-                        _query.state = _query.state.copyWith(search: v),
+                    onChanged: (v) => _query.setSearch(v),
                     decoration: InputDecoration(
                       hintText: _isLibrary
                           ? 'Search your library'
@@ -90,8 +91,7 @@ class _ListScreenState extends ConsumerState<ListScreen> {
                               icon: const Icon(Icons.close_rounded),
                               onPressed: () {
                                 _search.clear();
-                                _query.state =
-                                    _query.state.copyWith(search: '');
+                                _query.setSearch('');
                               },
                             ),
                     ),
@@ -173,7 +173,7 @@ class _ListScreenState extends ConsumerState<ListScreen> {
             action: OutlinedButton(
               onPressed: () {
                 _search.clear();
-                _query.state = ListQuery(sort: query.sort, grid: query.grid);
+                _query.clearFilters();
               },
               child: const Text('Clear filters'),
             ),
@@ -271,6 +271,7 @@ class _Header extends ConsumerWidget {
     final isLibrary = tab == ListTab.library;
     final controller = ref.read(listQueryProvider(tab).notifier);
     final online = ref.watch(onlineProvider);
+    final lock = ref.watch(hideLockProvider);
 
     return SliverAppBar(
       floating: true,
@@ -294,6 +295,22 @@ class _Header extends ConsumerWidget {
       ),
       actions: [
         const UpdatesButton(),
+        if (lock.enabled)
+          IconButton(
+            tooltip: lock.isLocked ? 'Show hidden titles' : 'Hide them again',
+            visualDensity: VisualDensity.compact,
+            onPressed: () {
+              if (lock.isLocked) {
+                askPin(context, ref);
+              } else {
+                ref.read(hideLockProvider.notifier).lock();
+              }
+            },
+            icon: Icon(
+                lock.isLocked ? Icons.lock_rounded : Icons.lock_open_rounded,
+                size: 20,
+                color: c.onSurfaceVariant),
+          ),
         if (!online)
           IconButton(
             tooltip: "Offline — tap to try again",
@@ -310,8 +327,7 @@ class _Header extends ConsumerWidget {
         if (total > 0) ...[
           IconButton(
             tooltip: query.grid ? 'List view' : 'Grid view',
-            onPressed: () =>
-                controller.state = controller.state.copyWith(grid: !query.grid),
+            onPressed: () => controller.toggleGrid(),
             icon: AnimatedSwitcher(
               duration: const Duration(milliseconds: 200),
               child: Icon(
@@ -321,11 +337,10 @@ class _Header extends ConsumerWidget {
             ),
           ),
           PopupMenuButton<SortOption>(
-            tooltip: 'Sort',
+            tooltip: 'Sort: ${query.sort.labelFor(reversed: query.reversed)}',
             icon: const Icon(Icons.swap_vert_rounded),
             initialValue: query.sort,
-            onSelected: (s) =>
-                controller.state = controller.state.copyWith(sort: s),
+            onSelected: (s) => controller.setSort(s),
             itemBuilder: (_) => [
               for (final s in SortOption.values)
                 PopupMenuItem(
@@ -335,11 +350,18 @@ class _Header extends ConsumerWidget {
                         size: 20,
                         color: s == query.sort ? c.primary : c.onSurfaceVariant),
                     const SizedBox(width: 12),
-                    Text(s.label,
-                        style: TextStyle(
-                            fontWeight: s == query.sort
-                                ? FontWeight.w700
-                                : FontWeight.w400)),
+                    Expanded(
+                      child: Text(
+                          s.labelFor(reversed: s == query.sort && query.reversed),
+                          style: TextStyle(
+                              fontWeight: s == query.sort
+                                  ? FontWeight.w600
+                                  : FontWeight.w400)),
+                    ),
+                    // The chosen sort: tap it again to flip the order.
+                    if (s == query.sort && s != SortOption.custom)
+                      Icon(Icons.swap_vert_rounded,
+                          size: 18, color: c.onSurfaceVariant),
                   ]),
                 ),
             ],
@@ -370,8 +392,7 @@ class _FilterBar extends ConsumerWidget {
       chips.add(ChoiceChip(
         label: const Text('All'),
         selected: query.status == null,
-        onSelected: (_) => controller.state =
-            controller.state.copyWith(status: const Nullable(null)),
+        onSelected: (_) => controller.setStatus(null),
       ));
       for (final s in EntryStatus.library) {
         final n = counts[s] ?? 0;
@@ -383,8 +404,7 @@ class _FilterBar extends ConsumerWidget {
           selectedColor: sc.of(s).withValues(alpha: 0.18),
           side: BorderSide(
               color: query.status == s ? sc.of(s) : c.outlineVariant),
-          onSelected: (sel) => controller.state = controller.state
-              .copyWith(status: Nullable(sel ? s : null)),
+          onSelected: (sel) => controller.setStatus(sel ? s : null),
         ));
       }
     }
@@ -393,8 +413,7 @@ class _FilterBar extends ConsumerWidget {
     // (String values because PopupMenuButton treats a null value as "cancelled".)
     chips.add(PopupMenuButton<String>(
       tooltip: 'Filter by type',
-      onSelected: (v) => controller.state = controller.state
-          .copyWith(type: Nullable(EntryType.tryParse(v))),
+      onSelected: (v) => controller.setType(EntryType.tryParse(v)),
       itemBuilder: (_) => [
         const PopupMenuItem(value: 'all', child: Text('All types')),
         for (final t in EntryType.values)

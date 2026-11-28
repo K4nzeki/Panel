@@ -8,7 +8,6 @@ import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../services/extension_covers.dart';
 import '../services/extension_repo.dart';
@@ -86,6 +85,8 @@ class ExtensionStoreState {
 /// repos are re-downloaded when there's a connection.
 class ExtensionStoreNotifier extends Notifier<ExtensionStoreState> {
   static const _reposKey = 'ext_repos_v1';
+  static const _reposSyncedKey = 'ext_repos_synced_v1';
+  static const _autoRefreshInterval = Duration(hours: 6);
   static const _channel = MethodChannel('com.readlist.panel/updater');
 
   static bool get supported => !kIsWeb && Platform.isAndroid;
@@ -107,16 +108,25 @@ class ExtensionStoreNotifier extends Notifier<ExtensionStoreState> {
   }
 
   Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = ref.read(sharedPrefsProvider);
     final urls = prefs.getStringList(_reposKey) ?? const <String>[];
     final cached = await _readCache();
     state = state.copyWith(repoUrls: urls, repos: {
       for (final u in urls)
         if (cached[u] case final r?) u: r,
-    });
+    }, loading: urls.isNotEmpty && cached.isEmpty);
     // Installed apps are on the phone: show them before the network answers.
     await refreshInstalled();
-    await refresh();
+    // Avoid downloading huge repo indexes on every single app launch when cached
+    // copies are still fresh (user can always pull/tap Refresh manually).
+    final lastMs = prefs.getInt(_reposSyncedKey) ?? 0;
+    final stale = DateTime.now().millisecondsSinceEpoch - lastMs >=
+        _autoRefreshInterval.inMilliseconds;
+    if (urls.isNotEmpty && (stale || cached.length < urls.length)) {
+      await refresh();
+    } else if (state.loading) {
+      state = state.copyWith(loading: false);
+    }
   }
 
   // ---- Offline copy of the repos ----
@@ -157,12 +167,17 @@ class ExtensionStoreNotifier extends Notifier<ExtensionStoreState> {
   }
 
   Future<void> _saveUrls(List<String> urls) async {
-    final prefs = await SharedPreferences.getInstance();
+    final prefs = ref.read(sharedPrefsProvider);
     await prefs.setStringList(_reposKey, urls);
   }
 
   /// Re-downloads every repo's list and re-reads what's installed.
   Future<void> refresh() async {
+    if (state.repoUrls.isEmpty) {
+      state = state.copyWith(loading: false);
+      await refreshInstalled();
+      return;
+    }
     state = state.copyWith(loading: true);
     final repos = <String, ExtRepo>{...state.repos};
     final errors = <String, String>{};
@@ -174,7 +189,12 @@ class ExtensionStoreNotifier extends Notifier<ExtensionStoreState> {
         }),
     ]);
     state = state.copyWith(repos: repos, repoErrors: errors, loading: false);
-    if (errors.length < state.repoUrls.length) unawaited(_writeCache());
+    if (errors.length < state.repoUrls.length) {
+      unawaited(_writeCache());
+      unawaited(ref
+          .read(sharedPrefsProvider)
+          .setInt(_reposSyncedKey, DateTime.now().millisecondsSinceEpoch));
+    }
     await refreshInstalled();
   }
 
@@ -387,3 +407,73 @@ class ApkExtensionsNotifier extends Notifier<ApkExtensions> {
 final apkExtensionsProvider =
     NotifierProvider<ApkExtensionsNotifier, ApkExtensions>(
         ApkExtensionsNotifier.new);
+
+// ---------------------------------------------------------------------------
+// Incognito mode per extension
+// ---------------------------------------------------------------------------
+
+/// Extensions marked **Incognito** by package name (or source id):
+/// - Excluded from search results when searching.
+/// - Can still be opened and read normally without saving entries/history
+///   to the main list/history, keeping only the last-read resume pointer.
+class IncognitoExtensionsNotifier extends Notifier<Set<String>> {
+  static const _key = 'incognito_extensions_v1';
+
+  @override
+  Set<String> build() {
+    final raw = ref.read(sharedPrefsProvider).getStringList(_key) ?? const [];
+    return raw.where((s) => s.trim().isNotEmpty).toSet();
+  }
+
+  bool isIncognito(String idOrPkg) => state.contains(idOrPkg);
+
+  Future<void> toggle(String idOrPkg) async {
+    final next = {...state};
+    if (!next.add(idOrPkg)) next.remove(idOrPkg);
+    state = next;
+    await ref.read(sharedPrefsProvider).setStringList(_key, next.toList());
+  }
+
+  Future<void> set(String idOrPkg, bool on) async {
+    if (state.contains(idOrPkg) == on) return;
+    final next = {...state};
+    if (on) {
+      next.add(idOrPkg);
+    } else {
+      next.remove(idOrPkg);
+    }
+    state = next;
+    await ref.read(sharedPrefsProvider).setStringList(_key, next.toList());
+  }
+}
+
+final incognitoExtensionsProvider =
+    NotifierProvider<IncognitoExtensionsNotifier, Set<String>>(
+        IncognitoExtensionsNotifier.new);
+
+/// Every [ReaderSource.id] currently belonging to an incognito extension
+/// (native APK source id, site source id, or explicit source id).
+final incognitoSourceIdsProvider = Provider<Set<String>>((ref) {
+  final marked = ref.watch(incognitoExtensionsProvider);
+  if (marked.isEmpty) return const {};
+  final out = <String>{...marked};
+  final apk = ref.watch(apkExtensionsProvider);
+  for (final s in apk.sources) {
+    if (marked.contains(s.pkg) || marked.contains(s.id)) {
+      out.add(s.id);
+    }
+  }
+  final store = ref.watch(extensionStoreProvider);
+  for (final e in store.extensions) {
+    if (marked.contains(e.pkg)) {
+      for (final s in e.sources) {
+        if (s.id.isNotEmpty) out.add('${ApkSource.prefix}${s.id}');
+        final u = Uri.tryParse(s.baseUrl);
+        if (u != null && u.host.isNotEmpty) {
+          out.add('site:${u.scheme}://${u.host}');
+        }
+      }
+    }
+  }
+  return out;
+});

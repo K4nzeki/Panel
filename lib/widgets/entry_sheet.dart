@@ -6,8 +6,10 @@ import 'package:url_launcher/url_launcher.dart';
 import '../models/entry.dart';
 import '../models/reader.dart';
 import '../screens/chapters_screen.dart';
+import '../services/downloads.dart' show DownloadStore;
 import '../services/mangadex.dart';
 import '../state/downloads.dart';
+import '../state/privacy.dart';
 import '../state/providers.dart';
 import '../state/reader.dart';
 import '../theme.dart';
@@ -65,7 +67,12 @@ class _EntrySheet extends ConsumerWidget {
         Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            CoverImage(url: e.coverUrl, title: e.title, width: 96, height: 136),
+            CoverImage(
+                url: e.coverUrl,
+                title: e.title,
+                entryId: e.id,
+                width: 96,
+                height: 136),
             const SizedBox(width: 16),
             Expanded(
               child: Column(
@@ -296,6 +303,27 @@ class _EntrySheet extends ConsumerWidget {
           const SectionLabel('New chapters'),
           _SourceRow(entry: e, run: run),
         ],
+
+        // ---- Auto-download (titles read in Panel) ----
+        if (DownloadStore.supported &&
+            ref.watch(readingLinksProvider.select((m) => m.containsKey(e.id))))
+          _AutoDownloadRow(entryId: e.id),
+
+        // ---- Hide Lock ----
+        if (ref.watch(hideLockProvider.select((l) => l.enabled)))
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: SwitchListTile(
+              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+              secondary: const Icon(Icons.visibility_off_outlined),
+              title: const Text('Hide with Hide Lock'),
+              subtitle: const Text('Out of sight until you unlock with your PIN'),
+              value: ref.watch(
+                  hideLockProvider.select((l) => l.isMarkedHidden(e.id))),
+              onChanged: (_) =>
+                  ref.read(hideLockProvider.notifier).toggleEntryHidden(e.id),
+            ),
+          ),
 
         // ---- Read on ----
         const SectionLabel('Where you read it'),
@@ -840,3 +868,27 @@ Future<bool?> confirm(
     ),
   );
 }
+
+/// "Download new chapters automatically" for one series.
+class _AutoDownloadRow extends ConsumerWidget {
+  const _AutoDownloadRow({required this.entryId});
+  final String entryId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final on = ref.watch(autoDownloadProvider.select((s) => s.contains(entryId)));
+    return Padding(
+      padding: const EdgeInsets.only(top: 12),
+      child: SwitchListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+        secondary: const Icon(Icons.download_for_offline_outlined),
+        title: const Text('Auto-download new chapters'),
+        subtitle: const Text('Chapters that come out are saved for offline'),
+        value: on,
+        onChanged: (v) =>
+            ref.read(autoDownloadProvider.notifier).set(entryId, v),
+      ),
+    );
+  }
+}
+

@@ -9,11 +9,12 @@ publish_to: "https://github.com/K4nzeki/Panel"
 # BUILD (after +) always goes up by 1, whatever changed: Android won't
 # install an update over a build with the same or a higher number.
 # See "Versioning" in README.md.
-version: 2.5.0+16
+version: 2.6.0+17
 
 environment:
   sdk: ">=3.7.0 <4.0.0"
-  flutter: ">=3.29.0"
+  # 3.32+: superellipse (continuous) corners — RoundedSuperellipseBorder.
+  flutter: ">=3.32.0"
 
 dependencies:
   flutter:

@@ -1,9 +1,14 @@
 package com.readlist.panel;
 
+import android.app.KeyguardManager;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.FeatureInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
@@ -85,6 +90,19 @@ public class MainActivity extends FlutterFragmentActivity {
                                 result.success(null);
                                 break;
                             }
+                            case "hasInternet": {
+                                result.success(networkState() == NET_VALIDATED);
+                                break;
+                            }
+                            case "networkState": {
+                                result.success(networkState());
+                                break;
+                            }
+                            case "hasDeviceCredential": {
+                                KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+                                result.success(km != null && km.isDeviceSecure());
+                                break;
+                            }
                             case "installApk": {
                                 String path = call.argument("path");
                                 File apk = new File(path);
@@ -132,5 +150,33 @@ public class MainActivity extends FlutterFragmentActivity {
             out.add(m);
         }
         return out;
+    }
+
+    /** No network at all: the only answer that is trusted as "offline". */
+    static final int NET_NONE = 0;
+    /** A network that says it has internet, but Android hasn't confirmed it
+     *  yet (or can't: private DNS, some carriers / Wi-Fi block its check).
+     *  Dart then checks for itself instead of calling it offline. */
+    static final int NET_UNVALIDATED = 1;
+    /** A network Android confirmed reaches the internet. */
+    static final int NET_VALIDATED = 2;
+
+    @SuppressWarnings("deprecation")
+    private int networkState() {
+        ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
+        if (cm == null) return NET_UNVALIDATED;
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+            Network active = cm.getActiveNetwork();
+            if (active == null) return NET_NONE;
+            NetworkCapabilities caps = cm.getNetworkCapabilities(active);
+            if (caps == null) return NET_UNVALIDATED;
+            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                return NET_NONE;
+            }
+            return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    ? NET_VALIDATED : NET_UNVALIDATED;
+        }
+        android.net.NetworkInfo info = cm.getActiveNetworkInfo();
+        return info != null && info.isConnected() ? NET_UNVALIDATED : NET_NONE;
     }
 }

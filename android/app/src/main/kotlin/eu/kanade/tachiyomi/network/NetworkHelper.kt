@@ -5,6 +5,7 @@ import eu.kanade.tachiyomi.network.interceptor.CloudflareInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UncaughtExceptionInterceptor
 import eu.kanade.tachiyomi.network.interceptor.UserAgentInterceptor
 import okhttp3.Cache
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import java.io.File
 import kotlin.time.Duration.Companion.minutes
@@ -28,7 +29,13 @@ class NetworkHelper(
 
     val cookieJar = AndroidCookieJar()
 
+    private val dispatcher = Dispatcher().apply {
+        maxRequests = 16
+        maxRequestsPerHost = 4
+    }
+
     private fun clientBuilder(): OkHttpClient.Builder = OkHttpClient.Builder()
+        .dispatcher(dispatcher)
         .cookieJar(cookieJar)
         .connectTimeout(30.seconds)
         .readTimeout(30.seconds)

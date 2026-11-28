@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/entry.dart';
 import 'anilist.dart';
+import 'connectivity.dart';
 import 'extension_covers.dart';
 import 'mangadex.dart';
 
@@ -28,8 +31,10 @@ class UpdateChecker {
   final MangaDexService _source;
 
   static const interval = Duration(hours: 5);
+  static const _concurrency = 2;
 
   static const _lastKey = 'updates_last_check_v2';
+  static Future<List<SeriesUpdate>>? _inFlightRun;
 
   Future<DateTime?> lastCheck() async {
     final prefs = await SharedPreferences.getInstance();
@@ -51,55 +56,95 @@ class UpdateChecker {
   /// Throws [UpdateOffline] if the connection drops before anything was
   /// checked; stops early (keeping what it saved) if it drops later.
   Future<List<SeriesUpdate>> run(List<Entry> all, PatchSaver save,
-      {void Function(int done, int total)? onProgress}) async {
+      {void Function(int done, int total)? onProgress, bool force = false}) {
+    final running = _inFlightRun;
+    if (running != null) return running;
+    final f = _run(all, save, onProgress: onProgress, force: force)
+        .whenComplete(() => _inFlightRun = null);
+    return _inFlightRun = f;
+  }
+
+  Future<List<SeriesUpdate>> _run(List<Entry> all, PatchSaver save,
+      {void Function(int done, int total)? onProgress, bool force = false}) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_lastKey, DateTime.now().millisecondsSinceEpoch);
 
+    final now = DateTime.now();
     final entries = all
         .where((e) =>
             e.status == EntryStatus.reading &&
-            e.type != EntryType.comic) // not on MangaDex
+            e.type != EntryType.comic && // not on MangaDex
+            (force ||
+                e.latestCheckedAt == null ||
+                now.difference(e.latestCheckedAt!) >= interval))
         .toList();
 
     final updates = <SeriesUpdate>[];
     var done = 0;
     var reached = false;
+    var abortedOffline = false;
+    var nextIdx = 0;
     onProgress?.call(0, entries.length);
-    for (var e in entries) {
-      onProgress?.call(done++, entries.length);
-      try {
-        if (e.sourceId == null) {
-          e = await _link(e, save);
-          await _pause();
-        }
-        final id = MangaDexService.idFrom(e.sourceId);
-        if (id == null) continue;
 
-        final latest = await _source.latestChapter(id);
-        reached = true;
-        await _pause();
-        final now = DateTime.now().toUtc().toIso8601String();
-        final patch = <String, dynamic>{'latest_checked_at': now};
-        if (latest != null && latest != e.latestChapter) {
-          patch['latest_chapter'] = latest;
-          // First check only records the number; later increases notify.
-          final before = e.latestChapter;
-          if (before != null && latest > before && latest > e.chapter) {
-            updates.add(SeriesUpdate(e, latest));
+    Future<void> worker() async {
+      while (!abortedOffline) {
+        final idx = nextIdx++;
+        if (idx >= entries.length) return;
+        var e = entries[idx];
+        try {
+          if (e.sourceId == null) {
+            e = await _link(e, save);
+            await _pause();
           }
+          final id = MangaDexService.idFrom(e.sourceId);
+          if (id == null) continue;
+
+          final latest = await _source.latestChapter(id);
+          reached = true;
+          ConnectivityService.markOnline();
+          await _pause();
+          final checkedAt = DateTime.now().toUtc().toIso8601String();
+          final patch = <String, dynamic>{'latest_checked_at': checkedAt};
+          if (latest != null && latest != e.latestChapter) {
+            patch['latest_chapter'] = latest;
+            // First check only records the number; later increases notify.
+            final before = e.latestChapter;
+            if (before != null && latest > before && latest > e.chapter) {
+              updates.add(SeriesUpdate(e, latest));
+            }
+          }
+          await save(e.id, patch);
+        } on MangaDexException catch (err) {
+          reached = true;
+          if (err.rateLimited) {
+            await Future<void>.delayed(const Duration(seconds: 6));
+          }
+        } catch (_) {
+          if (!reached) {
+            // Confirm whether the device actually lacks internet or only
+            // MangaDex is unreachable before flagging offline.
+            final online = await ConnectivityService.isOnline(force: true);
+            if (!online) {
+              abortedOffline = true;
+              return;
+            }
+            reached = true;
+          } else {
+            abortedOffline = true;
+            return;
+          }
+        } finally {
+          done++;
+          onProgress?.call(done, entries.length);
         }
-        await save(e.id, patch);
-      } on MangaDexException catch (err) {
-        reached = true;
-        if (err.rateLimited) {
-          await Future<void>.delayed(const Duration(seconds: 10));
-        }
-        // Skip this title this round.
-      } catch (_) {
-        if (!reached) throw const UpdateOffline();
-        break; // offline / timeout — try again next time
       }
     }
+
+    if (entries.isNotEmpty) {
+      final workers = _concurrency < entries.length ? _concurrency : entries.length;
+      await Future.wait([for (var i = 0; i < workers; i++) worker()]);
+    }
+    if (abortedOffline && !reached) throw const UpdateOffline();
     return updates;
   }
 

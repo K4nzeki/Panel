@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/entry.dart';
@@ -19,6 +21,8 @@ class LocalStore {
   static const _activityKey = 'activity_local_v1';
   static const _bgPatchesKey = 'entries_bg_patches_v1';
   static const _migratedKey = 'local_migrated_v1';
+  static const _readingSecondsKey = 'reading_duration_seconds_v1';
+  static const _readingDaysKey = 'reading_duration_days_v1';
 
   static Future<SharedPreferences> _prefs({bool reload = false}) async {
     final p = await SharedPreferences.getInstance();
@@ -28,21 +32,82 @@ class LocalStore {
 
   // ---- The list ----
 
-  /// The saved list with any background patches applied (doesn't consume
-  /// them; the background job uses this to see the latest state).
-  static Future<List<Entry>> readEntries() async {
-    final prefs = await _prefs(reload: true);
+  /// Fast startup read using an already-loaded [prefs] (only reloads once if
+  /// background patches might have been written by another isolate).
+  static Future<List<Entry>> readEntriesFast(SharedPreferences prefs) async {
     await _migrate(prefs);
     final list = _decodeEntries(prefs.getString(_entriesKey));
     final patches = _decodePatches(prefs.getString(_bgPatchesKey));
     return patches.isEmpty ? list : applyPatches(list, patches);
   }
 
+  /// The saved list with any background patches applied (doesn't consume
+  /// them; the background job uses this to see the latest state).
+  static Future<List<Entry>> readEntries() async {
+    final prefs = await _prefs(reload: true);
+    return readEntriesFast(prefs);
+  }
+
+  /// Startup read: the list with the background job's findings folded in
+  /// and taken (so they're applied once), from the [prefs] main() already
+  /// loaded — no extra reload round trip before the first frame. Big lists
+  /// are decoded off the UI thread so the splash screen doesn't stall.
+  /// [patched] says whether anything was folded in (the list should then be
+  /// saved again).
+  static Future<({List<Entry> entries, bool patched})> loadForStartup(
+      SharedPreferences prefs) async {
+    await _migrate(prefs);
+    final raw = prefs.getString(_entriesKey);
+    final list = (raw != null && raw.length > _isolateDecodeAt)
+        ? await compute(_decodeEntries, raw)
+        : _decodeEntries(raw);
+    final rawPatches = prefs.getString(_bgPatchesKey);
+    if (rawPatches == null) return (entries: list, patched: false);
+    await prefs.remove(_bgPatchesKey);
+    final patches = _decodePatches(rawPatches);
+    return (
+      entries: patches.isEmpty ? list : applyPatches(list, patches),
+      patched: patches.isNotEmpty,
+    );
+  }
+
+  /// Lists bigger than this (characters of JSON, roughly 300+ titles) are
+  /// decoded in a background isolate at startup.
+  static const _isolateDecodeAt = 120 * 1024;
+
   static Future<void> writeEntries(List<Entry> entries) async {
+    _pendingWrite = null;
+    _writeTimer?.cancel();
+    _writeTimer = null;
     final prefs = await _prefs();
     await prefs.setString(
         _entriesKey, jsonEncode([for (final e in entries) e.toJson()]));
   }
+
+  // Coalesced saves: reading moves progress many times a minute, and each
+  // save re-encodes the whole list. Changes within [_writeDelay] are saved
+  // once, with the latest list. [flushEntries] saves right away (the app
+  // going to the background).
+  static List<Entry>? _pendingWrite;
+  static Timer? _writeTimer;
+  static const _writeDelay = Duration(milliseconds: 600);
+
+  /// Saves [entries] soon (see [_writeDelay]); a newer list replaces one
+  /// still waiting.
+  static void writeEntriesSoon(List<Entry> entries) {
+    _pendingWrite = entries;
+    _writeTimer ??= Timer(_writeDelay, () => unawaited(flushEntries()));
+  }
+
+  /// Writes a list still waiting from [writeEntriesSoon], if any.
+  static Future<void> flushEntries() async {
+    final pending = _pendingWrite;
+    if (pending == null) return;
+    await writeEntries(pending);
+  }
+
+  @visibleForTesting
+  static bool get hasPendingWrite => _pendingWrite != null;
 
   // ---- Patches from the background job ----
 
@@ -77,6 +142,24 @@ class LocalStore {
     final all = _decodePatches(prefs.getString(_bgPatchesKey));
     all[id] = {...?all[id], ...patch};
     await prefs.setString(_bgPatchesKey, jsonEncode(all));
+  }
+
+  /// Saves several patches at once (one read and one write instead of one
+  /// each). Used by the background isolate, which checks many titles in a
+  /// row: fewer storage writes, less waking the phone up.
+  static Future<void> addBackgroundPatches(
+      Map<String, Map<String, dynamic>> patches) async {
+    if (patches.isEmpty) return;
+    final prefs = await _prefs(reload: true);
+    final all = _decodePatches(prefs.getString(_bgPatchesKey));
+    var changed = false;
+    for (final e in patches.entries) {
+      final p = withoutProgress(e.value);
+      if (p.isEmpty) continue;
+      all[e.key] = {...?all[e.key], ...p};
+      changed = true;
+    }
+    if (changed) await prefs.setString(_bgPatchesKey, jsonEncode(all));
   }
 
   /// Returns the background job's patches and clears them, so the app can
@@ -260,6 +343,41 @@ class LocalStore {
     });
   }
 
+  // ---- Active reading duration (hrs:mins) ----
+
+  static Future<int> readReadingSeconds() async {
+    final prefs = await _prefs();
+    return prefs.getInt(_readingSecondsKey) ?? 0;
+  }
+
+  static Future<int> addReadingSeconds(int seconds) async {
+    if (seconds <= 0) return readReadingSeconds();
+    final prefs = await _prefs();
+    final next = (prefs.getInt(_readingSecondsKey) ?? 0) + seconds;
+    await prefs.setInt(_readingSecondsKey, next);
+    try {
+      final days = _intMap(jsonDecode(prefs.getString(_readingDaysKey) ?? '{}'));
+      final k = localDayKey();
+      days[k] = (days[k] ?? 0) + seconds;
+      if (days.length > 550) {
+        final keys = days.keys.toList()..sort();
+        for (final old in keys.take(days.length - 550)) {
+          days.remove(old);
+        }
+      }
+      await prefs.setString(_readingDaysKey, jsonEncode(days));
+    } catch (_) {}
+    return next;
+  }
+
+  /// Formats [d] as `hrs:mins` (e.g. `0:00`, `1:05`, `12:34`).
+  static String formatReadingDuration(Duration d) {
+    final totalMins = d.inMinutes < 0 ? 0 : d.inMinutes;
+    final hrs = totalMins ~/ 60;
+    final mins = totalMins % 60;
+    return '$hrs:${mins.toString().padLeft(2, '0')}';
+  }
+
   static _Activity _activity(SharedPreferences prefs) {
     try {
       final raw = prefs.getString(_activityKey);
@@ -301,29 +419,57 @@ class LocalStore {
   /// Panel used to keep a copy of each account's list on the phone
   /// (`entries_cache_v1_<user id>`), including changes that hadn't synced.
   /// The first time this version runs, that copy becomes the local list, and
-  /// the account's Updates tab moves over too.
+  /// the account's Updates tab moves over too. Also preserves non-empty covers
+  /// if migrating or re-logging into an account cache.
   static Future<void> _migrate(SharedPreferences prefs) async {
     if (prefs.getBool(_migratedKey) == true) return;
-    if (prefs.getString(_entriesKey) == null) {
-      String? best;
-      var bestCount = -1;
-      String? bestUser;
-      for (final k in prefs.getKeys()) {
-        if (!k.startsWith('entries_cache_v1_')) continue;
-        final raw = prefs.getString(k);
-        final n = _decodeEntries(raw).length;
-        if (n > bestCount) {
-          best = raw;
-          bestCount = n;
-          bestUser = k.substring('entries_cache_v1_'.length);
+    final existing = _decodeEntries(prefs.getString(_entriesKey));
+    String? best;
+    var bestCount = -1;
+    String? bestUser;
+    final cachedCoversByTitle = <String, String>{};
+    for (final k in prefs.getKeys()) {
+      if (!k.startsWith('entries_cache_v1_')) continue;
+      final raw = prefs.getString(k);
+      final decoded = _decodeEntries(raw);
+      for (final e in decoded) {
+        final c = e.coverUrl?.trim() ?? '';
+        if (c.isNotEmpty) {
+          cachedCoversByTitle.putIfAbsent(
+              e.title.trim().toLowerCase(), () => c);
         }
       }
-      if (best != null && bestCount > 0) {
-        await prefs.setString(_entriesKey, best);
-        final inbox = prefs.getString('inbox_v1_$bestUser');
-        if (inbox != null && prefs.getString('inbox_v2') == null) {
-          await prefs.setString('inbox_v2', inbox);
-        }
+      if (decoded.length > bestCount) {
+        best = raw;
+        bestCount = decoded.length;
+        bestUser = k.substring('entries_cache_v1_'.length);
+      }
+    }
+    if (existing.isEmpty && best != null && bestCount > 0) {
+      await prefs.setString(_entriesKey, best);
+      final inbox = prefs.getString('inbox_v1_$bestUser');
+      if (inbox != null && prefs.getString('inbox_v2') == null) {
+        await prefs.setString('inbox_v2', inbox);
+      }
+    } else if (existing.isNotEmpty && cachedCoversByTitle.isNotEmpty) {
+      // Restore any covers missing on current entries from account caches.
+      var changed = false;
+      final merged = [
+        for (final e in existing)
+          if ((e.coverUrl?.trim() ?? '').isEmpty &&
+              cachedCoversByTitle[e.title.trim().toLowerCase()] != null)
+            (() {
+              changed = true;
+              return e.copyWith(
+                  coverUrl: Nullable(
+                      cachedCoversByTitle[e.title.trim().toLowerCase()]));
+            })()
+          else
+            e,
+      ];
+      if (changed) {
+        await prefs.setString(
+            _entriesKey, jsonEncode([for (final e in merged) e.toJson()]));
       }
     }
     await prefs.setBool(_migratedKey, true);

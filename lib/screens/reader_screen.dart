@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/gestures.dart' show kDoubleTapSlop, kDoubleTapTimeout;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -13,14 +14,20 @@ import '../models/entry.dart';
 import '../models/reader.dart';
 import '../services/chapter_cache.dart';
 import '../services/downloads.dart';
+import '../services/local_store.dart';
 import '../services/page_cache.dart';
 import '../services/page_prefetcher.dart';
+import '../services/reading_clock.dart';
 import '../services/sources/reader_source.dart';
 import '../state/downloads.dart';
+import '../state/extensions.dart' show incognitoSourceIdsProvider;
 import '../state/providers.dart';
 import '../state/reader.dart';
 import '../theme.dart';
+import '../utils/motion.dart';
+import '../utils/tap_zones.dart';
 import '../widgets/common.dart';
+import '../widgets/reader_zoom.dart';
 
 /// One page: a downloaded file, or an image on the source.
 class _Page {
@@ -103,15 +110,25 @@ class ReaderScreen extends ConsumerStatefulWidget {
 
 class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   /// Most chapters kept loaded in the long strip at once (when the extra
-  /// ones can be dropped without moving the screen, see [ChapterStrip]).
+  /// ones can be dropped without moving the screen, see [ChapterStrip]):
+  /// the chapter you're in plus one on each side at most (the strip needs
+  /// that to scroll across a chapter break without a jump). Only the
+  /// current chapter keeps its pages downloading ahead ([_prefetchAhead]);
+  /// its neighbours get a few edge pages, and decoded images more than one
+  /// chapter away are freed ([_evictDecodedAway]).
   static const _maxStripChapters = 3;
 
   /// A strip this long (you kept reading chapter after chapter downwards,
   /// where nothing can be dropped) starts over on the chapter you're in.
   static const _restartStripAt = 20;
 
-  /// Pages of the next / previous chapter loaded ahead of time.
-  static const _edgePages = 4;
+  /// Pages of the next / previous chapter loaded ahead of time — only once
+  /// you're near that end of the chapter ([_nearEnd]).
+  static const _edgePages = 3;
+
+  /// Pages after the one you're on kept downloaded ahead (the rest of the
+  /// chapter loads as you get to it, not all at once).
+  static const _prefetchAhead = 6;
 
   late int _index = widget.index.clamp(0, widget.order.length - 1);
   late int _startPage = widget.startPage;
@@ -196,6 +213,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   int _gen = 0;
   Timer? _saveTimer;
 
+  /// The zoom over the whole reader, and what it's doing.
+  final _zoom = GlobalKey<ReaderZoomState>();
+  bool _zoomed = false, _pinching = false;
+
+  /// Active reading time (Stats); see [ReadingClock].
+  final _clock = ReadingClock();
+
+  /// A first tap waiting to see whether a second one makes it a double tap.
+  Timer? _tapTimer;
+  Offset? _tapAt;
+
   /// Last position written, so tiny scrolls don't trigger writes.
   int _savedPage = -1;
   double _savedOffset = -1;
@@ -214,6 +242,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     // Kept for dispose(), where ref can't be used any more.
     _links = ref.read(readingLinksProvider.notifier);
     _readChapters = ref.read(readChaptersProvider.notifier);
+    _incognito = _readIncognito();
     _mode = ref.read(readingModeProvider(widget.entryId));
     // Picked in reader settings (or the library loaded the title's type).
     ref.listenManual(readingModeProvider(widget.entryId),
@@ -227,10 +256,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     // write the spot right away instead of waiting for the debounce.
     _lifecycle = AppLifecycleListener(
       onInactive: _flush,
-      onHide: _flush,
+      onHide: () {
+        _flush();
+        _stopClock();
+      },
       onPause: _flush,
       onDetach: _flush,
+      onResume: _clock.activity,
     );
+    _clock.activity();
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     // After the first frame: loading saves progress, which updates providers
     // (not allowed while the widget tree is being built).
@@ -243,6 +277,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   void dispose() {
     _lifecycle?.dispose();
     _saveTimer?.cancel();
+    _tapTimer?.cancel();
+    _stopClock();
     // Providers can't change while the tree is being torn down: save right
     // after this frame instead.
     _save(later: true);
@@ -333,6 +369,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final prefetch = PagePrefetcher(
       count: pages.length,
       start: start,
+      window: _prefetchAhead,
       load: (i) async {
         final url = pages[i].url;
         if (url != null) await _pageCache.get(url, _loadPageBytes);
@@ -420,6 +457,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     for (final seg in _strip.all) {
       _evictDecoded(seg.pages);
     }
+    _zoom.currentState?.reset(animate: false);
     setState(() {
       _pages = null;
       _active = null;
@@ -534,12 +572,56 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       });
     }
 
-    warm(_index + 1, fromEnd: false);
+    // Only near that end of the chapter: no downloads for a chapter you
+    // may never open.
+    if (_nearEnd(forward: true)) warm(_index + 1, fromEnd: false);
     // Going back is only seamless in the long strip.
-    if (!_mode.paged) warm(_index - 1, fromEnd: true);
+    if (!_mode.paged && _nearEnd(forward: false)) {
+      warm(_index - 1, fromEnd: true);
+    }
     // Chapters you moved away from don't need preloading any more.
     for (final k in _edgePrefetch.keys.toList()) {
       if (!wanted.contains(k)) _edgePrefetch.remove(k)!.cancel();
+    }
+  }
+
+  /// In the last 40% of the chapter ([forward]), or its first 3 pages.
+  bool _nearEnd({required bool forward}) {
+    final n = _pages?.length ?? 0;
+    if (n == 0) return false;
+    return forward ? _page >= (n * 0.6).floor() : _page < 3;
+  }
+
+  /// Something happened in the reader: reading time keeps counting.
+  void _activity() {
+    _clock.activity();
+    if (_clock.pending >= const Duration(minutes: 1)) _bankClock();
+  }
+
+  void _stopClock() {
+    _clock.pause();
+    _bankClock();
+  }
+
+  /// Adds the counted reading time to Stats (not for incognito reading).
+  void _bankClock() {
+    final secs = _clock.takeSeconds();
+    if (secs <= 0 || _incognito) return;
+    unawaited(LocalStore.addReadingSeconds(secs));
+  }
+
+  /// Read without a trace: no Stats time either. Worked out when the
+  /// reader opens (ref can't be used any more in dispose()).
+  late final bool _incognito;
+
+  bool _readIncognito() {
+    if (widget.entryId.startsWith(privateEntryPrefix)) return true;
+    try {
+      final link = ref.read(readingLinksProvider)[widget.entryId];
+      return link != null &&
+          ref.read(incognitoSourceIdsProvider).contains(link.sourceId);
+    } catch (_) {
+      return false;
     }
   }
 
@@ -740,6 +822,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   /// Switches layout, staying on the page you're on.
   void _applyMode(ReadingMode mode) {
     if (!mounted || mode == _mode) return;
+    _zoom.currentState?.reset(animate: false);
     final page = _page;
     final toStrip = _mode.paged && !mode.paged;
     if (mode.paged) _newPager(page);
@@ -931,6 +1014,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       return false;
     }
     if (_settling) return false;
+    if (n is ScrollUpdateNotification && n.dragDetails != null) _activity();
     final vp = n.context?.findRenderObject();
     final top =
         vp is RenderBox && vp.attached ? vp.localToGlobal(Offset.zero).dy : 0.0;
@@ -982,6 +1066,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           if (current != _page) {
             setState(() => _page = current);
             _precacheAround(current);
+            _prefetch?.focus(current);
+            _warmNeighbours();
           }
           if (moved) _scheduleSave();
           if (atEnd) _markFinished();
@@ -1003,13 +1089,20 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final pages = _pages;
     if (pages == null) return;
     final p = i.clamp(0, pages.length - 1);
+    _activity();
+    // A new page opens at its normal size.
+    _zoom.currentState?.reset(animate: false);
     if (p != _page || _pageOffset != 0) {
-      if (p != _page) _precacheAround(p);
+      if (p != _page) {
+        _precacheAround(p);
+        _prefetch?.focus(p);
+      }
       setState(() {
         _page = p;
         _pageOffset = 0;
       });
       _scheduleSave();
+      _warmNeighbours();
     }
     // The last page (or the end-of-chapter page after it) finishes it.
     if (i >= pages.length - 1) _markFinished();
@@ -1036,17 +1129,76 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   int _sideDir({required bool right}) =>
       right == (_mode == ReadingMode.pagedLtr) ? 1 : -1;
 
-  void _onTap(TapUpDetails d) {
-    if (!_mode.paged || _pages == null) return _toggleUi();
-    final w = MediaQuery.sizeOf(context).width;
-    final x = d.localPosition.dx;
-    if (x < w * 0.3) {
-      _step(_sideDir(right: false));
-    } else if (x > w * 0.7) {
-      _step(_sideDir(right: true));
-    } else {
-      _toggleUi();
+  /// A tap: with double-tap zoom on, waits a moment
+  /// ([kDoubleTapTimeout]) for a second tap close by; otherwise acts now.
+  void _onTapUp(TapUpDetails d) {
+    _activity();
+    final pos = d.localPosition;
+    if (!ref.read(doubleTapZoomProvider) || _pages == null) {
+      _singleTap(pos);
+      return;
     }
+    final first = _tapAt;
+    if (first != null && _tapTimer != null &&
+        (first - pos).distance < kDoubleTapSlop) {
+      _tapTimer?.cancel();
+      _tapTimer = null;
+      _tapAt = null;
+      // Zoomed or panned: back to the normal view. Normal: zoom in there.
+      _zoom.currentState?.toggleAt(pos);
+      unawaited(HapticFeedback.selectionClick());
+      return;
+    }
+    _tapTimer?.cancel();
+    _tapAt = pos;
+    _tapTimer = Timer(kDoubleTapTimeout, () {
+      _tapTimer = null;
+      _tapAt = null;
+      if (mounted) _singleTap(pos);
+    });
+  }
+
+  /// What a single tap at [pos] does: see [TapZones]. While zoomed in, a
+  /// tap only shows / hides the controls (no accidental page turns while
+  /// you look around a page).
+  void _singleTap(Offset pos) {
+    if (_pages == null || _zoomed) return _toggleUi();
+    final action = tapActionFor(pos, MediaQuery.sizeOf(context),
+        ref.read(tapZonesProvider),
+        paged: _mode.paged);
+    switch (action) {
+      case TapAction.menu:
+        _toggleUi();
+      case TapAction.left:
+        _turn(_mode.paged ? _sideDir(right: false) : -1);
+      case TapAction.right:
+        _turn(_mode.paged ? _sideDir(right: true) : 1);
+      case TapAction.previous:
+        _turn(-1);
+      case TapAction.next:
+        _turn(1);
+    }
+  }
+
+  /// One page (paged) or most of a screen (long strip) in reading order.
+  void _turn(int dir) {
+    if (_mode.paged) return _step(dir);
+    if (!_scroll.hasClients) return;
+    final pos = _scroll.position;
+    unawaited(_scroll.animateTo(
+        (pos.pixels + dir * pos.viewportDimension * 0.85)
+            .clamp(pos.minScrollExtent, pos.maxScrollExtent),
+        duration: const Duration(milliseconds: 240),
+        curve: Curves.easeOutCubic));
+  }
+
+  void _onZoom({required bool zoomed, required bool pinching}) {
+    _activity();
+    if (!mounted) return;
+    setState(() {
+      _zoomed = zoomed;
+      _pinching = pinching;
+    });
   }
 
   /// Keyboards (and D-pads): left / right turn pages in paged modes, up /
@@ -1055,6 +1207,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     if ((e is! KeyDownEvent && e is! KeyRepeatEvent) || _pages == null) {
       return KeyEventResult.ignored;
     }
+    _activity();
     final k = e.logicalKey;
     if (_mode.paged) {
       if (k == LogicalKeyboardKey.arrowRight) {
@@ -1109,6 +1262,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (sheet) => Consumer(builder: (sheet, ref, _) {
         final picked = ref.watch(
             readingModesProvider.select((m) => m[widget.entryId]));
@@ -1119,8 +1273,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
           Navigator.of(sheet).pop();
         }
 
+        final zones = ref.watch(tapZonesProvider);
         return SafeArea(
-          child: Column(
+          child: SingleChildScrollView(
+           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1160,8 +1316,48 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                       ref.read(continuousScrollProvider.notifier).set(v),
                 ),
               ],
+              const Divider(indent: 16, endIndent: 16),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                child: Text('Taps', style: sheet.text.titleMedium),
+              ),
+              ListTile(
+                leading: const Icon(Icons.touch_app_outlined),
+                title: const Text('Tap zones'),
+                subtitle: Text(switch (zones) {
+                  TapZones.auto => current.paged
+                      ? 'Left and right turn pages · middle shows controls'
+                      : 'Taps show the controls · scroll to read on',
+                  TapZones.sides => 'Left back · right forward · middle controls',
+                  TapZones.lShape => 'Top and left back · bottom and right forward',
+                  TapZones.topBottom => 'Top back · bottom forward · middle controls',
+                  TapZones.off => 'Every tap shows the controls',
+                }),
+                trailing: DropdownButton<TapZones>(
+                  value: zones,
+                  underline: const SizedBox.shrink(),
+                  onChanged: (z) {
+                    if (z != null) ref.read(tapZonesProvider.notifier).set(z);
+                  },
+                  items: [
+                    for (final z in TapZones.values)
+                      DropdownMenuItem(value: z, child: Text(z.label)),
+                  ],
+                ),
+              ),
+              SwitchListTile(
+                secondary: const Icon(Icons.zoom_in_rounded),
+                title: const Text('Double tap to zoom'),
+                subtitle: const Text(
+                    'Double tap zooms in there; again goes back to normal. '
+                    'Pinch to zoom any time'),
+                value: ref.watch(doubleTapZoomProvider),
+                onChanged: (v) =>
+                    ref.read(doubleTapZoomProvider.notifier).set(v),
+              ),
               const SizedBox(height: 8),
             ],
+           ),
           ),
         );
       }),
@@ -1232,6 +1428,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         controller: _pager,
         // Keeps the page on each side built, so a turn shows it at once.
         allowImplicitScrolling: true,
+        // Zoomed in (or pinching), one finger pans the page instead of
+        // turning it.
+        physics: _zoomed || _pinching
+            ? const NeverScrollableScrollPhysics()
+            : null,
         // Manga: the next page comes in from the left.
         reverse: _mode == ReadingMode.pagedRtl,
         itemCount: pages.length + 1,
@@ -1269,17 +1470,27 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             Positioned.fill(
               child: GestureDetector(
                 behavior: HitTestBehavior.opaque,
-                onTapUp: _onTap,
-                child: content,
+                onTapUp: _onTapUp,
+                // One zoom for the whole reader (pinch, pan, double tap);
+                // it never takes swipes or taps away from the pages.
+                child: ReaderZoom(
+                  key: _zoom,
+                  paged: _mode.paged,
+                  scroll: _mode.paged ? null : _scroll,
+                  onChanged: _onZoom,
+                  child: content,
+                ),
               ),
             ),
             // ---- Top bar ----
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 180),
-              top: _ui ? 0 : -140,
+            Positioned(
+              top: 0,
               left: 0,
               right: 0,
-              child: Material(
+              child: _HudSlide(
+                shown: _ui,
+                up: true,
+                child: Material(
                 color: Colors.black.withValues(alpha: 0.82),
                 child: SafeArea(
                   bottom: false,
@@ -1358,15 +1569,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                     ),
                   ]),
                 ),
-              ),
+              )),
             ),
             // ---- Bottom bar ----
-            AnimatedPositioned(
-              duration: const Duration(milliseconds: 180),
-              bottom: _ui ? 0 : -160,
+            Positioned(
+              bottom: 0,
               left: 0,
               right: 0,
-              child: Material(
+              child: _HudSlide(
+                shown: _ui,
+                up: false,
+                child: Material(
                 color: Colors.black.withValues(alpha: 0.82),
                 child: SafeArea(
                   top: false,
@@ -1420,7 +1633,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                     ]),
                   ),
                 ),
-              ),
+              )),
             ),
           ],
         ),
@@ -1472,6 +1685,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         key: ValueKey('strip:$_stripGen'),
         controller: _scroll,
         center: _centerKey,
+        // Two fingers on the screen zoom; the list holds still meanwhile.
+        physics: _pinching ? const NeverScrollableScrollPhysics() : null,
         // Builds about one screen ahead and behind, no more: pages further
         // away are disposed (their decoded images can leave memory), and
         // the next pages are already decoded by _precacheAround.
@@ -1665,32 +1880,10 @@ class _PageImage extends StatefulWidget {
   State<_PageImage> createState() => _PageImageState();
 }
 
-class _PageImageState extends State<_PageImage> with SingleTickerProviderStateMixin {
+class _PageImageState extends State<_PageImage> {
   int _attempt = 0;
   ImageStream? _stream;
   ImageStreamListener? _listener;
-  late final TransformationController _transformationController = TransformationController();
-  AnimationController? _animController;
-  Animation<Matrix4>? _animation;
-
-  void _handleDoubleTap() {
-    _animController?.dispose();
-    _animController = AnimationController(
-      vsync: this,
-      duration: const Duration(milliseconds: 220),
-    );
-    final Matrix4 begin = _transformationController.value;
-    final Matrix4 target = begin.isIdentity()
-        ? Matrix4.diagonal3Values(2.5, 2.5, 1.0)
-        : Matrix4.identity();
-    _animation = Matrix4Tween(begin: begin, end: target).animate(
-      CurvedAnimation(parent: _animController!, curve: Curves.easeOutCubic),
-    );
-    _animController!.addListener(() {
-      _transformationController.value = _animation!.value;
-    });
-    _animController!.forward();
-  }
 
   @override
   void didChangeDependencies() {
@@ -1706,8 +1899,6 @@ class _PageImageState extends State<_PageImage> with SingleTickerProviderStateMi
 
   @override
   void dispose() {
-    _animController?.dispose();
-    _transformationController.dispose();
     _unlisten();
     super.dispose();
   }
@@ -1784,14 +1975,35 @@ class _PageImageState extends State<_PageImage> with SingleTickerProviderStateMi
       errorBuilder: error,
     );
 
-    return InteractiveViewer(
-      transformationController: _transformationController,
-      minScale: 1.0,
-      maxScale: 5.0,
-      constrained: true,
-      child: GestureDetector(
-        onDoubleTap: _handleDoubleTap,
-        child: imageWidget,
+    // Zoom is the reader's (ReaderZoom over every page), not each page's:
+    // no per-page gestures here to fight the page view or the strip.
+    return imageWidget;
+  }
+}
+
+/// The reader's top / bottom bar sliding in and out with a spring (brisk,
+/// a touch of overshoot) that can turn around mid-way when you tap again.
+/// Slides by its own height, so it's fully off screen when hidden.
+class _HudSlide extends StatelessWidget {
+  const _HudSlide({required this.shown, required this.up, required this.child});
+  final bool shown;
+
+  /// Hides upwards (top bar) or downwards (bottom bar).
+  final bool up;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return SpringValue(
+      value: shown ? 0 : 1,
+      spring: AppMotion.sheetSpring,
+      child: child,
+      builder: (context, v, child) => IgnorePointer(
+        ignoring: !shown,
+        child: FractionalTranslation(
+          translation: Offset(0, up ? -v : v),
+          child: child,
+        ),
       ),
     );
   }

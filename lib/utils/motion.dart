@@ -1,0 +1,355 @@
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart' show kTouchSlop;
+import 'package:flutter/physics.dart';
+import 'package:flutter/widgets.dart';
+import 'package:material_ui/material_ui.dart';
+
+/// Tactile, iOS-inspired motion primitives and continuous-curvature shapes.
+///
+/// Every helper checks [MediaQuery.disableAnimationsOf] so users with
+/// `prefers-reduced-motion` / "Remove animations" enabled get instant,
+/// non-overshooting transitions.
+abstract final class AppMotion {
+  /// Brisk start with ~1.5% natural overshoot (`zeta = 0.8` -> `e^(-pi*0.8/0.6) ≈ 1.52%`).
+  static const SpringDescription spring = SpringDescription(
+    mass: 1.0,
+    stiffness: 380.0,
+    damping: 31.19, // 2 * 0.8 * sqrt(380) ≈ 31.19
+  );
+
+  /// Slightly softer spring for sheets, panels, and larger surfaces (~1.5% overshoot).
+  static const SpringDescription sheetSpring = SpringDescription(
+    mass: 1.0,
+    stiffness: 300.0,
+    damping: 27.71, // 2 * 0.8 * sqrt(300) ≈ 27.71
+  );
+
+  /// Critically damped spring for zoom reset and scroll settle (zero oscillation).
+  static const SpringDescription settleSpring = SpringDescription(
+    mass: 1.0,
+    stiffness: 420.0,
+    damping: 41.0, // ~1.0 damping ratio
+  );
+
+  static bool reduceMotion(BuildContext context) =>
+      MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+  /// Continuous-curvature (squircle) border: the curve eases into the
+  /// straight edge instead of meeting it with a circular arc's jump in
+  /// curvature (iOS-style corners). Same [radius] scale as a rounded
+  /// rectangle, so it can replace one directly.
+  static RoundedSuperellipseBorder squircle(
+    double radius, {
+    BorderSide side = BorderSide.none,
+  }) =>
+      RoundedSuperellipseBorder(
+        borderRadius: BorderRadius.circular(radius),
+        side: side,
+      );
+
+  /// [squircle] with its own [borderRadius] per corner.
+  static RoundedSuperellipseBorder squircleBorder(
+    BorderRadiusGeometry borderRadius, {
+    BorderSide side = BorderSide.none,
+  }) =>
+      RoundedSuperellipseBorder(
+        borderRadius: borderRadius,
+        side: side,
+      );
+}
+
+/// Clips its child using a continuous-curvature superellipse (squircle)
+/// instead of a circular arc.
+class SquircleClip extends StatelessWidget {
+  const SquircleClip({
+    super.key,
+    required this.radius,
+    required this.child,
+  });
+
+  final double radius;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    if (radius <= 0) return child;
+    return ClipRSuperellipse(
+      borderRadius: BorderRadius.circular(radius),
+      child: child,
+    );
+  }
+}
+
+/// Immediate 0 ms touchdown press feedback with interruptible spring release.
+///
+/// Triggers on [Listener.onPointerDown] (zero tap-timeout delay) and
+/// immediately retargets mid-flight on release or cancel. Respects
+/// [MediaQuery.disableAnimationsOf].
+class TactilePress extends StatefulWidget {
+  const TactilePress({
+    super.key,
+    required this.child,
+    this.pressedScale = 0.97,
+    this.pressedOpacity = 0.88,
+    this.enabled = true,
+  });
+
+  final Widget child;
+  final double pressedScale;
+  final double pressedOpacity;
+  final bool enabled;
+
+  @override
+  State<TactilePress> createState() => _TactilePressState();
+}
+
+class _TactilePressState extends State<TactilePress>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController.unbounded(
+    vsync: this,
+    value: 1.0,
+  );
+  bool _down = false;
+  Offset? _downAt;
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  /// The finger moved off like a scroll or swipe: let go of the press, so a
+  /// card doesn't stay pushed in while the list scrolls under the finger.
+  void _onMove(PointerMoveEvent e) {
+    final at = _downAt;
+    if (!_down || at == null) return;
+    if ((e.position - at).distance > kTouchSlop) _onUp();
+  }
+
+  void _animateTo(double target) {
+    if (!mounted) return;
+    if (AppMotion.reduceMotion(context)) {
+      _controller.value = target;
+      return;
+    }
+    // Interruptible: immediately start spring from current position & velocity.
+    final sim = SpringSimulation(
+      AppMotion.spring,
+      _controller.value,
+      target,
+      _controller.velocity,
+    );
+    _controller.animateWith(sim);
+  }
+
+  void _onDown(PointerDownEvent e) {
+    if (!widget.enabled || _down) return;
+    _down = true;
+    _downAt = e.position;
+    _animateTo(widget.pressedScale);
+  }
+
+  void _onUp() {
+    if (!_down) return;
+    _down = false;
+    _animateTo(1.0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: _onDown,
+      onPointerMove: _onMove,
+      onPointerUp: (_) => _onUp(),
+      onPointerCancel: (_) => _onUp(),
+      child: AnimatedBuilder(
+        animation: _controller,
+        builder: (context, child) {
+          final s = _controller.value.clamp(0.85, 1.05);
+          final range = (1.0 - widget.pressedScale).abs();
+          final t = range > 0
+              ? ((1.0 - s) / range).clamp(0.0, 1.0)
+              : 0.0;
+          final opacity = 1.0 - t * (1.0 - widget.pressedOpacity);
+          if (AppMotion.reduceMotion(context)) {
+            return Opacity(opacity: _down ? widget.pressedOpacity : 1.0, child: child);
+          }
+          return Transform.scale(
+            scale: s,
+            alignment: Alignment.center,
+            child: Opacity(opacity: opacity, child: child),
+          );
+        },
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// Interruptible spring-driven value widget (replaces fixed-duration
+/// `TweenAnimationBuilder` / `AnimatedContainer` transitions).
+class SpringValue extends StatefulWidget {
+  const SpringValue({
+    super.key,
+    required this.value,
+    required this.builder,
+    this.spring = AppMotion.spring,
+    this.child,
+  });
+
+  final double value;
+  final Widget Function(BuildContext context, double value, Widget? child) builder;
+  final SpringDescription spring;
+  final Widget? child;
+
+  @override
+  State<SpringValue> createState() => _SpringValueState();
+}
+
+class _SpringValueState extends State<SpringValue>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController.unbounded(
+    vsync: this,
+    value: widget.value,
+  );
+
+  @override
+  void didUpdateWidget(SpringValue oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.value != widget.value) {
+      if (AppMotion.reduceMotion(context)) {
+        _controller.value = widget.value;
+      } else {
+        _controller.animateWith(SpringSimulation(
+          widget.spring,
+          _controller.value,
+          widget.value,
+          _controller.velocity,
+        ));
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _controller,
+      builder: (context, child) =>
+          widget.builder(context, _controller.value, child),
+      child: widget.child,
+    );
+  }
+}
+
+/// iOS-inspired scroll physics with:
+/// - **Inertial glide:** ~0.998 per-ms velocity decay (`0.998^1000 ≈ 0.135`
+///   per second, carrying fast flicks smoothly up to ~1,000 px).
+/// - **Rubber-band edge resistance:** damped stretch (~86 px for 200 px
+///   over-pull) that springs back smoothly on release.
+/// - **Reduced-motion fallback:** disables overscroll bounce when
+///   `prefers-reduced-motion` is active.
+class PanelScrollPhysics extends BouncingScrollPhysics {
+  const PanelScrollPhysics({
+    super.parent,
+    this.reducedMotion = false,
+  });
+
+  final bool reducedMotion;
+
+  /// Reference range `R` for rubber-band resistance: with `c = 0.55` and
+  /// `R = 400`, a 200 px over-pull yields `0.55 * 200 * 400 / (400 + 110) ≈ 86.3 px`.
+  static const double _rubberConstant = 0.55;
+  static const double _rubberExtent = 400.0;
+
+  /// Per-ms velocity decay `0.998` -> `0.998^1000 ≈ 0.13506` per second.
+  static final double _dragPerSecond = math.pow(0.998, 1000).toDouble();
+
+  @override
+  PanelScrollPhysics applyTo(ScrollPhysics? ancestor) {
+    return PanelScrollPhysics(
+      parent: buildParent(ancestor),
+      reducedMotion: reducedMotion,
+    );
+  }
+
+  @override
+  double frictionFactor(double overscrollFraction) => _rubberConstant;
+
+  /// Computes the rubber-banded displacement for an unconstrained over-pull [pull].
+  static double rubberBand(double pull) {
+    final abs = pull.abs();
+    final d = (_rubberConstant * abs * _rubberExtent) /
+        (_rubberExtent + _rubberConstant * abs);
+    return pull.isNegative ? -d : d;
+  }
+
+  @override
+  double applyPhysicsToUserOffset(ScrollMetrics position, double offset) {
+    if (reducedMotion) {
+      if (!position.outOfRange) return offset;
+      return 0.0;
+    }
+    if (!position.outOfRange) return offset;
+
+    final double overscrollPastStart =
+        math.max(position.minScrollExtent - position.pixels, 0.0);
+    final double overscrollPastEnd =
+        math.max(position.pixels - position.maxScrollExtent, 0.0);
+    final double overscrollPast =
+        math.max(overscrollPastStart, overscrollPastEnd);
+
+    final bool easing = (overscrollPastStart > 0.0 && offset < 0.0) ||
+        (overscrollPastEnd > 0.0 && offset > 0.0);
+
+    if (!easing) return offset;
+
+    // Derivative of rubberBand(u) expressed in terms of current displacement y:
+    // dy/du = c * (R - y)^2 / R^2 (clamped safely below R).
+    final clampedY = overscrollPast.clamp(0.0, _rubberExtent * 0.95);
+    final ratio = (_rubberExtent - clampedY) / _rubberExtent;
+    final factor = (_rubberConstant * ratio * ratio).clamp(0.02, _rubberConstant);
+    return offset * factor;
+  }
+
+  @override
+  Simulation? createBallisticSimulation(
+      ScrollMetrics position, double velocity) {
+    if (reducedMotion) {
+      return const ClampingScrollPhysics()
+          .createBallisticSimulation(position, velocity);
+    }
+    final tolerance = toleranceFor(position);
+    if (velocity.abs() >= tolerance.velocity || position.outOfRange) {
+      return BouncingScrollSimulation(
+        spring: spring,
+        position: position.pixels,
+        velocity: velocity,
+        leadingExtent: position.minScrollExtent,
+        trailingExtent: position.maxScrollExtent,
+        tolerance: tolerance,
+        constantDeceleration: 0,
+      );
+    }
+    return null;
+  }
+
+  @override
+  double carriedMomentum(double existingVelocity) {
+    return existingVelocity.sign *
+        math.min(
+          0.000816 * math.pow(existingVelocity.abs(), 1.967).toDouble(),
+          40000.0,
+        );
+  }
+
+  /// Exposes the configured per-second inertial drag factor (`0.998^1000`).
+  static double get inertialDrag => _dragPerSecond;
+}

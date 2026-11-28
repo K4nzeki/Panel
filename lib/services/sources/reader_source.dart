@@ -117,8 +117,8 @@ SourceException sourceError(Object e, String sourceName) {
       s.contains('Failed host lookup') ||
       s.contains('ClientException') ||
       s.contains('HandshakeException')) {
-    return const SourceException(
-        "You're offline. Downloaded chapters still work.",
+    return SourceException(
+        "Couldn't reach $sourceName. Check your connection or try another source.",
         offline: true);
   }
   if (s.contains('TimeoutException')) {

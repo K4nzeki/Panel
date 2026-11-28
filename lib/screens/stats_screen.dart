@@ -4,7 +4,9 @@ import 'package:intl/intl.dart';
 
 import '../models/entry.dart';
 import '../state/providers.dart';
+import '../services/local_store.dart';
 import '../theme.dart';
+import '../utils/motion.dart';
 import '../widgets/bar_chart.dart';
 import '../widgets/common.dart';
 import '../widgets/updates_button.dart';
@@ -33,6 +35,7 @@ class StatsScreen extends ConsumerWidget {
     Future<void> refresh() async {
       ref.invalidate(chaptersPerDayProvider);
       ref.invalidate(completionsPerMonthProvider);
+      ref.invalidate(readingDurationProvider);
       await ref.read(entriesProvider.notifier).refresh();
     }
 
@@ -94,6 +97,11 @@ class StatsScreen extends ConsumerWidget {
                         color: sc.of(EntryStatus.toRead)),
                   ],
                 ),
+
+                // ---- Time spent reading (only while actually reading) ----
+                const SizedBox(height: 10),
+                _ReadingTimeTile(
+                    time: ref.watch(readingDurationProvider).value),
 
                 // ---- Last 14 days ----
                 const SectionLabel('Last 14 days'),
@@ -357,3 +365,45 @@ class _StatTile extends StatelessWidget {
     );
   }
 }
+
+/// Total active reading time as `hrs:mins`: counted only while you scroll,
+/// turn pages or tap in the reader, paused in the background or when idle.
+class _ReadingTimeTile extends StatelessWidget {
+  const _ReadingTimeTile({required this.time});
+  final Duration? time;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final shown = time == null ? '–:––' : LocalStore.formatReadingDuration(time!);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      decoration: ShapeDecoration(
+        color: c.primary.withValues(alpha: 0.08),
+        shape: AppMotion.squircle(20),
+      ),
+      child: Row(children: [
+        Icon(Icons.timer_outlined, color: c.primary, size: 22),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text('Time reading',
+              style: context.text.titleSmall),
+        ),
+        Text(
+          shown,
+          semanticsLabel: time == null
+              ? null
+              : '${time!.inHours} hours ${time!.inMinutes % 60} minutes',
+          style: context.text.titleLarge?.copyWith(
+            fontWeight: FontWeight.w600,
+            fontFeatures: const [FontFeature.tabularFigures()],
+          ),
+        ),
+        const SizedBox(width: 6),
+        Text('hrs:mins',
+            style: context.text.labelSmall?.copyWith(color: c.onSurfaceVariant)),
+      ]),
+    );
+  }
+}
+

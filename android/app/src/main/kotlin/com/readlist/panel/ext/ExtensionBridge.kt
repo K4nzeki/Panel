@@ -16,13 +16,18 @@ import io.flutter.plugin.common.MethodChannel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import java.net.UnknownHostException
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -139,52 +144,62 @@ class ExtensionBridge(context: Context) : MethodChannel.MethodCallHandler {
                 val source = sourceFor(call)
                 val page = call.argument<Number>("page")?.toInt()?.coerceAtLeast(1) ?: 1
                 val mode = call.argument<String>("mode") ?: "search"
-                val mangasPage = runExtension {
-                    when (mode) {
-                        "popular" -> source.getPopularManga(page)
-                        "latest" -> source.getLatestUpdates(page)
-                        else -> {
-                            val query = call.argument<String>("query").orEmpty()
-                            val filters = source.getFilterList()
-                            call.argument<List<*>>("filters")?.let { FilterCodec.apply(filters, it) }
-                            source.getSearchManga(page, query, filters)
+                val query = call.argument<String>("query").orEmpty()
+                val filters = call.argument<List<*>>("filters")
+                val dedupKey = "search:${source.id}:$mode:$page:$query:${filters?.hashCode() ?: 0}"
+                dedup(dedupKey) {
+                    val mangasPage = runExtension(source.id) {
+                        when (mode) {
+                            "popular" -> source.getPopularManga(page)
+                            "latest" -> source.getLatestUpdates(page)
+                            else -> {
+                                val f = source.getFilterList()
+                                filters?.let { FilterCodec.apply(f, it) }
+                                source.getSearchManga(page, query, f)
+                            }
                         }
                     }
+                    mapOf(
+                        "mangas" to mangasPage.mangas.mapNotNull { mangaToMap(source, it) },
+                        "hasNextPage" to mangasPage.hasNextPage,
+                    )
                 }
-                mapOf(
-                    "mangas" to mangasPage.mangas.mapNotNull { mangaToMap(source, it) },
-                    "hasNextPage" to mangasPage.hasNextPage,
-                )
             }
 
             "getChapterList" -> respond(result) {
                 val source = sourceFor(call)
                 val id = source.id
                 val url = requireNotNull(call.argument<String>("mangaUrl")) { "mangaUrl missing" }
-                val manga = MangaCache.get(id, url) ?: SManga.create().also {
-                    it.url = url
-                    it.title = call.argument<String>("title").orEmpty()
-                }
-                val chapters = runExtension {
-                    source.getMangaUpdate(manga, emptyList(), fetchDetails = false, fetchChapters = true).chapters
-                }
-                chapters.mapNotNull { chapter ->
-                    prepareNewChapter(source, chapter, manga)
-                    chapterToMap(source, chapter)
+                val title = call.argument<String>("title").orEmpty()
+                dedup("chapters:$id:$url") {
+                    val manga = MangaCache.get(id, url) ?: SManga.create().also {
+                        it.url = url
+                        it.title = title
+                    }
+                    val chapters = runExtension(id) {
+                        source.getMangaUpdate(manga, emptyList(), fetchDetails = false, fetchChapters = true).chapters
+                    }
+                    chapters.mapNotNull { chapter ->
+                        prepareNewChapter(source, chapter, manga)
+                        chapterToMap(source, chapter)
+                    }
                 }
             }
 
             "getPageList" -> respond(result) {
                 val source = sourceFor(call)
                 val url = requireNotNull(call.argument<String>("chapterUrl")) { "chapterUrl missing" }
-                val chapter = ChapterCache.get(source.id, url) ?: SChapter.create().also {
-                    it.url = url
-                    it.name = call.argument<String>("chapterName").orEmpty()
+                val chapterName = call.argument<String>("chapterName").orEmpty()
+                dedup("pages:${source.id}:$url") {
+                    val chapter = ChapterCache.get(source.id, url) ?: SChapter.create().also {
+                        it.url = url
+                        it.name = chapterName
+                    }
+                    val pages = runExtension(source.id) { source.getPageList(chapter) }
+                    // Extensions return pages in reading order; their index is kept
+                    // because some use it when building the image request.
+                    pages.map { mapOf("index" to it.index, "url" to it.url, "imageUrl" to it.imageUrl) }
                 }
-                val pages = runExtension { source.getPageList(chapter) }
-                // Extensions return pages in reading order; their index is kept
-                // because some use it when building the image request.
-                pages.map { mapOf("index" to it.index, "url" to it.url, "imageUrl" to it.imageUrl) }
             }
 
             "fetchImage" -> respond(result) {
@@ -195,7 +210,7 @@ class ExtensionBridge(context: Context) : MethodChannel.MethodCallHandler {
                     url = call.argument<String>("url").orEmpty(),
                     imageUrl = call.argument<String>("imageUrl")?.takeIf { it.isNotBlank() },
                 )
-                runExtension {
+                runExtension(source.id) {
                     if (page.imageUrl.isNullOrBlank()) page.imageUrl = source.getImageUrl(page)
                     source.getImage(page).use { response ->
                         val body = response.body
@@ -210,7 +225,9 @@ class ExtensionBridge(context: Context) : MethodChannel.MethodCallHandler {
 
             "getFilterList" -> respond(result) {
                 val source = sourceFor(call)
-                runExtension { FilterCodec.encode(source.getFilterList()) }
+                dedup("filters:${source.id}") {
+                    runExtension(source.id) { FilterCodec.encode(source.getFilterList()) }
+                }
             }
 
             else -> result.notImplemented()
@@ -230,9 +247,38 @@ class ExtensionBridge(context: Context) : MethodChannel.MethodCallHandler {
             ?: throw NotFound("This source's extension isn't installed or trusted")
     }
 
-    /** Runs extension code on the IO dispatcher with an overall time limit. */
-    private suspend fun <T> runExtension(block: suspend () -> T): T =
-        withContext(Dispatchers.IO) { withTimeout(EXTENSION_TIMEOUT) { block() } }
+    /** Runs extension code on the IO dispatcher with bounded concurrency and an overall time limit. */
+    private suspend fun <T> runExtension(sourceId: Long? = null, block: suspend () -> T): T =
+        globalSemaphore.withPermit {
+            val perSource = sourceId?.let {
+                sourceSemaphores.computeIfAbsent(it) { Semaphore(MAX_CONCURRENT_PER_SOURCE) }
+            }
+            if (perSource != null) {
+                perSource.withPermit {
+                    withContext(Dispatchers.IO) { withTimeout(EXTENSION_TIMEOUT) { block() } }
+                }
+            } else {
+                withContext(Dispatchers.IO) { withTimeout(EXTENSION_TIMEOUT) { block() } }
+            }
+        }
+
+    /** Deduplicates identical in-flight extension requests so parallel callers share one network call. */
+    @Suppress("UNCHECKED_CAST")
+    private suspend fun <T> dedup(key: String, block: suspend () -> T): T {
+        val existing = inFlight[key]
+        if (existing != null) return existing.await() as T
+        val created = scope.async { block() }
+        val raced = inFlight.putIfAbsent(key, created)
+        if (raced != null) {
+            created.cancel()
+            return raced.await() as T
+        }
+        return try {
+            created.await()
+        } finally {
+            inFlight.remove(key, created)
+        }
+    }
 
     /** Runs [block] in the background and answers Dart on the main thread. */
     private fun respond(result: MethodChannel.Result, block: suspend () -> Any?) {
@@ -376,6 +422,12 @@ class ExtensionBridge(context: Context) : MethodChannel.MethodCallHandler {
         const val CHANNEL = "com.readlist.panel/extensions"
         private const val TAG = "PanelExt"
         private val EXTENSION_TIMEOUT = 60.seconds
+        private const val MAX_CONCURRENT_GLOBAL = 4
+        private const val MAX_CONCURRENT_PER_SOURCE = 2
+
+        private val globalSemaphore = Semaphore(MAX_CONCURRENT_GLOBAL)
+        private val sourceSemaphores = ConcurrentHashMap<Long, Semaphore>()
+        private val inFlight = ConcurrentHashMap<String, Deferred<Any?>>()
 
         // Last line of defence: anything that still escapes a call (extension
         // code is third-party) is logged instead of force-closing Panel.

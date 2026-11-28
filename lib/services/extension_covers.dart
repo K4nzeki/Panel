@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:html/dom.dart' as dom;
@@ -9,6 +10,7 @@ import 'cover_cache.dart';
 import 'extension_repo.dart';
 import 'mangadex.dart' show normalizeTitle;
 import 'sources/reader_source.dart';
+import 'sources/site_source.dart';
 
 /// Finds a cover on the sites of the extensions you installed, for titles
 /// AniList and MangaDex don't have.
@@ -33,6 +35,9 @@ class ExtensionCoverFinder {
 
   final List<ExtSource> _sources;
   final http.Client _client;
+  final Map<String, Future<String?>> _inFlight = {};
+  final Map<String, DateTime> _siteCooldown = {};
+  static const _cooldownDuration = Duration(minutes: 10);
 
   bool get isNotEmpty => _sources.isNotEmpty;
 
@@ -94,27 +99,50 @@ class ExtensionCoverFinder {
   }
 
   /// A cover URL for [title], or null if no site has an exact match.
-  Future<String?> find(String title) async {
+  /// Deduplicates concurrent lookups for the same title and skips sites
+  /// recently observed to be down/blocked during this session.
+  Future<String?> find(String title) {
     final key = normalizeTitle(title);
-    if (key.isEmpty) return null;
+    if (key.isEmpty || _sources.isEmpty) return Future.value(null);
+    return _inFlight[key] ??= _find(title, key).whenComplete(() {
+      _inFlight.remove(key);
+    });
+  }
+
+  Future<String?> _find(String title, String key) async {
+    final now = DateTime.now();
     for (final s in _sources.take(_maxSitesPerTitle)) {
+      final origin = _origin(s.baseUrl);
+      final until = _siteCooldown[origin];
+      if (until != null && now.isBefore(until)) continue;
+
       final base = s.baseUrl.endsWith('/')
           ? s.baseUrl.substring(0, s.baseUrl.length - 1)
           : s.baseUrl;
       final q = Uri.encodeQueryComponent(title);
-      // Madara's manga search first, then the plain WordPress search.
+      // Madara's manga search first; only try plain WordPress search if the
+      // first page wasn't a recognized theme or didn't respond.
       for (final url in ['$base/?s=$q&post_type=wp-manga', '$base/?s=$q']) {
         try {
           final uri = Uri.parse(url);
           final res = await _client.get(uri, headers: const {
             'User-Agent': _ua,
             'Accept': 'text/html,application/xhtml+xml',
-          }).timeout(const Duration(seconds: 8));
-          if (res.statusCode != 200) break; // blocked or no search page
-          final cover = pickCover(html_parser.parse(res.body), key, uri);
+          }).timeout(const Duration(seconds: 6));
+          if (res.statusCode == 403 || res.statusCode == 503 || res.statusCode == 429) {
+            _siteCooldown[origin] = DateTime.now().add(_cooldownDuration);
+            break;
+          }
+          if (res.statusCode != 200) break;
+          final doc = html_parser.parse(res.body);
+          final cover = pickCover(doc, key, uri);
           if (cover != null) return cover;
-          await Future<void>.delayed(const Duration(milliseconds: 200));
+          // If this site already answered with a supported theme's empty
+          // search page, no need to hit it a second time.
+          if (SiteSource.isSupportedSite(doc)) break;
+          await Future<void>.delayed(const Duration(milliseconds: 180));
         } catch (_) {
+          _siteCooldown[origin] = DateTime.now().add(_cooldownDuration);
           break; // site down or too slow: next site
         }
       }
