@@ -10,6 +10,7 @@ import '../services/cover_cache.dart';
 import '../services/mangadex.dart';
 import '../services/sources/mangadex_source.dart';
 import '../services/sources/reader_source.dart';
+import '../state/extensions.dart' show incognitoSourceIdsProvider;
 import '../state/providers.dart';
 import '../state/reader.dart';
 import '../theme.dart';
@@ -158,16 +159,24 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
   /// Loads the next page, if there is one. Safe to call often.
   Future<void> loadMore() async {
     if (_loading || !_hasMore) return;
+    final q = _shownQuery;
+    // Searching every source: ones marked Incognito stay out of the results
+    // (open that one source to search it on purpose).
+    final hidden = widget.allSources && q.isNotEmpty
+        ? ref.read(incognitoSourceIdsProvider)
+        : const <String>{};
     final active = [
       for (final s in _sources)
-        if (s is BrowsableSource && !_done.contains(s.id)) s,
+        if (s is BrowsableSource &&
+            !_done.contains(s.id) &&
+            !hidden.contains(s.id))
+          s,
     ];
     if (active.isEmpty) {
       setState(() => _hasMore = false);
       return;
     }
     final id = _requestId;
-    final q = _shownQuery;
     final page = _page + 1;
     setState(() {
       _loading = true;
@@ -572,6 +581,18 @@ Future<void> showSourceSeriesPreview(
         if (context.mounted) await deleteWithUndo(context, ref, entry);
       }
 
+      final incognito =
+          ref.watch(incognitoSourceIdsProvider).contains(source.id);
+
+      /// Opens the series' chapters without adding it to your list.
+      Future<void> readPrivately() async {
+        final entry = ref
+            .read(privateEntriesProvider.notifier)
+            .open(source, series, _guessType(source.lang));
+        Navigator.of(sheetContext).pop();
+        if (context.mounted) await openChapters(context, entry.id);
+      }
+
       Future<void> readHere(Entry entry) async {
         if (linkedHere) {
           // Already read from here: still fill in a missing / broken cover.
@@ -651,7 +672,22 @@ Future<void> showSourceSeriesPreview(
               icon: const Icon(Icons.bookmark_remove_outlined),
               label: const Text('Remove from list'),
             ),
-          ] else
+          ] else ...[
+            if (incognito) ...[
+              FilledButton.tonalIcon(
+                onPressed: readPrivately,
+                icon: const Icon(Icons.visibility_off_outlined),
+                label: const Text('Read privately'),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                '${source.name} is Incognito: reading privately adds nothing '
+                'to your list, history or Stats.',
+                textAlign: TextAlign.center,
+                style: ctx.text.labelSmall?.copyWith(color: c.onSurfaceVariant),
+              ),
+              const SizedBox(height: 12),
+            ],
             Row(children: [
               Expanded(
                 child: OutlinedButton.icon(
@@ -669,6 +705,7 @@ Future<void> showSourceSeriesPreview(
                 ),
               ),
             ]),
+          ],
           if (series.url != null) ...[
             const SizedBox(height: 8),
             TextButton.icon(

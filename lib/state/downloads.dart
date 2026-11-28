@@ -377,3 +377,29 @@ class AutoDownloadNotifier extends Notifier<Set<String>> {
 final autoDownloadProvider =
     NotifierProvider<AutoDownloadNotifier, Set<String>>(
         AutoDownloadNotifier.new);
+
+/// Chapters to download on their own for a title with auto-download on:
+/// the ones in [now] (a fresh chapter list) that weren't in [before] (the
+/// list known until then) and that you haven't read yet (numbered past
+/// [readUpTo]), oldest first, in the scanlator groups you read.
+///
+/// Nothing when [before] is empty: a title whose list was never loaded
+/// would otherwise download its whole back catalogue. Public for tests.
+List<ChapterInfo> chaptersToAutoDownload({
+  required List<ChapterInfo> before,
+  required List<ChapterInfo> now,
+  required int readUpTo,
+  Set<String> scanlators = const {},
+}) {
+  if (before.isEmpty || now.isEmpty) return const [];
+  final known = {for (final c in before) c.key};
+  final fresh = [
+    for (final c in filterByScanlator(now, scanlators))
+      if (!known.contains(c.key) && (c.number == null || c.number! > readUpTo))
+        c,
+  ];
+  fresh.sort((a, b) => (a.number ?? double.infinity)
+      .compareTo(b.number ?? double.infinity));
+  return fresh;
+}
+

@@ -91,7 +91,11 @@ public class MainActivity extends FlutterFragmentActivity {
                                 break;
                             }
                             case "hasInternet": {
-                                result.success(hasInternetConnection());
+                                result.success(networkState() == NET_VALIDATED);
+                                break;
+                            }
+                            case "networkState": {
+                                result.success(networkState());
                                 break;
                             }
                             case "hasDeviceCredential": {
@@ -148,20 +152,31 @@ public class MainActivity extends FlutterFragmentActivity {
         return out;
     }
 
+    /** No network at all: the only answer that is trusted as "offline". */
+    static final int NET_NONE = 0;
+    /** A network that says it has internet, but Android hasn't confirmed it
+     *  yet (or can't: private DNS, some carriers / Wi-Fi block its check).
+     *  Dart then checks for itself instead of calling it offline. */
+    static final int NET_UNVALIDATED = 1;
+    /** A network Android confirmed reaches the internet. */
+    static final int NET_VALIDATED = 2;
+
     @SuppressWarnings("deprecation")
-    private boolean hasInternetConnection() {
+    private int networkState() {
         ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
-        if (cm == null) return true;
+        if (cm == null) return NET_UNVALIDATED;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             Network active = cm.getActiveNetwork();
-            if (active == null) return false;
+            if (active == null) return NET_NONE;
             NetworkCapabilities caps = cm.getNetworkCapabilities(active);
-            if (caps == null) return false;
-            boolean hasInternet = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET);
-            boolean validated = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
-            return hasInternet && (validated || Build.VERSION.SDK_INT < Build.VERSION_CODES.P);
+            if (caps == null) return NET_UNVALIDATED;
+            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                return NET_NONE;
+            }
+            return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+                    ? NET_VALIDATED : NET_UNVALIDATED;
         }
         android.net.NetworkInfo info = cm.getActiveNetworkInfo();
-        return info != null && info.isConnected();
+        return info != null && info.isConnected() ? NET_UNVALIDATED : NET_NONE;
     }
 }

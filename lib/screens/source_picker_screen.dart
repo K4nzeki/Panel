@@ -7,6 +7,7 @@ import '../services/cover_cache.dart';
 import '../screens/extension_store_screen.dart' show langName;
 import '../services/sources/reader_source.dart';
 import '../state/language_filter.dart';
+import '../state/extensions.dart' show incognitoSourceIdsProvider;
 import '../state/providers.dart';
 import '../state/reader.dart';
 import '../theme.dart';
@@ -45,9 +46,11 @@ class _SourcePickerScreenState extends ConsumerState<SourcePickerScreen> {
     final registry = ref.read(readerSourcesProvider);
     final lang = ref.read(contentLanguageProvider);
     // Only sources in your reading language (Extension store setting).
+    // Incognito sources aren't searched (Settings → Privacy).
+    final incognito = ref.read(incognitoSourceIdsProvider);
     _sources = [
       for (final s in registry.primary)
-        if (matchesLanguage(lang, s.lang)) s,
+        if (matchesLanguage(lang, s.lang) && !incognito.contains(s.id)) s,
     ];
     // The current source (maybe one that's no longer installed) goes first.
     final link = ref.read(readingLinksProvider)[widget.entry.id];
@@ -65,9 +68,11 @@ class _SourcePickerScreenState extends ConsumerState<SourcePickerScreen> {
     ref.listenManual(readerSourcesProvider, (_, next) {
       if (!mounted) return;
       final lang = ref.read(contentLanguageProvider);
+      final incognito = ref.read(incognitoSourceIdsProvider);
       final fresh = [
         for (final s in next.primary)
           if (matchesLanguage(lang, s.lang) &&
+              !incognito.contains(s.id) &&
               !_sources.any((x) => x.id == s.id))
             s,
       ];

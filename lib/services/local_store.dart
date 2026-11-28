@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show compute, visibleForTesting;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/entry.dart';
@@ -46,11 +48,66 @@ class LocalStore {
     return readEntriesFast(prefs);
   }
 
+  /// Startup read: the list with the background job's findings folded in
+  /// and taken (so they're applied once), from the [prefs] main() already
+  /// loaded — no extra reload round trip before the first frame. Big lists
+  /// are decoded off the UI thread so the splash screen doesn't stall.
+  /// [patched] says whether anything was folded in (the list should then be
+  /// saved again).
+  static Future<({List<Entry> entries, bool patched})> loadForStartup(
+      SharedPreferences prefs) async {
+    await _migrate(prefs);
+    final raw = prefs.getString(_entriesKey);
+    final list = (raw != null && raw.length > _isolateDecodeAt)
+        ? await compute(_decodeEntries, raw)
+        : _decodeEntries(raw);
+    final rawPatches = prefs.getString(_bgPatchesKey);
+    if (rawPatches == null) return (entries: list, patched: false);
+    await prefs.remove(_bgPatchesKey);
+    final patches = _decodePatches(rawPatches);
+    return (
+      entries: patches.isEmpty ? list : applyPatches(list, patches),
+      patched: patches.isNotEmpty,
+    );
+  }
+
+  /// Lists bigger than this (characters of JSON, roughly 300+ titles) are
+  /// decoded in a background isolate at startup.
+  static const _isolateDecodeAt = 120 * 1024;
+
   static Future<void> writeEntries(List<Entry> entries) async {
+    _pendingWrite = null;
+    _writeTimer?.cancel();
+    _writeTimer = null;
     final prefs = await _prefs();
     await prefs.setString(
         _entriesKey, jsonEncode([for (final e in entries) e.toJson()]));
   }
+
+  // Coalesced saves: reading moves progress many times a minute, and each
+  // save re-encodes the whole list. Changes within [_writeDelay] are saved
+  // once, with the latest list. [flushEntries] saves right away (the app
+  // going to the background).
+  static List<Entry>? _pendingWrite;
+  static Timer? _writeTimer;
+  static const _writeDelay = Duration(milliseconds: 600);
+
+  /// Saves [entries] soon (see [_writeDelay]); a newer list replaces one
+  /// still waiting.
+  static void writeEntriesSoon(List<Entry> entries) {
+    _pendingWrite = entries;
+    _writeTimer ??= Timer(_writeDelay, () => unawaited(flushEntries()));
+  }
+
+  /// Writes a list still waiting from [writeEntriesSoon], if any.
+  static Future<void> flushEntries() async {
+    final pending = _pendingWrite;
+    if (pending == null) return;
+    await writeEntries(pending);
+  }
+
+  @visibleForTesting
+  static bool get hasPendingWrite => _pendingWrite != null;
 
   // ---- Patches from the background job ----
 
@@ -85,6 +142,24 @@ class LocalStore {
     final all = _decodePatches(prefs.getString(_bgPatchesKey));
     all[id] = {...?all[id], ...patch};
     await prefs.setString(_bgPatchesKey, jsonEncode(all));
+  }
+
+  /// Saves several patches at once (one read and one write instead of one
+  /// each). Used by the background isolate, which checks many titles in a
+  /// row: fewer storage writes, less waking the phone up.
+  static Future<void> addBackgroundPatches(
+      Map<String, Map<String, dynamic>> patches) async {
+    if (patches.isEmpty) return;
+    final prefs = await _prefs(reload: true);
+    final all = _decodePatches(prefs.getString(_bgPatchesKey));
+    var changed = false;
+    for (final e in patches.entries) {
+      final p = withoutProgress(e.value);
+      if (p.isEmpty) continue;
+      all[e.key] = {...?all[e.key], ...p};
+      changed = true;
+    }
+    if (changed) await prefs.setString(_bgPatchesKey, jsonEncode(all));
   }
 
   /// Returns the background job's patches and clears them, so the app can

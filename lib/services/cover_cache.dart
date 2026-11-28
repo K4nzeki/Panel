@@ -39,6 +39,10 @@ class CoverCache {
   static bool _indexDirty = false;
   static Timer? _indexSaveTimer;
 
+  /// Covers of library titles that aren't saved yet: who they belong to,
+  /// so the index can point at the file once it's downloaded.
+  static final _awaitingFile = <String, ({String entryId, String title})>{};
+
   /// Downloads in flight, so a cover shown in three places downloads once.
   static final _inFlight = <String, Future<Uint8List>>{};
 
@@ -148,6 +152,7 @@ class CoverCache {
     _entryFiles.clear();
     _titleFiles.clear();
     _entryUrls.clear();
+    _awaitingFile.clear();
     _indexSaveTimer?.cancel();
     _indexSaveTimer = null;
     _indexDirty = false;
@@ -246,18 +251,28 @@ class CoverCache {
 
   /// Associates [url] with [entryId] and [title] in the persistent cover
   /// index so cached covers survive URL changes, restarts, and re-logins.
+  ///
+  /// The entry keeps pointing at its previous saved file until the new
+  /// cover is actually on the phone: a changed link (repaired, re-found,
+  /// picked by hand) never leaves the title without a cover offline.
   static void rememberEntryCover(String entryId, String title, String? url) {
     final u = url?.trim() ?? '';
     if (u.isEmpty) return;
     final name = fileName(u);
     final t = _normTitle(title);
     var changed = false;
-    if (_entryFiles[entryId] != name) {
-      _entryFiles[entryId] = name;
-      changed = true;
-    }
     if (_entryUrls[entryId] != u) {
       _entryUrls[entryId] = u;
+      changed = true;
+    }
+    if (savedSync(u) == null) {
+      _awaitingFile[u] = (entryId: entryId, title: t);
+      if (changed) _scheduleIndexSave();
+      return;
+    }
+    _awaitingFile.remove(u);
+    if (_entryFiles[entryId] != name) {
+      _entryFiles[entryId] = name;
       changed = true;
     }
     if (t.isNotEmpty && _titleFiles[t] != name) {
@@ -430,7 +445,13 @@ class CoverCache {
         final tmp = File('${f.path}.part');
         await tmp.writeAsBytes(body, flush: true);
         await tmp.rename(f.path);
-        _known.add(fileName(url));
+        final name = fileName(url);
+        _known.add(name);
+        final owner = _awaitingFile.remove(url);
+        if (owner != null) {
+          _entryFiles[owner.entryId] = name;
+          if (owner.title.isNotEmpty) _titleFiles[owner.title] = name;
+        }
         _scheduleIndexSave();
       } catch (_) {}
     }

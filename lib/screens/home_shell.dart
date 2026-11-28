@@ -32,6 +32,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   int _index = _libraryTab;
   final _openedAt = DateTime.now();
 
+  /// Tabs built so far. A tab is built the first time it's opened (then
+  /// kept), so launch only builds the library instead of all five screens
+  /// and their data loads (Discover's network lists, Stats' charts).
+  final _built = <int>{_libraryTab};
+
   @override
   void initState() {
     super.initState();
@@ -93,8 +98,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       // Re-pull chart data whenever Stats is opened.
       ref.invalidate(chaptersPerDayProvider);
       ref.invalidate(completionsPerMonthProvider);
+      ref.invalidate(readingDurationProvider);
     }
-    setState(() => _index = i);
+    setState(() {
+      _index = i;
+      _built.add(i);
+    });
   }
 
   @override
@@ -125,7 +134,10 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     });
 
     return Scaffold(
-      body: IndexedStack(index: _index, children: _pages),
+      body: IndexedStack(index: _index, children: [
+        for (var i = 0; i < _pages.length; i++)
+          _built.contains(i) ? _pages[i] : const SizedBox.shrink(),
+      ]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: _select,

@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
@@ -179,7 +180,7 @@ class HideLockNotifier extends Notifier<HideLockState> {
   }
 
   static String _hashPin(String salt, String pin) {
-    // Key stretching with 2,000 SHA-256 rounds.
+    // Key stretching: 200 extra SHA-256 rounds over the salted PIN.
     var digest = _sha256Hex(utf8.encode('$salt:$pin'));
     for (var i = 0; i < 200; i++) {
       digest = _sha256Hex(utf8.encode('$digest:$salt'));
@@ -206,17 +207,44 @@ class HideLockNotifier extends Notifier<HideLockState> {
     state = state.copyWith(hasPin: true, enabled: true, unlocked: true);
   }
 
+  int _failures = 0;
+  DateTime? _waitUntil;
+
+  /// How long until another PIN can be tried (after 5 wrong ones in a row
+  /// a 30 s wait starts), or null.
+  Duration? get retryIn {
+    final until = _waitUntil;
+    if (until == null) return null;
+    final left = until.difference(DateTime.now());
+    return left.isNegative ? null : left;
+  }
+
   /// Verifies [pin] and unlocks hidden lists/app for the current session.
   bool unlock(String pin) {
+    if (retryIn != null) return false;
+    if (!_check(pin)) {
+      if (++_failures >= 5) {
+        _failures = 0;
+        _waitUntil = DateTime.now().add(const Duration(seconds: 30));
+      }
+      return false;
+    }
+    _failures = 0;
+    _waitUntil = null;
+    state = state.copyWith(unlocked: true);
+    return true;
+  }
+
+  /// Whether [pin] is the saved PIN (changes nothing).
+  bool verify(String pin) => retryIn == null && _check(pin);
+
+  bool _check(String pin) {
     final prefs = ref.read(sharedPrefsProvider);
     final stored = prefs.getString(_pinHashKey);
     if (stored == null || !stored.contains(':')) return false;
     final sep = stored.indexOf(':');
     final salt = stored.substring(0, sep);
-    final expected = _hashPin(salt, pin.trim());
-    if (expected != stored) return false;
-    state = state.copyWith(unlocked: true);
-    return true;
+    return _hashPin(salt, pin.trim()) == stored;
   }
 
   /// Re-locks hidden lists / app immediately.

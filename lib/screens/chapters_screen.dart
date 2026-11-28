@@ -10,6 +10,7 @@ import '../services/downloads.dart';
 import '../services/mangadex.dart';
 import '../services/sources/mangadex_source.dart';
 import '../state/downloads.dart';
+import '../state/extensions.dart' show incognitoSourceIdsProvider;
 import '../state/providers.dart';
 import '../state/reader.dart';
 import '../theme.dart';
@@ -153,9 +154,7 @@ class ChaptersScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final entry = (ref.watch(entriesProvider).value ?? const <Entry>[])
-        .where((e) => e.id == entryId)
-        .firstOrNull;
+    final entry = findEntry(ref, entryId, watch: true);
     if (entry == null) {
       return Scaffold(
         appBar: AppBar(),
@@ -202,6 +201,12 @@ class _ChaptersBody extends ConsumerWidget {
         ref.watch(downloadsProvider.select((s) => s.waitingForConnection));
     final hasDownloads = ref.watch(downloadsProvider
         .select((s) => s.forEntry(entry.id).isNotEmpty));
+    final autoDownload =
+        ref.watch(autoDownloadProvider.select((s) => s.contains(entry.id)));
+    // Read privately (Discover, Incognito extension): not in your list.
+    final private = entry.id.startsWith(privateEntryPrefix);
+    final incognito = private ||
+        ref.watch(incognitoSourceIdsProvider.select((s) => s.contains(link.sourceId)));
 
     final counts = <String, int>{};
     for (final ch in list.chapters) {
@@ -255,6 +260,14 @@ class _ChaptersBody extends ConsumerWidget {
                   if (ok == true) {
                     await ref.read(downloadsProvider.notifier).deleteEntry(entry.id);
                   }
+                case 'auto':
+                  final on = !ref.read(autoDownloadProvider).contains(entry.id);
+                  await ref.read(autoDownloadProvider.notifier).set(entry.id, on);
+                  if (context.mounted) {
+                    showSnack(context, on
+                        ? 'New chapters of this series download on their own'
+                        : 'Auto-download off');
+                  }
                 case 'source':
                   if (context.mounted) await pickReadingSource(context, ref, entry);
                 case 'web':
@@ -279,6 +292,11 @@ class _ChaptersBody extends ConsumerWidget {
                     value: 'delete',
                     enabled: hasDownloads,
                     child: const Text('Delete downloads')),
+                if (!private)
+                  CheckedPopupMenuItem(
+                      value: 'auto',
+                      checked: autoDownload,
+                      child: const Text('Auto-download new chapters')),
                 const PopupMenuDivider(),
               ],
               const PopupMenuItem(value: 'source', child: Text('Change source')),
@@ -324,6 +342,17 @@ class _ChaptersBody extends ConsumerWidget {
                 ),
               ),
             ),
+            if (incognito)
+              SliverToBoxAdapter(
+                child: _Banner(
+                  icon: Icons.visibility_off_outlined,
+                  text: private
+                      ? 'Reading privately: not added to your list, history '
+                          'or Stats. Only where you stop is remembered.'
+                      : 'Incognito source: reading here isn’t added to your '
+                          'history or Stats. Only where you stop is remembered.',
+                ),
+              ),
             if (list.error != null)
               SliverToBoxAdapter(
                 child: _Banner(

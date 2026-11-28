@@ -20,6 +20,7 @@ class CoverImage extends ConsumerWidget {
     super.key,
     required this.url,
     required this.title,
+    this.entryId,
     this.width,
     this.height,
     this.radius = 12,
@@ -27,6 +28,11 @@ class CoverImage extends ConsumerWidget {
 
   final String? url;
   final String title;
+
+  /// The library title this is the cover of: when [url] isn't saved yet
+  /// (or is empty), the cover saved for it before is shown instead of a
+  /// placeholder — e.g. offline right after its link changed.
+  final String? entryId;
   final double? width;
   final double? height;
   final double radius;
@@ -37,13 +43,14 @@ class CoverImage extends ConsumerWidget {
     // A cover that failed while offline loads again once you're back.
     final online = ref.watch(onlineProvider);
     final dpr = MediaQuery.devicePixelRatioOf(context);
-    return ClipRRect(
+    // Continuous (superellipse) corners, like the cards around covers.
+    return ClipRSuperellipse(
       borderRadius: BorderRadius.circular(radius),
       child: SizedBox(
         width: width,
         height: height,
         child: u == null || u.isEmpty
-            ? _Placeholder(title: title)
+            ? _remembered(context, dpr) ?? _Placeholder(title: title)
             // Decodes the cover at the size it's drawn, not full size: a
             // grid of covers then takes a fraction of the memory.
             : LayoutBuilder(
@@ -70,6 +77,23 @@ class CoverImage extends ConsumerWidget {
     return stepped.clamp(64, 1024);
   }
 
+  /// The cover saved earlier for [entryId] / [title], for a title with no
+  /// cover link right now.
+  Widget? _remembered(BuildContext context, double dpr) {
+    if (entryId == null) return null;
+    final f = CoverCache.savedForEntrySync(entryId: entryId, title: title);
+    if (f == null) return null;
+    return Image.file(
+      f,
+      fit: BoxFit.cover,
+      width: width,
+      height: height,
+      cacheWidth: decodeWidth(width, dpr),
+      gaplessPlayback: true,
+      errorBuilder: (_, _, _) => _Placeholder(title: title),
+    );
+  }
+
   Widget _image(BuildContext context, String u, bool online, int? cacheWidth) {
     final placeholder = _Placeholder(title: title);
     Widget frame(BuildContext context, Widget child, int? frame, bool sync) {
@@ -94,6 +118,22 @@ class CoverImage extends ConsumerWidget {
           unawaited(CoverCache.forget(u));
           return placeholder;
         },
+        frameBuilder: frame,
+      );
+    }
+    // Not saved yet, but an earlier cover of this title is: show that one
+    // from the phone (the library's background save gets the new one).
+    final earlier = entryId == null
+        ? null
+        : CoverCache.savedForEntrySync(entryId: entryId, title: title);
+    if (earlier != null) {
+      return Image.file(
+        earlier,
+        key: ValueKey('file:${earlier.path}'),
+        fit: BoxFit.cover,
+        cacheWidth: cacheWidth,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => placeholder,
         frameBuilder: frame,
       );
     }

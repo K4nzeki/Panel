@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/entry.dart';
 import '../services/inbox.dart';
 import '../state/inbox.dart';
+import '../state/privacy.dart';
 import '../state/providers.dart';
 import '../theme.dart';
 import '../utils/dates.dart';
@@ -35,13 +36,23 @@ class UpdatesScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final alerts = ref.watch(inboxProvider);
-    final unread = ref.watch(unreadAlertsProvider);
     final checking = ref.watch(updateCheckingProvider);
     final entries = {
       for (final e in ref.watch(entriesProvider).value ?? const <Entry>[])
         e.id: e,
     };
+    // Hide Lock: alerts for hidden titles stay out of sight while locked.
+    final lock = ref.watch(hideLockProvider);
+    bool hidden(ChapterAlert a) {
+      final e = entries[a.entryId];
+      return e != null && lock.isEntryHidden(e);
+    }
+
+    final alerts = [
+      for (final a in ref.watch(inboxProvider))
+        if (!hidden(a)) a,
+    ];
+    final unread = alerts.where((a) => !a.read).length;
     final c = context.colors;
     final inbox = ref.read(inboxProvider.notifier);
 
@@ -193,7 +204,11 @@ class _AlertTile extends StatelessWidget {
               padding: const EdgeInsets.all(10),
               child: Row(children: [
                 CoverImage(
-                    url: cover, title: alert.title, width: 52, height: 72),
+                    url: cover,
+                    title: alert.title,
+                    entryId: alert.entryId,
+                    width: 52,
+                    height: 72),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(

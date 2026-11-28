@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 
 import '../models/entry.dart';
+import '../state/privacy.dart';
 import '../state/providers.dart';
 import '../theme.dart';
 import '../utils/dates.dart';
 import '../widgets/add_title_sheet.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_card.dart';
+import '../widgets/pin_prompt.dart';
 import '../widgets/updates_button.dart';
 
 /// Library tab (everything except To Read) and the To Read tab.
@@ -269,6 +271,7 @@ class _Header extends ConsumerWidget {
     final isLibrary = tab == ListTab.library;
     final controller = ref.read(listQueryProvider(tab).notifier);
     final online = ref.watch(onlineProvider);
+    final lock = ref.watch(hideLockProvider);
 
     return SliverAppBar(
       floating: true,
@@ -292,6 +295,22 @@ class _Header extends ConsumerWidget {
       ),
       actions: [
         const UpdatesButton(),
+        if (lock.enabled)
+          IconButton(
+            tooltip: lock.isLocked ? 'Show hidden titles' : 'Hide them again',
+            visualDensity: VisualDensity.compact,
+            onPressed: () {
+              if (lock.isLocked) {
+                askPin(context, ref);
+              } else {
+                ref.read(hideLockProvider.notifier).lock();
+              }
+            },
+            icon: Icon(
+                lock.isLocked ? Icons.lock_rounded : Icons.lock_open_rounded,
+                size: 20,
+                color: c.onSurfaceVariant),
+          ),
         if (!online)
           IconButton(
             tooltip: "Offline — tap to try again",
@@ -318,7 +337,7 @@ class _Header extends ConsumerWidget {
             ),
           ),
           PopupMenuButton<SortOption>(
-            tooltip: 'Sort',
+            tooltip: 'Sort: ${query.sort.labelFor(reversed: query.reversed)}',
             icon: const Icon(Icons.swap_vert_rounded),
             initialValue: query.sort,
             onSelected: (s) => controller.setSort(s),
@@ -331,11 +350,18 @@ class _Header extends ConsumerWidget {
                         size: 20,
                         color: s == query.sort ? c.primary : c.onSurfaceVariant),
                     const SizedBox(width: 12),
-                    Text(s.label,
-                        style: TextStyle(
-                            fontWeight: s == query.sort
-                                ? FontWeight.w700
-                                : FontWeight.w400)),
+                    Expanded(
+                      child: Text(
+                          s.labelFor(reversed: s == query.sort && query.reversed),
+                          style: TextStyle(
+                              fontWeight: s == query.sort
+                                  ? FontWeight.w600
+                                  : FontWeight.w400)),
+                    ),
+                    // The chosen sort: tap it again to flip the order.
+                    if (s == query.sort && s != SortOption.custom)
+                      Icon(Icons.swap_vert_rounded,
+                          size: 18, color: c.onSurfaceVariant),
                   ]),
                 ),
             ],
