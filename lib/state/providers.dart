@@ -1,15 +1,16 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
-import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/entry.dart';
 import '../services/anilist.dart';
 import '../services/background.dart';
+import '../services/connectivity.dart';
 import '../services/cover_cache.dart';
 import '../services/extension_covers.dart';
 import '../services/local_store.dart';
@@ -18,7 +19,10 @@ import '../services/sources/mangadex_source.dart';
 import '../services/sources/reader_source.dart';
 import '../services/update_checker.dart';
 import '../utils/import_merge.dart';
+import 'downloads.dart';
+import 'extensions.dart';
 import 'inbox.dart';
+import 'privacy.dart';
 import 'reader.dart';
 
 // ---------------------------------------------------------------------------
@@ -45,22 +49,16 @@ class ThemeModeNotifier extends Notifier<ThemeMode> {
 
   @override
   ThemeMode build() {
-    unawaited(_load());
-    return ThemeMode.system;
-  }
-
-  Future<void> _load() async {
-    final prefs = await SharedPreferences.getInstance();
-    final i = prefs.getInt(_key);
+    final i = ref.read(sharedPrefsProvider).getInt(_key);
     if (i != null && i >= 0 && i < ThemeMode.values.length) {
-      state = ThemeMode.values[i];
+      return ThemeMode.values[i];
     }
+    return ThemeMode.system;
   }
 
   Future<void> set(ThemeMode mode) async {
     state = mode;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setInt(_key, mode.index);
+    await ref.read(sharedPrefsProvider).setInt(_key, mode.index);
   }
 }
 
@@ -121,13 +119,25 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     _lifecycle = AppLifecycleListener(onResume: () => unawaited(refresh()));
     ref.onDispose(() => _lifecycle?.dispose());
 
+    // Re-register extension cover headers/fetchers once native extensions load.
+    ref.listen(readerSourcesProvider, (_, _) {
+      if (state.hasValue) _rememberCoverSources(_current);
+    });
+
+    final prefs = ref.read(sharedPrefsProvider);
     // Fold in what the background job found while the app was closed.
-    // (Patches hold absolute values, so applying one twice is harmless.)
-    var saved = LocalStore.applyPatches(await LocalStore.readEntries(),
-        await LocalStore.takeBackgroundPatches());
-    saved = _repairCoverLinks(saved);
-    unawaited(LocalStore.writeEntries(saved));
-    _saveCovers(saved);
+    final baseList = await LocalStore.readEntriesFast(prefs);
+    final patches = await LocalStore.takeBackgroundPatches();
+    var saved = patches.isEmpty ? baseList : LocalStore.applyPatches(baseList, patches);
+    final repaired = _repairCoverLinks(saved);
+    final restored = _restoreRememberedCovers(repaired);
+    final mutated = patches.isNotEmpty ||
+        !identical(repaired, saved) ||
+        !identical(restored, repaired);
+    saved = restored;
+    if (mutated) {
+      unawaited(LocalStore.writeEntries(saved));
+    }
     // A cover that turns out broken (removed from the site, wrong link) is
     // looked up again from the title's source.
     void onBroken(String url) {
@@ -144,11 +154,12 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
       _brokenTimer?.cancel();
       if (CoverCache.onBroken == onBroken) CoverCache.onBroken = null;
     });
-    // After the list is on screen: covers and the new-chapter check. A
-    // short wait lets the first frames draw before network and JSON work
-    // compete with them.
+    // After the first frames draw: save covers on disk and run background
+    // update/cover checks without competing with launch rendering.
     unawaited(Future<void>.delayed(const Duration(milliseconds: 800), () async {
-      if (ref.mounted) await refresh();
+      if (!ref.mounted) return;
+      _saveCovers(_current);
+      await refresh();
     }));
     return saved;
   }
@@ -173,6 +184,26 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     } catch (_) {
       return null;
     }
+  }
+
+  /// Restores persisted cover URLs from [CoverCache]'s cover index if an
+  /// entry lost its `coverUrl` across migration/re-login/import.
+  List<Entry> _restoreRememberedCovers(List<Entry> list) {
+    var changed = false;
+    final out = <Entry>[];
+    for (final e in list) {
+      final cur = e.coverUrl?.trim() ?? '';
+      if (cur.isEmpty) {
+        final remembered = CoverCache.rememberedUrl(e.id);
+        if (remembered != null && remembered.isNotEmpty) {
+          changed = true;
+          out.add(e.copyWith(coverUrl: Nullable(remembered)));
+          continue;
+        }
+      }
+      out.add(e);
+    }
+    return changed ? out : list;
   }
 
   /// Fixes MangaDex cover links that can be fixed without a lookup (forms
@@ -234,7 +265,12 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
   /// offline. Only runs when a cover was added or changed (or [force], e.g.
   /// to retry ones that failed while offline).
   void _saveCovers(List<Entry> list, {bool force = false}) {
-    final urls = [for (final e in list) e.coverUrl ?? ''];
+    final urls = <String>[];
+    for (final e in list) {
+      final u = e.coverUrl?.trim() ?? '';
+      urls.add(u);
+      if (u.isNotEmpty) CoverCache.rememberEntryCover(e.id, e.title, u);
+    }
     final key = urls.join('\n');
     final linksChanged = !identical(_linksSeen, _readLinks());
     if (force || key != _coverUrls || linksChanged) _rememberCoverSources(list);
@@ -244,9 +280,16 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
   }
 
   void _setOnline(bool v) {
+    if (v) ConnectivityService.markOnline();
     if (ref.read(onlineProvider) != v) {
       ref.read(onlineProvider.notifier).state = v;
     }
+  }
+
+  Future<void> _reportNetworkError(Object err) async {
+    if (!isConnectionProblem(err)) return;
+    final online = await ConnectivityService.isOnline(force: true);
+    if (ref.mounted) _setOnline(online);
   }
 
   /// Applies a column patch (e.g. from the update check) to one title.
@@ -279,9 +322,14 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     if (!state.hasValue) return;
     final patches = await LocalStore.takeBackgroundPatches();
     if (patches.isNotEmpty) _set(LocalStore.applyPatches(_current, patches));
-    if (!ref.read(onlineProvider)) await _probe();
+    if (!ref.read(onlineProvider)) await _probe(force: manual);
     // Covers that couldn't be saved last time (offline then).
-    if (ref.read(onlineProvider)) _saveCovers(_current, force: true);
+    if (ref.read(onlineProvider)) {
+      _saveCovers(_current, force: true);
+      if (ref.read(downloadsProvider).waitingForConnection) {
+        ref.read(downloadsProvider.notifier).resume();
+      }
+    }
     unawaited(fillMissingCovers());
     if (manual) {
       await checkUpdates(force: true);
@@ -290,15 +338,11 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     }
   }
 
-  /// After being offline: a tiny request to see if the connection is back
-  /// (clears the offline icon even when nothing else is due).
-  Future<void> _probe() async {
-    try {
-      final res = await http
-          .get(Uri.https('api.mangadex.org', '/ping'))
-          .timeout(const Duration(seconds: 8));
-      if (res.statusCode < 500) _setOnline(true);
-    } catch (_) {}
+  /// Checks whether the device has working internet access (never relying on
+  /// a single host like MangaDex).
+  Future<void> _probe({bool force = false}) async {
+    final online = await ConnectivityService.isOnline(force: force);
+    if (ref.mounted && online) _setOnline(true);
   }
 
   // ---- new chapters ----
@@ -325,14 +369,33 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
       );
       _setOnline(true);
       await Notifications.showUpdates(updates);
-      if (updates.isNotEmpty) await ref.read(inboxProvider.notifier).reload();
+      if (updates.isNotEmpty) {
+        await ref.read(inboxProvider.notifier).reload();
+        await _autoDownloadUpdates(updates);
+      }
     } catch (e) {
-      // Offline — the next check will try again.
-      if (isConnectionProblem(e)) _setOnline(false);
+      // Confirm true connectivity before flagging the app offline.
+      await _reportNetworkError(e);
     } finally {
       _checking = false;
       ref.read(updateCheckingProvider.notifier).state = false;
       await Notifications.endProgress(Notifications.chaptersProgressId);
+    }
+  }
+
+  Future<void> _autoDownloadUpdates(List<SeriesUpdate> updates) async {
+    if (!ref.mounted) return;
+    final autoIds = ref.read(autoDownloadProvider);
+    if (autoIds.isEmpty) return;
+    final links = ref.read(readingLinksProvider);
+    final incognito = ref.read(incognitoSourceIdsProvider);
+    for (final u in updates) {
+      if (!autoIds.contains(u.entry.id)) continue;
+      final link = links[u.entry.id];
+      if (link == null || incognito.contains(link.sourceId)) continue;
+      try {
+        await ref.read(chaptersProvider(u.entry.id).notifier).refresh();
+      } catch (_) {}
     }
   }
 
@@ -513,9 +576,21 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     await save(e, optimistic, patch);
   }
 
+  bool _isEntrySourceIncognito(String entryId) {
+    try {
+      final link = ref.read(readingLinksProvider)[entryId];
+      if (link == null) return false;
+      return ref.read(incognitoSourceIdsProvider).contains(link.sourceId);
+    } catch (_) {
+      return false;
+    }
+  }
+
   /// Called by the reader: you finished chapter [number] of [entryId].
-  /// Only ever moves progress forward.
+  /// Only ever moves progress forward. Skips main-list updates for incognito
+  /// extensions.
   Future<void> markReadUpTo(String entryId, int number) async {
+    if (_isEntrySourceIncognito(entryId)) return;
     final e = _current.where((x) => x.id == entryId).firstOrNull;
     if (e == null || number <= e.chapter) return;
     await setChapter(e, number);
@@ -523,8 +598,10 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
 
   /// Opening the reader: stamps "last read", and a To Read title you start
   /// reading moves into your library (Reading) straight away, without
-  /// waiting for the first finished chapter.
+  /// waiting for the first finished chapter. Skips main-list/history updates
+  /// when the title's extension is marked Incognito.
   Future<void> startReading(String entryId) async {
+    if (_isEntrySourceIncognito(entryId)) return;
     final e = _current.where((x) => x.id == entryId).firstOrNull;
     if (e == null) return;
     if (e.status != EntryStatus.toRead) {
@@ -651,11 +728,16 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
       final e = u.existing;
       final p = u.incoming;
       final reread = p.reread > e.reread ? p.reread : e.reread;
+      // Re-import: restore any local cover remembered from earlier.
+      final rememberedCover = CoverCache.rememberedUrl(e.id);
       updates[e.id] = e.copyWith(
         chapter: p.chapter,
         status: p.status,
         reread: reread,
         lastReadAt: now,
+        coverUrl: (e.coverUrl?.trim() ?? '').isEmpty && rememberedCover != null
+            ? Nullable(rememberedCover)
+            : null,
       );
     }
 
@@ -724,7 +806,7 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
       }
     } catch (err) {
       if ((err is SourceException && err.offline) || isConnectionProblem(err)) {
-        _setOnline(false);
+        unawaited(_reportNetworkError(err));
       }
     }
     return null;
@@ -823,7 +905,7 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
               }
               return; // AniList keeps refusing — try again next refresh
             } catch (err) {
-              if (isConnectionProblem(err)) _setOnline(false);
+              await _reportNetworkError(err);
               return; // offline — try again next refresh
             }
             _setOnline(true);
@@ -893,7 +975,7 @@ final libraryTitlesProvider = Provider<Set<String>>((ref) {
 });
 
 // ---------------------------------------------------------------------------
-// Library filters & sorting (one set per tab)
+// Library filters & sorting (one set per tab, persisted across restarts)
 // ---------------------------------------------------------------------------
 
 enum ListTab { library, toRead }
@@ -901,13 +983,23 @@ enum ListTab { library, toRead }
 enum SortOption {
   recent('Recent activity', Icons.history_rounded),
   added('Recently added', Icons.schedule_rounded),
+  oldest('Oldest first', Icons.hourglass_bottom_rounded),
   title('Title A–Z', Icons.sort_by_alpha_rounded),
   progress('Most chapters', Icons.trending_up_rounded),
+  unread('Unread count', Icons.mark_chat_unread_outlined),
   custom('My order', Icons.drag_indicator_rounded);
 
   const SortOption(this.label, this.icon);
   final String label;
   final IconData icon;
+
+  static SortOption? tryParse(String? raw) {
+    if (raw == null) return null;
+    for (final s in values) {
+      if (s.name == raw) return s;
+    }
+    return null;
+  }
 }
 
 @immutable
@@ -917,13 +1009,19 @@ class ListQuery {
     this.type,
     this.status,
     this.sort = SortOption.recent,
+    this.sortAscending = false,
     this.grid = false,
   });
+
+  factory ListQuery.defaultsFor(ListTab tab) => ListQuery(
+        sort: tab == ListTab.toRead ? SortOption.oldest : SortOption.recent,
+      );
 
   final String search;
   final EntryType? type;
   final EntryStatus? status; // library tab only
   final SortOption sort;
+  final bool sortAscending;
   final bool grid;
 
   bool get isFiltered => search.trim().isNotEmpty || type != null || status != null;
@@ -936,6 +1034,7 @@ class ListQuery {
     Nullable<EntryType>? type,
     Nullable<EntryStatus>? status,
     SortOption? sort,
+    bool? sortAscending,
     bool? grid,
   }) =>
       ListQuery(
@@ -943,21 +1042,111 @@ class ListQuery {
         type: type != null ? type.value : this.type,
         status: status != null ? status.value : this.status,
         sort: sort ?? this.sort,
+        sortAscending: sortAscending ?? this.sortAscending,
         grid: grid ?? this.grid,
       );
+
+  Map<String, dynamic> toJson() => {
+        'type': type?.label,
+        'status': status?.label,
+        'sort': sort.name,
+        'asc': sortAscending,
+        'grid': grid,
+      };
+
+  static ListQuery fromJson(Object? raw, ListTab tab) {
+    final fallback = ListQuery.defaultsFor(tab);
+    if (raw is! Map) return fallback;
+    return ListQuery(
+      type: EntryType.tryParse(raw['type'] as String?),
+      status: tab == ListTab.library
+          ? EntryStatus.tryParse(raw['status'] as String?)
+          : null,
+      sort: SortOption.tryParse(raw['sort'] as String?) ?? fallback.sort,
+      sortAscending: raw['asc'] == true,
+      grid: raw['grid'] == true,
+    );
+  }
+}
+
+class ListQueryNotifier extends Notifier<ListQuery> {
+  ListQueryNotifier(this.tab);
+  final ListTab tab;
+
+  static String _keyFor(ListTab tab) => 'list_query_v1_${tab.name}';
+
+  @override
+  ListQuery build() {
+    final prefs = ref.read(sharedPrefsProvider);
+    final raw = prefs.getString(_keyFor(tab));
+    if (raw == null) return ListQuery.defaultsFor(tab);
+    try {
+      return ListQuery.fromJson(jsonDecode(raw), tab);
+    } catch (_) {
+      return ListQuery.defaultsFor(tab);
+    }
+  }
+
+  void update(ListQuery Function(ListQuery current) fn) {
+    final next = fn(state);
+    if (next == state) return;
+    state = next;
+    _save(next);
+  }
+
+  void setSearch(String search) {
+    if (state.search == search) return;
+    // Search text is transient for the active session, not persisted across restarts.
+    state = state.copyWith(search: search);
+  }
+
+  void setSort(SortOption sort) {
+    // Tapping the already-selected unread sort toggles ascending/descending;
+    // selecting a fresh sort sets its natural direction.
+    final asc = sort == state.sort
+        ? !state.sortAscending
+        : (sort == SortOption.oldest || sort == SortOption.title || sort == SortOption.custom);
+    update((q) => q.copyWith(sort: sort, sortAscending: asc));
+  }
+
+  void toggleGrid() => update((q) => q.copyWith(grid: !q.grid));
+
+  void setStatus(EntryStatus? status) =>
+      update((q) => q.copyWith(status: Nullable(status)));
+
+  void setType(EntryType? type) =>
+      update((q) => q.copyWith(type: Nullable(type)));
+
+  void clearFilters() => update(
+      (q) => ListQuery(sort: q.sort, sortAscending: q.sortAscending, grid: q.grid));
+
+  void _save(ListQuery q) {
+    unawaited(
+        ref.read(sharedPrefsProvider).setString(_keyFor(tab), jsonEncode(q.toJson())));
+  }
 }
 
 final listQueryProvider =
-    StateProvider.family<ListQuery, ListTab>((ref, tab) => const ListQuery());
+    NotifierProvider.family<ListQueryNotifier, ListQuery, ListTab>(
+        ListQueryNotifier.new);
 
-/// Entries for a tab, after search / filters / sort.
+int _unreadForSort(Entry e) {
+  if (e.unreadChapters > 0) return e.unreadChapters;
+  final known = e.knownChapters;
+  if (known != null && known > e.chapter) return known - e.chapter;
+  return 0;
+}
+
+/// Entries for a tab, after Hide Lock, search / filters / sort.
 final visibleEntriesProvider =
     Provider.family<List<Entry>, ListTab>((ref, tab) {
   final all = ref.watch(entriesProvider).value ?? const <Entry>[];
+  final lock = ref.watch(hideLockProvider);
   final q = ref.watch(listQueryProvider(tab));
   final needle = q.search.trim().toLowerCase();
 
   final list = all.where((e) {
+    if (lock.isEntryHidden(e)) return false;
     if (tab == ListTab.toRead) {
       if (e.status != EntryStatus.toRead) return false;
     } else {
@@ -972,25 +1161,45 @@ final visibleEntriesProvider =
 
   switch (q.sort) {
     case SortOption.recent:
-      list.sort((a, b) => b.activityAt.compareTo(a.activityAt));
+      list.sort((a, b) => q.sortAscending
+          ? a.activityAt.compareTo(b.activityAt)
+          : b.activityAt.compareTo(a.activityAt));
     case SortOption.added:
-      list.sort((a, b) => (b.createdAt ?? DateTime(0))
-          .compareTo(a.createdAt ?? DateTime(0)));
+      list.sort((a, b) => q.sortAscending
+          ? (a.createdAt ?? DateTime(0)).compareTo(b.createdAt ?? DateTime(0))
+          : (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0)));
+    case SortOption.oldest:
+      list.sort((a, b) => q.sortAscending
+          ? (b.createdAt ?? DateTime(0)).compareTo(a.createdAt ?? DateTime(0))
+          : (a.createdAt ?? DateTime(0)).compareTo(b.createdAt ?? DateTime(0)));
     case SortOption.title:
-      list.sort((a, b) => a.title.toLowerCase().compareTo(b.title.toLowerCase()));
+      list.sort((a, b) => q.sortAscending
+          ? b.title.toLowerCase().compareTo(a.title.toLowerCase())
+          : a.title.toLowerCase().compareTo(b.title.toLowerCase()));
     case SortOption.progress:
-      list.sort((a, b) => b.chapter.compareTo(a.chapter));
+      list.sort((a, b) => q.sortAscending
+          ? a.chapter.compareTo(b.chapter)
+          : b.chapter.compareTo(a.chapter));
+    case SortOption.unread:
+      list.sort((a, b) {
+        final ua = _unreadForSort(a);
+        final ub = _unreadForSort(b);
+        final cmp = q.sortAscending ? ua.compareTo(ub) : ub.compareTo(ua);
+        return cmp != 0 ? cmp : b.activityAt.compareTo(a.activityAt);
+      });
     case SortOption.custom:
       list.sort((a, b) => a.position.compareTo(b.position));
   }
   return list;
 });
 
-/// Count of library titles per status (for the filter chips).
+/// Count of visible (non-hidden) library titles per status (for the filter chips).
 final statusCountsProvider = Provider<Map<EntryStatus, int>>((ref) {
   final all = ref.watch(entriesProvider).value ?? const <Entry>[];
+  final lock = ref.watch(hideLockProvider);
   final counts = {for (final s in EntryStatus.values) s: 0};
   for (final e in all) {
+    if (lock.isEntryHidden(e)) continue;
     counts[e.status] = counts[e.status]! + 1;
   }
   return counts;
@@ -1007,6 +1216,9 @@ final chaptersPerDayProvider =
 final completionsPerMonthProvider =
     FutureProvider<List<({DateTime month, int count})>>(
         (ref) => LocalStore.completionsPerMonth(months: 6));
+
+final readingDurationProvider = FutureProvider<Duration>(
+    (ref) async => Duration(seconds: await LocalStore.readReadingSeconds()));
 
 // ---------------------------------------------------------------------------
 // Helpers
