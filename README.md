@@ -34,6 +34,7 @@ from it. The format is `MAJOR.MINOR.PATCH+BUILD`. Bump it in every release:
   Android refuses to install an update whose build number isn't higher than
   the installed one.
 
+Current: **2.4.0+15**. New performance and reader enhancements: startup speed and loading screen optimization with deferred background initialization, strict concurrency limits and rate-limiting on network requests and background cover scanning to prevent FPS drops and phone heating, optimized update and cover discovery with batching and timestamps, lazy chapter loading during reading with aggressive off-screen cache eviction to conserve RAM and GPU, refined reader tapping zones (left/right tap for page turning, center tap for toggling UI/controls), enhanced pinch-to-zoom support with smooth panning and double-tap reset, persistent cover art across quits and logins, tactile UI interactions with smooth continuous corners (squircles), momentum/inertial glide and rubber-band edge resistance scroll physics.
 Current: **2.5.0+16**. New performance and reader enhancements: startup speed and loading screen optimization with deferred background initialization, strict concurrency limits and rate-limiting on network requests and background cover scanning to prevent FPS drops and phone heating, optimized update and cover discovery with batching and timestamps, lazy chapter loading during reading with aggressive off-screen cache eviction to conserve RAM and GPU, refined reader tapping zones (left/right tap for page turning, center tap for toggling UI/controls), enhanced pinch-to-zoom support with smooth panning and double-tap reset, persistent cover art across quits and logins, tactile UI interactions with smooth continuous corners (squircles), momentum/inertial glide and rubber-band edge resistance scroll physics.
 
 Previous: **2.4.0+15** — Updates moved from the bottom bar to a bell
@@ -222,3 +223,4 @@ to save battery) and also when the app is opened if 5 hours have passed.
   skips sites behind Cloudflare checks.
 
 No database changes. Run `flutter pub get` once (adds the `html` package).
+
