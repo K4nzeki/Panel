@@ -75,36 +75,11 @@ class ConnectivityService {
     }
     if (kIsWeb) return true;
 
-    // On Android, ConnectivityManager gives an instant OS-level answer —
-    // but only "no network at all" is trusted as offline. A network Android
-    // hasn't validated (private DNS, carriers or Wi-Fi that block Google's
-    // check) often works fine, so that is checked below instead of being
-    // reported as offline (the old false "You're offline").
     if (Platform.isAndroid) {
-      final state = await _nativeState();
-      if (state == NativeNetwork.none) return false;
-      if (state == NativeNetwork.validated) return true;
     }
 
     // Multi-endpoint DNS lookup fallback: succeed if ANY reliable host resolves.
-    // Asked at the same time (not one after another): a slow resolver
-    // doesn't keep the answer waiting 3 s per host.
-    final lookups = [
-      for (final host in const ['one.one.one.one', 'dns.google', 'api.mangadex.org'])
-        InternetAddress.lookup(host)
-            .timeout(const Duration(seconds: 3))
-            .then((res) => res.isNotEmpty && res.first.rawAddress.isNotEmpty)
-            .catchError((Object _) => false),
-    ];
-    final done = Completer<bool>();
-    var left = lookups.length;
-    for (final f in lookups) {
-      f.then((ok) {
-        if (ok && !done.isCompleted) done.complete(true);
-        if (--left == 0 && !done.isCompleted) done.complete(false);
-      });
     }
-    return done.future;
   }
 
   /// Seconds to wait before asking again after the [attempt]th check that

@@ -32,30 +32,10 @@ class LocalStore {
 
   // ---- The list ----
 
-  /// Fast startup read using an already-loaded [prefs] (only reloads once if
-  /// background patches might have been written by another isolate).
-  static Future<List<Entry>> readEntriesFast(SharedPreferences prefs) async {
-    await _migrate(prefs);
-    final list = _decodeEntries(prefs.getString(_entriesKey));
-    final patches = _decodePatches(prefs.getString(_bgPatchesKey));
-    return patches.isEmpty ? list : applyPatches(list, patches);
-  }
-
   /// The saved list with any background patches applied (doesn't consume
   /// them; the background job uses this to see the latest state).
   static Future<List<Entry>> readEntries() async {
     final prefs = await _prefs(reload: true);
-    return readEntriesFast(prefs);
-  }
-
-  /// Startup read: the list with the background job's findings folded in
-  /// and taken (so they're applied once), from the [prefs] main() already
-  /// loaded — no extra reload round trip before the first frame. Big lists
-  /// are decoded off the UI thread so the splash screen doesn't stall.
-  /// [patched] says whether anything was folded in (the list should then be
-  /// saved again).
-  static Future<({List<Entry> entries, bool patched})> loadForStartup(
-      SharedPreferences prefs) async {
     await _migrate(prefs);
     final raw = prefs.getString(_entriesKey);
     final list = (raw != null && raw.length > _isolateDecodeAt)
@@ -74,6 +54,13 @@ class LocalStore {
   /// Lists bigger than this (characters of JSON, roughly 300+ titles) are
   /// decoded in a background isolate at startup.
   static const _isolateDecodeAt = 120 * 1024;
+
+  /// The saved list with any background patches applied (doesn't consume
+  /// them; the background job uses this to see the latest state).
+  static Future<List<Entry>> readEntries() async {
+    final prefs = await _prefs(reload: true);
+    return readEntriesFast(prefs);
+  }
 
   static Future<void> writeEntries(List<Entry> entries) async {
     _pendingWrite = null;

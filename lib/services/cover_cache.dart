@@ -31,18 +31,6 @@ class CoverCache {
   /// for every cover every time.
   static final _known = <String>{};
 
-  /// Persisted mapping of entry id / normalized title -> cached filename, so
-  /// covers survive restarts, URL repairs, and re-logins.
-  static final Map<String, String> _entryFiles = {};
-  static final Map<String, String> _titleFiles = {};
-  static final Map<String, String> _entryUrls = {};
-  static bool _indexDirty = false;
-  static Timer? _indexSaveTimer;
-
-  /// Covers of library titles that aren't saved yet: who they belong to,
-  /// so the index can point at the file once it's downloaded.
-  static final _awaitingFile = <String, ({String entryId, String title})>{};
-
   /// Downloads in flight, so a cover shown in three places downloads once.
   static final _inFlight = <String, Future<Uint8List>>{};
 
@@ -149,18 +137,6 @@ class CoverCache {
     _broken.clear();
     _known.clear();
     _inFlight.clear();
-    _entryFiles.clear();
-    _titleFiles.clear();
-    _entryUrls.clear();
-    _awaitingFile.clear();
-    _indexSaveTimer?.cancel();
-    _indexSaveTimer = null;
-    _indexDirty = false;
-    _dir = null;
-    _opening = null;
-    _prefetching = false;
-    _pruned = false;
-    _pending = null;
     onBroken = null;
     client = null;
   }
@@ -273,6 +249,130 @@ class CoverCache {
     _awaitingFile.remove(u);
     if (_entryFiles[entryId] != name) {
       _entryFiles[entryId] = name;
+      changed = true;
+    }
+    if (t.isNotEmpty && _titleFiles[t] != name) {
+      _titleFiles[t] = name;
+      changed = true;
+    }
+    if (changed) _scheduleIndexSave();
+  }
+
+  /// Returns a persisted cover URL for [entryId] if one was saved earlier.
+  static String? rememberedUrl(String entryId) => _entryUrls[entryId];
+
+  /// Returns the cached cover file for [url], or falls back to any persisted
+  /// local cover file remembered for [entryId] or [title] before hitting the
+  /// network or extensions.
+  static File? savedForEntrySync({
+    String? entryId,
+    String? title,
+    String? url,
+  }) {
+    final u = url?.trim() ?? '';
+    if (u.isNotEmpty) {
+      final direct = savedSync(u);
+      if (direct != null) return direct;
+    }
+    final d = _dir;
+    if (d == null) return null;
+    for (final name in [
+      if (entryId != null) _entryFiles[entryId],
+      if (title != null && title.trim().isNotEmpty)
+        _titleFiles[_normTitle(title)],
+    ]) {
+      if (name == null || name.isEmpty) continue;
+      final f = File('${d.path}${Platform.pathSeparator}$name');
+      try {
+        if (f.existsSync() && f.lengthSync() > 0) {
+          _known.add(name);
+          return f;
+        }
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  static File _indexFile(Directory d) =>
+      File('${d.path}${Platform.pathSeparator}cover_index_v1.json');
+
+  static Future<void> _loadIndex(Directory d) async {
+    try {
+      final f = _indexFile(d);
+      if (!await f.exists()) return;
+      final j = jsonDecode(await f.readAsString());
+      if (j is! Map) return;
+      final entries = j['entries'];
+      if (entries is Map) {
+        for (final e in entries.entries) {
+          if (e.value is String) _entryFiles['${e.key}'] = e.value as String;
+        }
+      }
+      final titles = j['titles'];
+      if (titles is Map) {
+        for (final e in titles.entries) {
+          if (e.value is String) _titleFiles['${e.key}'] = e.value as String;
+        }
+      }
+      final urls = j['urls'];
+      if (urls is Map) {
+        for (final e in urls.entries) {
+          if (e.value is String) _entryUrls['${e.key}'] = e.value as String;
+        }
+      }
+      final known = j['known'];
+      if (known is List) {
+        for (final k in known) {
+          if (k is String) _known.add(k);
+        }
+      }
+    } catch (_) {}
+  }
+
+  static void _scheduleIndexSave() {
+    _indexDirty = true;
+    _indexSaveTimer?.cancel();
+    _indexSaveTimer = Timer(const Duration(milliseconds: 500), () {
+      unawaited(flushIndex());
+    });
+  }
+
+  /// Persists the cover index to disk right away.
+  static Future<void> flushIndex() async {
+    if (!_indexDirty) return;
+    final d = _dir;
+    if (d == null) return;
+    _indexDirty = false;
+    try {
+      final f = _indexFile(d);
+      final tmp = File('${f.path}.tmp');
+      await tmp.writeAsString(jsonEncode({
+        'entries': _entryFiles,
+        'titles': _titleFiles,
+        'urls': _entryUrls,
+        'known': _known.toList(),
+      }));
+      await tmp.rename(f.path);
+    } catch (_) {}
+  }
+
+  static String _normTitle(String title) =>
+      title.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+
+  /// Associates [url] with [entryId] and [title] in the persistent cover
+  /// index so cached covers survive URL changes, restarts, and re-logins.
+  static void rememberEntryCover(String entryId, String title, String? url) {
+    final u = url?.trim() ?? '';
+    if (u.isEmpty) return;
+    final name = fileName(u);
+    final t = _normTitle(title);
+    var changed = false;
+    if (_entryFiles[entryId] != name) {
+      _entryFiles[entryId] = name;
+      changed = true;
+    }
+    if (_entryUrls[entryId] != u) {
+      _entryUrls[entryId] = u;
       changed = true;
     }
     if (t.isNotEmpty && _titleFiles[t] != name) {
@@ -452,6 +552,7 @@ class CoverCache {
           _entryFiles[owner.entryId] = name;
           if (owner.title.isNotEmpty) _titleFiles[owner.title] = name;
         }
+        _scheduleIndexSave();
         _scheduleIndexSave();
       } catch (_) {}
     }

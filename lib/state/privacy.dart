@@ -180,7 +180,6 @@ class HideLockNotifier extends Notifier<HideLockState> {
   }
 
   static String _hashPin(String salt, String pin) {
-    // Key stretching: 200 extra SHA-256 rounds over the salted PIN.
     var digest = _sha256Hex(utf8.encode('$salt:$pin'));
     for (var i = 0; i < 200; i++) {
       digest = _sha256Hex(utf8.encode('$digest:$salt'));
@@ -244,7 +243,6 @@ class HideLockNotifier extends Notifier<HideLockState> {
     if (stored == null || !stored.contains(':')) return false;
     final sep = stored.indexOf(':');
     final salt = stored.substring(0, sep);
-    return _hashPin(salt, pin.trim()) == stored;
   }
 
   /// Re-locks hidden lists / app immediately.

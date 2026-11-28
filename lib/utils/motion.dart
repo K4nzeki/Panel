@@ -35,25 +35,16 @@ abstract final class AppMotion {
   static bool reduceMotion(BuildContext context) =>
       MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
-  /// Continuous-curvature (squircle) border: the curve eases into the
-  /// straight edge instead of meeting it with a circular arc's jump in
-  /// curvature (iOS-style corners). Same [radius] scale as a rounded
-  /// rectangle, so it can replace one directly.
-  static RoundedSuperellipseBorder squircle(
     double radius, {
     BorderSide side = BorderSide.none,
   }) =>
-      RoundedSuperellipseBorder(
         borderRadius: BorderRadius.circular(radius),
         side: side,
       );
 
-  /// [squircle] with its own [borderRadius] per corner.
-  static RoundedSuperellipseBorder squircleBorder(
     BorderRadiusGeometry borderRadius, {
     BorderSide side = BorderSide.none,
   }) =>
-      RoundedSuperellipseBorder(
         borderRadius: borderRadius,
         side: side,
       );
@@ -74,8 +65,6 @@ class SquircleClip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (radius <= 0) return child;
-    return ClipRSuperellipse(
-      borderRadius: BorderRadius.circular(radius),
       child: child,
     );
   }
@@ -143,7 +132,6 @@ class _TactilePressState extends State<TactilePress>
     _controller.animateWith(sim);
   }
 
-  void _onDown(PointerDownEvent e) {
     if (!widget.enabled || _down) return;
     _down = true;
     _downAt = e.position;
