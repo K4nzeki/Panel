@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 
 import '../models/entry.dart';
-import '../state/privacy.dart';
 import '../state/providers.dart';
 import '../theme.dart';
 import '../utils/dates.dart';
@@ -13,7 +12,6 @@ import '../widgets/add_title_sheet.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_card.dart';
 import '../widgets/entry_sheet.dart' show showEntrySheet;
-import '../widgets/pin_prompt.dart';
 import '../widgets/updates_button.dart';
 
 /// Library tab (everything except To Read) and the To Read tab.
@@ -352,7 +350,6 @@ class _Header extends ConsumerWidget {
     final isLibrary = tab == ListTab.library;
     final controller = ref.read(listQueryProvider(tab).notifier);
     final online = ref.watch(onlineProvider);
-    final lock = ref.watch(hideLockProvider);
 
     return SliverAppBar(
       floating: true,
@@ -376,22 +373,6 @@ class _Header extends ConsumerWidget {
       ),
       actions: [
         const UpdatesButton(),
-        if (lock.enabled)
-          IconButton(
-            tooltip: lock.isLocked ? 'Show hidden titles' : 'Hide them again',
-            visualDensity: VisualDensity.compact,
-            onPressed: () {
-              if (lock.isLocked) {
-                askPin(context, ref);
-              } else {
-                ref.read(hideLockProvider.notifier).lock();
-              }
-            },
-            icon: Icon(
-                lock.isLocked ? Icons.lock_rounded : Icons.lock_open_rounded,
-                size: 20,
-                color: c.onSurfaceVariant),
-          ),
         if (!online)
           IconButton(
             tooltip: "Offline — tap to try again",

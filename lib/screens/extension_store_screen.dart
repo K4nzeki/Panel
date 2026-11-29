@@ -7,7 +7,6 @@ import '../services/sources/apk_source.dart';
 import '../state/extensions.dart';
 import '../state/language_filter.dart';
 import '../theme.dart';
-import '../widgets/adult_extensions_tip.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_sheet.dart' show confirm;
 
@@ -126,7 +125,6 @@ class _ExtensionStoreScreenState extends ConsumerState<ExtensionStoreScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const AdultExtensionsTip(),
                       for (final entry in store.repoErrors.entries)
                         Padding(
                           padding: const EdgeInsets.only(bottom: 8),

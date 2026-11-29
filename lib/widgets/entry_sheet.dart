@@ -9,7 +9,6 @@ import '../screens/chapters_screen.dart';
 import '../services/downloads.dart' show DownloadStore;
 import '../services/mangadex.dart';
 import '../state/downloads.dart';
-import '../state/privacy.dart';
 import '../state/providers.dart';
 import '../state/reader.dart';
 import '../theme.dart';
@@ -310,53 +309,9 @@ class _EntrySheet extends ConsumerWidget {
             ref.watch(readingLinksProvider.select((m) => m.containsKey(e.id))))
           _AutoDownloadRow(entryId: e.id),
 
-        // ---- Hide Lock ----
-        if (ref.watch(hideLockProvider.select((l) => l.enabled)))
-          Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: SwitchListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-              secondary: const Icon(Icons.visibility_off_outlined),
-              title: const Text('Hide with Hide Lock'),
-              subtitle: const Text('Out of sight until you unlock with your PIN'),
-              value: ref.watch(
-                  hideLockProvider.select((l) => l.isMarkedHidden(e.id))),
-              onChanged: (_) =>
-                  ref.read(hideLockProvider.notifier).toggleEntryHidden(e.id),
-            ),
-          ),
-
         // ---- Read on ----
         const SectionLabel('Where you read it'),
         _ReadOnRow(entry: e, run: run),
-
-        // ---- Move to Incognito ----
-        const SizedBox(height: 20),
-        OutlinedButton.icon(
-          onPressed: () => run(() async {
-            final link = ref.read(readingLinksProvider)[e.id];
-            if (link == null) {
-              showSnack(context,
-                  'Choose where you read it first (New chapters), then move it.');
-              return;
-            }
-            final ok = await confirm(context,
-                title: 'Move “${e.title}” to Incognito?',
-                message: 'It leaves your list and Stats and is saved only in '
-                    'Incognito, with your progress.',
-                action: 'Move');
-            if (ok != true || !context.mounted) return;
-            final messenger = ScaffoldMessenger.of(context);
-            final nav = Navigator.of(context);
-            ref.read(privateEntriesProvider.notifier).adopt(e, link);
-            await notifier.remove(e);
-            nav.pop();
-            messenger.showSnackBar(SnackBar(
-                content: Text('Moved “${e.title}” to Incognito')));
-          }),
-          icon: const Icon(Icons.visibility_off_outlined),
-          label: const Text('Move to Incognito'),
-        ),
 
         // ---- Danger ----
         const SizedBox(height: 12),

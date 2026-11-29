@@ -10,7 +10,6 @@ import '../state/reader.dart';
 import '../theme.dart';
 import '../utils/fuzzy.dart';
 import '../widgets/common.dart';
-import '../widgets/pin_prompt.dart';
 import 'chapters_screen.dart';
 import 'discover_source_browser.dart';
 import 'extension_store_screen.dart' show langName;
@@ -59,6 +58,14 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
   void initState() {
     super.initState();
     _scroll.addListener(_onScroll);
+    _openIfNoLock();
+  }
+
+  /// No screen lock (or no platform auth): nothing to verify, so open.
+  Future<bool> _openIfNoLock() async {
+    if (await BiometricAuth.canAuthenticate()) return false;
+    if (mounted) ref.read(incognitoUnlockedProvider.notifier).unlock();
+    return true;
   }
 
   void _onScroll() {
@@ -90,7 +97,7 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
   }
 
   Future<void> _unlock() async {
-    if (_authenticating) return;
+    if (_authenticating || await _openIfNoLock()) return;
     setState(() {
       _authenticating = true;
       _authError = null;
@@ -100,23 +107,11 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
       subtitle: 'Verify your fingerprint or device lock to access Incognito',
     );
     if (!mounted) return;
-    if (res.ok) {
+    // Biometrics, else the phone's PIN / pattern / password (native side).
+    // Nothing available to verify with: open instead of locking you out.
+    if (res.ok || res.unavailable) {
       ref.read(incognitoUnlockedProvider.notifier).unlock();
       setState(() => _authenticating = false);
-      return;
-    }
-    // Fallback to Hide Lock PIN if device biometric is unavailable and PIN is enabled.
-    final lock = ref.read(hideLockProvider);
-    if (res.unavailable && lock.enabled) {
-      setState(() => _authenticating = false);
-      final pinOk = await askPin(context, ref,
-          title: 'Enter Hide Lock PIN', unlock: false);
-      if (!mounted) return;
-      if (pinOk) {
-        ref.read(incognitoUnlockedProvider.notifier).unlock();
-      } else {
-        setState(() => _authError = 'Incorrect PIN');
-      }
       return;
     }
     setState(() {
@@ -158,7 +153,7 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
                   Text('Incognito is locked', style: context.text.titleLarge),
                   const SizedBox(height: 6),
                   Text(
-                    'Authenticate with your fingerprint to view saved series '
+                    'Verify with your fingerprint or screen lock to view saved series '
                     'and browse Incognito extensions.',
                     textAlign: TextAlign.center,
                     style: context.text.bodySmall

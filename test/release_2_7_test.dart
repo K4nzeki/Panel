@@ -58,6 +58,15 @@ void main() {
       expect(cfg.actionForCell(2, 2), ZoneAction.next);
     });
 
+    test('edges preset marks both side columns Next', () {
+      const cfg = TapZoneGridConfig(preset: TapZones.edges);
+      for (var row = 0; row < 3; row++) {
+        expect(cfg.actionForCell(row, 0), ZoneAction.next);
+        expect(cfg.actionForCell(row, 1), ZoneAction.none);
+        expect(cfg.actionForCell(row, 2), ZoneAction.next);
+      }
+    });
+
     testWidgets('TapZoneOverlay renders Next/Prev labels and intercepts dismiss tap',
         (tester) async {
       var dismissed = 0;

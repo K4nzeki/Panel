@@ -1380,6 +1380,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                       ? 'Left and right turn pages · middle shows controls'
                       : 'Taps show the controls · scroll to read on',
                   TapZones.sides => 'Left back · right forward · middle controls',
+                  TapZones.edges => 'Left and right edges forward · middle controls',
                   TapZones.lShape => 'Top and left back · bottom and right forward',
                   TapZones.topBottom => 'Top back · bottom forward · middle controls',
                   TapZones.off => 'Every tap shows the controls',
@@ -1725,7 +1726,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             // ---- Real-time scroll / scrub feedback pill ----
             if (pages != null && pages.isNotEmpty)
               Positioned(
-                top: MediaQuery.paddingOf(context).top + (_ui ? 66 : 16),
+                bottom: MediaQuery.paddingOf(context).bottom + (_ui ? 66 : 16),
                 left: 0,
                 right: 0,
                 child: IgnorePointer(

@@ -118,6 +118,15 @@ void main() {
       expect(at(380, 400, TapZones.off), TapAction.menu);
     });
 
+    test('edges: both side edges go forward, the middle shows controls', () {
+      expect(at(20, 400, TapZones.edges), TapAction.next);
+      expect(at(380, 400, TapZones.edges), TapAction.next);
+      expect(at(20, 400, TapZones.edges, paged: false), TapAction.next);
+      expect(at(200, 400, TapZones.edges), TapAction.menu);
+      expect(at(200, 50, TapZones.edges), TapAction.menu);
+      expect(TapZones.fromKey('edges'), TapZones.edges);
+    });
+
     test('unknown saved value falls back to automatic', () {
       expect(TapZones.fromKey('nope'), TapZones.auto);
       expect(TapZones.fromKey('l_shape'), TapZones.lShape);

@@ -9,7 +9,6 @@ import '../services/downloads.dart';
 import '../services/sheet_file.dart';
 import '../state/downloads.dart';
 import '../state/extensions.dart';
-import '../state/privacy.dart';
 import '../state/providers.dart';
 import '../theme.dart';
 import '../utils/import_merge.dart';
@@ -19,8 +18,8 @@ import '../widgets/common.dart';
 import '../widgets/entry_sheet.dart';
 import '../widgets/update_dialog.dart';
 import 'extension_store_screen.dart';
+import 'incognito_screen.dart';
 import 'legal_screen.dart';
-import 'privacy_screen.dart';
 
 /// Settings tab. Panel has no accounts: everything here is saved on this
 /// phone only.
@@ -93,18 +92,17 @@ class ProfileScreen extends ConsumerWidget {
                 ),
               ),
 
-              // ---- Privacy ----
+              // ---- Incognito ----
               const SectionLabel('Privacy'),
               Card(
                 child: ListTile(
-                  leading: const Icon(Icons.shield_outlined),
-                  title: const Text('Hide Lock & Incognito'),
-                  subtitle: Text(ref.watch(hideLockProvider).enabled
-                      ? 'Hide Lock on · incognito sources'
-                      : 'PIN-hide titles, read sources without history'),
+                  leading: const Icon(Icons.visibility_off_outlined),
+                  title: const Text('Incognito'),
+                  subtitle: const Text(
+                      'Saved series, and which sources read without history'),
                   trailing: const Icon(Icons.chevron_right_rounded),
                   onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => const PrivacyScreen())),
+                      builder: (_) => const IncognitoScreen())),
                 ),
               ),
 

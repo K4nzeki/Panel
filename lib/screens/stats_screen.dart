@@ -18,7 +18,6 @@ class StatsScreen extends ConsumerWidget {
     final entries = ref.watch(entriesProvider).value ?? const <Entry>[];
     final counts = ref.watch(statusCountsProvider);
     final daily = ref.watch(chaptersPerDayProvider);
-    final monthly = ref.watch(completionsPerMonthProvider);
     final c = context.colors;
     final sc = context.statusColors;
 
@@ -33,7 +32,6 @@ class StatsScreen extends ConsumerWidget {
 
     Future<void> refresh() async {
       ref.invalidate(chaptersPerDayProvider);
-      ref.invalidate(completionsPerMonthProvider);
       ref.invalidate(readingDurationProvider);
       await ref.read(entriesProvider.notifier).refresh();
     }
@@ -171,53 +169,6 @@ class StatsScreen extends ConsumerWidget {
                                   days[i].chapters,
                                   highlight: i == days.length - 1,
                                 ),
-                            ],
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
-
-                // ---- Finished per month ----
-                const SectionLabel('Finished per month'),
-                _Panel(
-                  child: monthly.when(
-                    loading: () => const SkeletonChart(height: 200),
-                    error: (e, _) => _PanelError(
-                        message: friendlyError(e),
-                        onRetry: () =>
-                            ref.invalidate(completionsPerMonthProvider)),
-                    data: (months) {
-                      final fmt = DateFormat.MMM();
-                      final thisMonth = months.isEmpty ? 0 : months.last.count;
-                      final lastMonth =
-                          months.length >= 2 ? months[months.length - 2].count : 0;
-                      final diff = thisMonth - lastMonth;
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(children: [
-                            _Metric(
-                              value: '$thisMonth',
-                              label: months.length >= 2
-                                  ? 'this month (${diff >= 0 ? '+' : ''}$diff vs last)'
-                                  : 'this month',
-                            ),
-                            _Metric(
-                                value:
-                                    '${months.fold<int>(0, (a, m) => a + m.count)}',
-                                label: '6-month total'),
-                          ]),
-                          const SizedBox(height: 8),
-                          SimpleBarChart(
-                            height: 120,
-                            color: c.primary,
-                            data: [
-                              for (var i = 0; i < months.length; i++)
-                                BarDatum(fmt.format(months[i].month),
-                                    months[i].count,
-                                    highlight: i == months.length - 1),
                             ],
                           ),
                         ],

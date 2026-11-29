@@ -24,7 +24,6 @@ import '../utils/import_merge.dart';
 import 'downloads.dart';
 import 'extensions.dart';
 import 'inbox.dart';
-import 'privacy.dart';
 import 'reader.dart';
 
 // ---------------------------------------------------------------------------
@@ -774,7 +773,6 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
   /// The Stats charts read the day counts once; have them read again.
   void _refreshStats() {
     ref.invalidate(chaptersPerDayProvider);
-    ref.invalidate(completionsPerMonthProvider);
   }
 
   /// Moves [moved] to sit where [target] is, in the custom ("My order") sort.
@@ -1358,16 +1356,14 @@ void sortEntries(List<Entry> list, SortOption sort, {bool reversed = false}) {
   });
 }
 
-/// Entries for a tab, after Hide Lock, search / filters / sort.
+/// Entries for a tab, after search / filters / sort.
 final visibleEntriesProvider =
     Provider.family<List<Entry>, ListTab>((ref, tab) {
   final all = ref.watch(entriesProvider).value ?? const <Entry>[];
-  final lock = ref.watch(hideLockProvider);
   final q = ref.watch(listQueryProvider(tab));
   final needle = q.search.trim().toLowerCase();
 
   final list = all.where((e) {
-    if (lock.isEntryHidden(e)) return false;
     if (tab == ListTab.toRead) {
       if (e.status != EntryStatus.toRead) return false;
     } else {
@@ -1388,13 +1384,11 @@ final visibleEntriesProvider =
   return list;
 });
 
-/// Count of visible (non-hidden) library titles per status (for the filter chips).
+/// Count of library titles per status (for the filter chips).
 final statusCountsProvider = Provider<Map<EntryStatus, int>>((ref) {
   final all = ref.watch(entriesProvider).value ?? const <Entry>[];
-  final lock = ref.watch(hideLockProvider);
   final counts = {for (final s in EntryStatus.values) s: 0};
   for (final e in all) {
-    if (lock.isEntryHidden(e)) continue;
     counts[e.status] = counts[e.status]! + 1;
   }
   return counts;
@@ -1407,10 +1401,6 @@ final statusCountsProvider = Provider<Map<EntryStatus, int>>((ref) {
 final chaptersPerDayProvider =
     FutureProvider<List<({DateTime day, int chapters})>>(
         (ref) => LocalStore.chaptersPerDay(days: 14));
-
-final completionsPerMonthProvider =
-    FutureProvider<List<({DateTime month, int count})>>(
-        (ref) => LocalStore.completionsPerMonth(months: 6));
 
 final readingDurationProvider = FutureProvider<Duration>(
     (ref) async => Duration(seconds: await LocalStore.readReadingSeconds()));

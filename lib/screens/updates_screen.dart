@@ -4,7 +4,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/entry.dart';
 import '../services/inbox.dart';
 import '../state/inbox.dart';
-import '../state/privacy.dart';
 import '../state/providers.dart';
 import '../theme.dart';
 import '../utils/dates.dart';
@@ -41,17 +40,7 @@ class UpdatesScreen extends ConsumerWidget {
       for (final e in ref.watch(entriesProvider).value ?? const <Entry>[])
         e.id: e,
     };
-    // Hide Lock: alerts for hidden titles stay out of sight while locked.
-    final lock = ref.watch(hideLockProvider);
-    bool hidden(ChapterAlert a) {
-      final e = entries[a.entryId];
-      return e != null && lock.isEntryHidden(e);
-    }
-
-    final alerts = [
-      for (final a in ref.watch(inboxProvider))
-        if (!hidden(a)) a,
-    ];
+    final alerts = ref.watch(inboxProvider);
     final unread = alerts.where((a) => !a.read).length;
     final c = context.colors;
     final inbox = ref.read(inboxProvider.notifier);

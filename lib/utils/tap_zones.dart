@@ -9,6 +9,10 @@ enum TapZones {
   /// Left 30% back, right 30% forward, the middle shows the controls.
   sides('sides', 'Left and right'),
 
+  /// Both side edges (30% each) go to the next page, the middle shows the
+  /// controls. Back: the slider, the keyboard or the chapter buttons.
+  edges('edges', 'Edges: both next'),
+
   /// Top row and the middle of the left edge go back; bottom row and the
   /// middle of the right edge go forward; the center shows the controls.
   lShape('l_shape', 'L shape'),
@@ -61,6 +65,8 @@ TapAction tapActionFor(Offset pos, Size size, TapZones zones,
       return _sides(x);
     case TapZones.sides:
       return _sides(x);
+    case TapZones.edges:
+      return _sides(x) == TapAction.menu ? TapAction.menu : TapAction.next;
     case TapZones.topBottom:
       if (y < 0.3) return TapAction.previous;
       if (y > 0.7) return TapAction.next;
@@ -121,6 +127,8 @@ class TapZoneGridConfig {
         if (col == 0) return isRtl ? ZoneAction.next : ZoneAction.prev;
         if (col == 2) return isRtl ? ZoneAction.prev : ZoneAction.next;
         return ZoneAction.none;
+      case TapZones.edges:
+        return col == 1 ? ZoneAction.none : ZoneAction.next;
       case TapZones.lShape:
         if (row == 0 || (row == 1 && col == 0)) return ZoneAction.prev;
         if (row == 2 || (row == 1 && col == 2)) return ZoneAction.next;

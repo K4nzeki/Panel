@@ -5,7 +5,6 @@ import 'screens/home_shell.dart';
 import 'state/providers.dart';
 import 'theme.dart';
 import 'utils/motion.dart';
-import 'widgets/pin_prompt.dart';
 
 /// Every list in the app glides on after a flick and stretches like a
 /// rubber band past its ends ([PanelScrollPhysics]); with reduced motion
@@ -20,8 +19,7 @@ class AppScrollBehavior extends MaterialScrollBehavior {
 }
 
 /// Opens straight into the library: no account or password. Everything is
-/// saved on this phone. Hide Lock can put a PIN in front of the app
-/// (Settings → Privacy).
+/// saved on this phone.
 class MyReadListApp extends ConsumerWidget {
   const MyReadListApp({super.key});
 
@@ -34,8 +32,6 @@ class MyReadListApp extends ConsumerWidget {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: ref.watch(themeModeProvider),
-      builder: (context, child) =>
-          AppLockGate(child: child ?? const SizedBox.shrink()),
       home: const HomeShell(),
     );
   }
