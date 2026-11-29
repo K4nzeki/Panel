@@ -109,7 +109,15 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                   Text('Discover', style: context.text.headlineSmall),
                 ],
               ),
-              actions: const [UpdatesButton(), SizedBox(width: 8)],
+              actions: [
+                IconButton(
+                  tooltip: 'Open random',
+                  icon: const Icon(Icons.casino_outlined),
+                  onPressed: () => _browser.currentState?.openRandom(),
+                ),
+                const UpdatesButton(),
+                const SizedBox(width: 8),
+              ],
             ),
             SliverToBoxAdapter(
               child: _SourceBar(

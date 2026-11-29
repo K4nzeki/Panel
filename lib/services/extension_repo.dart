@@ -71,6 +71,13 @@ class Extension {
 
   bool get isNsfw => rating == ContentRating.nsfw;
 
+  /// Flagged 18+ by the repo, or named like it ("18+", NSFW, adult,
+  /// hentai) when a repo doesn't set the flag.
+  bool get isAdult => isNsfw || _adultName.hasMatch(name);
+
+  static final _adultName =
+      RegExp(r'18\+|nsfw|\badult\b|hentai', caseSensitive: false);
+
   /// From the package name: `eu.kanade.tachiyomi.extension.<lang>.<name>`.
   String get lang {
     final parts = pkg.split('.');

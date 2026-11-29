@@ -12,6 +12,7 @@ import '../models/entry.dart';
 import '../services/background.dart';
 import '../services/inbox.dart';
 import '../state/inbox.dart';
+import '../state/privacy.dart' show showIncognitoTabProvider;
 import '../state/providers.dart';
 import '../widgets/common.dart';
 import '../widgets/update_dialog.dart';
@@ -28,6 +29,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   // Tab positions in the bottom bar. Updates isn't a tab any more: it's the
   // bell at the top of the main screens (see UpdatesButton).
   static const _libraryTab = 0;
+  static const _incognitoTab = 3;
   static const _statsTab = 4;
 
   int _index = _libraryTab;
@@ -135,15 +137,15 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       if (was == true && !now) showOfflineToast(context);
     });
 
-    return Scaffold(
-      body: IndexedStack(index: _index, children: [
-        for (var i = 0; i < _pages.length; i++)
-          _built.contains(i) ? _pages[i] : const SizedBox.shrink(),
-      ]),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _index,
-        onDestinationSelected: _select,
-        destinations: [
+    // Settings → Privacy can hide the Incognito tab; its page index stays
+    // the same, only the bar entry goes.
+    final showIncognito = ref.watch(showIncognitoTabProvider);
+    if (!showIncognito && _index == _incognitoTab) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _index == _incognitoTab) _select(_libraryTab);
+      });
+    }
+    final destinations = <NavigationDestination>[
           const NavigationDestination(
             icon: Icon(Icons.collections_bookmark_outlined),
             selectedIcon: Icon(Icons.collections_bookmark_rounded),
@@ -182,6 +184,26 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             selectedIcon: Icon(Icons.settings_rounded),
             label: 'Settings',
           ),
+    ];
+    // Bar position -> page index (skipping a hidden Incognito).
+    final pageOf = [
+      for (var i = 0; i < destinations.length; i++)
+        if (showIncognito || i != _incognitoTab) i,
+    ];
+    final selected = pageOf.indexOf(_index);
+    return Scaffold(
+      body: IndexedStack(index: _index, children: [
+        for (var i = 0; i < _pages.length; i++)
+          _built.contains(i) &&
+                  (showIncognito || i != _incognitoTab)
+              ? _pages[i]
+              : const SizedBox.shrink(),
+      ]),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: selected < 0 ? 0 : selected,
+        onDestinationSelected: (pos) => _select(pageOf[pos]),
+        destinations: [
+          for (final i in pageOf) destinations[i],
         ],
       ),
     );

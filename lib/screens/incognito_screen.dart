@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -15,6 +17,16 @@ import 'extension_store_screen.dart' show langName;
 import 'privacy_screen.dart';
 
 enum _IncognitoView { saved, discover }
+
+enum _SavedSort {
+  recent('Recent activity', Icons.history_rounded),
+  added('Recently added', Icons.schedule_rounded),
+  title('Title A–Z', Icons.sort_by_alpha_rounded);
+
+  const _SavedSort(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
 
 /// Private Incognito tab: gated by fingerprint/biometric authentication,
 /// with a private Saved list and a Secret Discover view restricted to
@@ -34,6 +46,41 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
   String? _selectedSourceId;
   String? _authError;
   bool _authenticating = false;
+
+  // View options, like the main list: grid or list, sort, type.
+  bool _grid = false;
+  _SavedSort _sort = _SavedSort.recent;
+  EntryType? _type;
+
+  static const _topButtonAfter = 600.0;
+  bool _showTop = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (!_scroll.hasClients) return;
+    final pos = _scroll.position;
+    final show = pos.pixels > _topButtonAfter;
+    if (show != _showTop) setState(() => _showTop = show);
+    if (_view == _IncognitoView.discover && pos.extentAfter < 600) {
+      _browser.currentState?.loadMore();
+    }
+  }
+
+  void _toTop() {
+    if (!_scroll.hasClients) return;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _scroll.jumpTo(0);
+    } else {
+      _scroll.animateTo(0,
+          duration: const Duration(milliseconds: 420),
+          curve: Curves.easeOutCubic);
+    }
+  }
 
   @override
   void dispose() {
@@ -152,44 +199,110 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
     final savedQuery = _savedSearch.text.trim();
     final savedList = [
       for (final e in savedMap.values)
-        if (savedQuery.isEmpty ||
-            FuzzySearch.matchesAny(
-                savedQuery, [e.title, if (e.author != null) e.author!]))
+        if ((_type == null || e.type == _type) &&
+            (savedQuery.isEmpty ||
+                FuzzySearch.matchesAny(
+                    savedQuery, [e.title, if (e.author != null) e.author!])))
           e,
-    ]..sort((a, b) => (b.createdAt ?? DateTime(0))
-        .compareTo(a.createdAt ?? DateTime(0)));
+    ]..sort((a, b) => switch (_sort) {
+        _SavedSort.title =>
+          a.title.toLowerCase().compareTo(b.title.toLowerCase()),
+        _SavedSort.added => (b.createdAt ?? DateTime(0))
+            .compareTo(a.createdAt ?? DateTime(0)),
+        _SavedSort.recent => (b.lastReadAt ?? b.createdAt ?? DateTime(0))
+            .compareTo(a.lastReadAt ?? a.createdAt ?? DateTime(0)),
+      });
+    final saved = _view == _IncognitoView.saved;
+
+    void openRandom() {
+      if (saved) {
+        if (savedList.isEmpty) {
+          showSnack(context, 'Nothing saved to pick from');
+          return;
+        }
+        openChapters(
+            context, savedList[math.Random().nextInt(savedList.length)].id);
+      } else {
+        _browser.currentState?.openRandom();
+      }
+    }
 
     return Scaffold(
-      body: CustomScrollView(
-        controller: _scroll,
-        physics: const AlwaysScrollableScrollPhysics(),
-        slivers: [
-          SliverAppBar(
-            pinned: true,
-            toolbarHeight: 72,
-            titleSpacing: 20,
-            title: const Text('Incognito'),
-            actions: [
-              IconButton(
-                tooltip: 'Privacy settings',
-                icon: const Icon(Icons.tune_rounded),
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                      builder: (_) => const PrivacyScreen()),
-                ),
-              ),
-              IconButton(
-                tooltip: 'Lock Incognito',
-                icon: const Icon(Icons.lock_outline_rounded),
-                onPressed: () =>
-                    ref.read(incognitoUnlockedProvider.notifier).lock(),
-              ),
-              const SizedBox(width: 4),
-            ],
+      // The Saved / Discover switch sits in the app bar, so it stays in view
+      // however far the page is scrolled.
+      appBar: AppBar(
+        toolbarHeight: 72,
+        titleSpacing: 20,
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(saved ? '${savedMap.length} saved privately' : 'Private browsing',
+                style:
+                    context.text.labelLarge?.copyWith(color: c.onSurfaceVariant)),
+            const SizedBox(height: 2),
+            Text('Incognito', style: context.text.headlineSmall),
+          ],
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Open random',
+            icon: const Icon(Icons.casino_outlined),
+            onPressed: openRandom,
           ),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+          if (saved && savedMap.isNotEmpty) ...[
+            IconButton(
+              tooltip: _grid ? 'List view' : 'Grid view',
+              onPressed: () => setState(() => _grid = !_grid),
+              icon: Icon(_grid
+                  ? Icons.view_agenda_outlined
+                  : Icons.grid_view_rounded),
+            ),
+            PopupMenuButton<_SavedSort>(
+              tooltip: 'Sort: ${_sort.label}',
+              icon: const Icon(Icons.swap_vert_rounded),
+              initialValue: _sort,
+              onSelected: (v) => setState(() => _sort = v),
+              itemBuilder: (_) => [
+                for (final o in _SavedSort.values)
+                  PopupMenuItem(
+                    value: o,
+                    child: Row(children: [
+                      Icon(o.icon,
+                          size: 20,
+                          color: o == _sort ? c.primary : c.onSurfaceVariant),
+                      const SizedBox(width: 12),
+                      Text(o.label,
+                          style: TextStyle(
+                              fontWeight: o == _sort
+                                  ? FontWeight.w600
+                                  : FontWeight.w400)),
+                    ]),
+                  ),
+              ],
+            ),
+          ],
+          IconButton(
+            tooltip: 'Privacy settings',
+            icon: const Icon(Icons.tune_rounded),
+            onPressed: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const PrivacyScreen()),
+            ),
+          ),
+          IconButton(
+            tooltip: 'Lock Incognito',
+            icon: const Icon(Icons.lock_outline_rounded),
+            onPressed: () =>
+                ref.read(incognitoUnlockedProvider.notifier).lock(),
+          ),
+          const SizedBox(width: 4),
+        ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(60),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: SizedBox(
+              width: double.infinity,
               child: SegmentedButton<_IncognitoView>(
                 showSelectedIcon: false,
                 segments: [
@@ -209,8 +322,24 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
               ),
             ),
           ),
-          if (_view == _IncognitoView.saved) ...[
-            if (savedMap.isNotEmpty)
+        ),
+      ),
+      floatingActionButton: AnimatedScale(
+        scale: _showTop ? 1 : 0,
+        duration: const Duration(milliseconds: 180),
+        child: FloatingActionButton.small(
+          heroTag: 'incognito-top',
+          tooltip: 'Scroll to top',
+          onPressed: _showTop ? _toTop : null,
+          child: const Icon(Icons.vertical_align_top_rounded),
+        ),
+      ),
+      body: CustomScrollView(
+        controller: _scroll,
+        physics: const AlwaysScrollableScrollPhysics(),
+        slivers: [
+          if (saved) ...[
+            if (savedMap.isNotEmpty) ...[
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
@@ -233,6 +362,41 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
                   ),
                 ),
               ),
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 52,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                    children: [
+                      PopupMenuButton<String>(
+                        tooltip: 'Filter by type',
+                        onSelected: (v) =>
+                            setState(() => _type = EntryType.tryParse(v)),
+                        itemBuilder: (_) => [
+                          const PopupMenuItem(
+                              value: 'all', child: Text('All types')),
+                          for (final t in EntryType.values)
+                            PopupMenuItem(value: t.label, child: Text(t.label)),
+                        ],
+                        child: Chip(
+                          avatar: Icon(Icons.category_outlined,
+                              size: 16,
+                              color: _type != null ? c.primary : null),
+                          label: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Text(_type?.label ?? 'All types'),
+                            const Icon(Icons.arrow_drop_down_rounded, size: 20),
+                          ]),
+                          backgroundColor: _type != null
+                              ? c.primary.withValues(alpha: 0.18)
+                              : null,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
             if (savedList.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
@@ -244,7 +408,7 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
                   message: savedMap.isEmpty
                       ? 'Browse Incognito Discover to save and read series '
                           'without adding them to your main library.'
-                      : 'No saved series match “$savedQuery”.',
+                      : 'Nothing fits these filters.',
                   action: savedMap.isEmpty
                       ? FilledButton.icon(
                           onPressed: () =>
@@ -252,12 +416,28 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
                           icon: const Icon(Icons.explore_rounded),
                           label: const Text('Open Incognito Discover'),
                         )
-                      : null,
+                      : OutlinedButton(
+                          onPressed: () => setState(() {
+                            _savedSearch.clear();
+                            _type = null;
+                          }),
+                          child: const Text('Clear filters'),
+                        ),
+                ),
+              )
+            else if (_grid)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+                sliver: CoverGrid(
+                  maxExtent: 160,
+                  itemCount: savedList.length,
+                  itemBuilder: (_, i) =>
+                      _IncognitoGridCard(entry: savedList[i]),
                 ),
               )
             else
               SliverPadding(
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
                 sliver: SliverList.separated(
                   itemCount: savedList.length,
                   separatorBuilder: (_, _) => const SizedBox(height: 10),
@@ -336,6 +516,84 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
   }
 }
 
+/// Grid card for a saved Incognito series: 2:3 cover, title over it.
+class _IncognitoGridCard extends ConsumerWidget {
+  const _IncognitoGridCard({required this.entry});
+  final Entry entry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.colors;
+    final link = ref.watch(readingLinksProvider.select((m) => m[entry.id]));
+    final last = link?.lastChapterNumber;
+    return GestureDetector(
+      onTap: () => openChapters(context, entry.id),
+      onLongPress: () => copyTitle(context, entry.title),
+      child: ClipRSuperellipse(
+        borderRadius: BorderRadius.circular(18),
+        child: AspectRatio(
+          aspectRatio: kCoverAspect,
+          child: Stack(fit: StackFit.expand, children: [
+            CoverImage(
+                url: entry.coverUrl,
+                title: entry.title,
+                entryId: entry.id,
+                radius: 0),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: [0.45, 1],
+                  colors: [Colors.transparent, Color(0xE6000000)],
+                ),
+              ),
+            ),
+            Positioned(
+              top: 8,
+              left: 8,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                decoration: BoxDecoration(
+                    color: c.primary, borderRadius: BorderRadius.circular(999)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.bookmark_rounded, size: 12, color: c.onPrimary),
+                  const SizedBox(width: 3),
+                  Text('Saved',
+                      style: context.text.labelSmall?.copyWith(
+                          color: c.onPrimary, fontWeight: FontWeight.w700)),
+                ]),
+              ),
+            ),
+            Positioned(
+              left: 10,
+              right: 10,
+              bottom: 10,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(entry.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.text.labelLarge
+                          ?.copyWith(color: Colors.white, height: 1.15)),
+                  if (last != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                        'Ch ${last == last.roundToDouble() ? last.toInt() : last}',
+                        style: context.text.labelSmall
+                            ?.copyWith(color: Colors.white70)),
+                  ],
+                ],
+              ),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
 class _IncognitoEntryTile extends ConsumerWidget {
   const _IncognitoEntryTile({required this.entry});
   final Entry entry;
@@ -358,18 +616,27 @@ class _IncognitoEntryTile extends ConsumerWidget {
           url: entry.coverUrl,
           title: entry.title,
           entryId: entry.id,
-          width: 44,
-          height: 62,
+          width: 56,
+          height: 84,
           radius: 8,
         ),
-        title: Text(entry.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        subtitle: sub.isEmpty
-            ? null
-            : Text(sub,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style:
-                    context.text.labelSmall?.copyWith(color: c.onSurfaceVariant)),
+        title: Text(entry.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+        subtitle: Wrap(
+          spacing: 6,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            const TagChip('Saved', icon: Icons.bookmark_rounded),
+            TagChip(entry.type.label),
+            if (sub.isNotEmpty)
+              Text(sub,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.text.labelSmall
+                      ?.copyWith(color: c.onSurfaceVariant)),
+          ],
+        ),
+        onLongPress: () => copyTitle(context, entry.title),
         trailing: IconButton(
           tooltip: 'Remove from Incognito',
           icon: Icon(Icons.close_rounded, color: c.onSurfaceVariant),

@@ -72,7 +72,7 @@ class _EntrySheet extends ConsumerWidget {
                 title: e.title,
                 entryId: e.id,
                 width: 96,
-                height: 136),
+                height: 144),
             const SizedBox(width: 16),
             Expanded(
               child: Column(
@@ -80,6 +80,7 @@ class _EntrySheet extends ConsumerWidget {
                 children: [
                   InkWell(
                     borderRadius: BorderRadius.circular(8),
+                    onLongPress: () => copyTitle(context, e.title),
                     onTap: () => run(() async {
                       final t = await promptText(context,
                           title: 'Rename title', initial: e.title);
@@ -329,8 +330,36 @@ class _EntrySheet extends ConsumerWidget {
         const SectionLabel('Where you read it'),
         _ReadOnRow(entry: e, run: run),
 
+        // ---- Move to Incognito ----
+        const SizedBox(height: 20),
+        OutlinedButton.icon(
+          onPressed: () => run(() async {
+            final link = ref.read(readingLinksProvider)[e.id];
+            if (link == null) {
+              showSnack(context,
+                  'Choose where you read it first (New chapters), then move it.');
+              return;
+            }
+            final ok = await confirm(context,
+                title: 'Move “${e.title}” to Incognito?',
+                message: 'It leaves your list and Stats and is saved only in '
+                    'Incognito, with your progress.',
+                action: 'Move');
+            if (ok != true || !context.mounted) return;
+            final messenger = ScaffoldMessenger.of(context);
+            final nav = Navigator.of(context);
+            ref.read(privateEntriesProvider.notifier).adopt(e, link);
+            await notifier.remove(e);
+            nav.pop();
+            messenger.showSnackBar(SnackBar(
+                content: Text('Moved “${e.title}” to Incognito')));
+          }),
+          icon: const Icon(Icons.visibility_off_outlined),
+          label: const Text('Move to Incognito'),
+        ),
+
         // ---- Danger ----
-        const SizedBox(height: 28),
+        const SizedBox(height: 12),
         OutlinedButton.icon(
           style: OutlinedButton.styleFrom(
             foregroundColor: c.error,
@@ -413,15 +442,15 @@ class _ReadRow extends ConsumerWidget {
     );
   }
 
-  /// "Reading on MangaDex · stopped at Ch 12, page 4 · 3 downloaded".
+  /// "Reading on MangaDex · stopped at Ch 12 · 24 pages, on page 4 · 3 downloaded".
   static String _where(ReadingLink link, int downloaded) {
     final n = link.lastChapterNumber;
+    final pages = link.lastPageCount;
     final stopped = n == null
         ? null
-        : link.lastFinished
-            ? 'finished Ch ${_num(n)}'
-            : 'stopped at Ch ${_num(n)}'
-                '${link.lastPageCount != null ? ', page ${link.lastPage + 1} of ${link.lastPageCount}' : ''}';
+        : '${link.lastFinished ? 'finished' : 'stopped at'} Ch ${_num(n)}'
+            '${pages != null ? ' · $pages page${pages == 1 ? '' : 's'}' : ''}'
+            '${pages != null && !link.lastFinished ? ', on page ${link.lastPage + 1}' : ''}';
     return [
       'Reading on ${link.sourceName}',
       if (stopped != null) stopped,

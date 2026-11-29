@@ -271,6 +271,14 @@ class ReadingLinksNotifier extends Notifier<Map<String, ReadingLink>> {
   }
 
   void unlink(String entryId) => _put(entryId, null);
+
+  /// Gives [from]'s link (and where you stopped) to [to], and drops [from]'s.
+  void move(String from, String to) {
+    final l = state[from];
+    if (l == null) return;
+    _put(to, l);
+    _put(from, null);
+  }
 }
 
 /// Titles read without a trace (see [incognitoSourceIdsProvider]): read
@@ -352,6 +360,33 @@ class PrivateEntriesNotifier extends Notifier<Map<String, Entry>> {
       ref.read(readingLinksProvider.notifier).choose(id, source, series);
     }
     return entry;
+  }
+
+  /// Saves [entry] (a title from your list, read from [link]'s source) in
+  /// Incognito with its progress and bookmark. The caller removes it from
+  /// the list. Returns the Incognito copy.
+  Entry adopt(Entry entry, ReadingLink link) {
+    final id = privateEntryId(link.sourceId, link.seriesKey);
+    final moved = Entry(
+      id: id,
+      title: entry.title,
+      type: entry.type,
+      status: entry.status,
+      chapter: entry.chapter,
+      reread: entry.reread,
+      position: 0,
+      createdAt: entry.createdAt ?? DateTime.now(),
+      coverUrl: entry.coverUrl,
+      author: entry.author,
+      totalChapters: entry.totalChapters,
+      readOnUrl: entry.readOnUrl,
+      lastReadAt: entry.lastReadAt,
+    );
+    final next = {...state, id: moved};
+    state = next;
+    _persist(next);
+    ref.read(readingLinksProvider.notifier).move(entry.id, id);
+    return moved;
   }
 
   void remove(String id) {
@@ -646,6 +681,24 @@ class DoubleTapZoomNotifier extends Notifier<bool> {
 
 final doubleTapZoomProvider =
     NotifierProvider<DoubleTapZoomNotifier, bool>(DoubleTapZoomNotifier.new);
+
+/// Thin page-progress line along the bottom of the reader. On by default.
+class ReaderProgressBarNotifier extends Notifier<bool> {
+  static const _key = 'reader_progress_bar_v1';
+
+  @override
+  bool build() => ref.read(sharedPrefsProvider).getBool(_key) ?? true;
+
+  void set(bool on) {
+    if (state == on) return;
+    state = on;
+    unawaited(ref.read(sharedPrefsProvider).setBool(_key, on));
+  }
+}
+
+final readerProgressBarProvider =
+    NotifierProvider<ReaderProgressBarNotifier, bool>(
+        ReaderProgressBarNotifier.new);
 
 // ---------------------------------------------------------------------------
 // Chapter lists (offline first)

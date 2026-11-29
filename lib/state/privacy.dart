@@ -391,3 +391,42 @@ class IncognitoLockNotifier extends Notifier<bool> {
 
 final incognitoUnlockedProvider =
     NotifierProvider<IncognitoLockNotifier, bool>(IncognitoLockNotifier.new);
+
+// ---------------------------------------------------------------------------
+// Incognito tab visibility and the 18+ tip
+// ---------------------------------------------------------------------------
+
+/// Whether the Incognito tab is shown in the bottom bar. On by default.
+class ShowIncognitoTabNotifier extends Notifier<bool> {
+  static const _key = 'show_incognito_tab_v1';
+
+  @override
+  bool build() => ref.read(sharedPrefsProvider).getBool(_key) ?? true;
+
+  Future<void> set(bool on) async {
+    if (state == on) return;
+    state = on;
+    await ref.read(sharedPrefsProvider).setBool(_key, on);
+  }
+}
+
+final showIncognitoTabProvider =
+    NotifierProvider<ShowIncognitoTabNotifier, bool>(
+        ShowIncognitoTabNotifier.new);
+
+/// The "move your 18+ extensions to Incognito?" tip was dismissed.
+class NsfwTipDismissedNotifier extends Notifier<bool> {
+  static const _key = 'nsfw_tip_dismissed_v1';
+
+  @override
+  bool build() => ref.read(sharedPrefsProvider).getBool(_key) ?? false;
+
+  Future<void> dismiss() async {
+    state = true;
+    await ref.read(sharedPrefsProvider).setBool(_key, true);
+  }
+}
+
+final nsfwTipDismissedProvider =
+    NotifierProvider<NsfwTipDismissedNotifier, bool>(
+        NsfwTipDismissedNotifier.new);

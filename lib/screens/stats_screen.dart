@@ -6,7 +6,6 @@ import '../models/entry.dart';
 import '../state/providers.dart';
 import '../services/local_store.dart';
 import '../theme.dart';
-import '../utils/motion.dart';
 import '../widgets/bar_chart.dart';
 import '../widgets/common.dart';
 import '../widgets/updates_button.dart';
@@ -104,9 +103,13 @@ class StatsScreen extends ConsumerWidget {
                 ),
 
                 // ---- Time spent reading (only while actually reading) ----
-                const SizedBox(height: 10),
-                _ReadingTimeTile(
-                    time: ref.watch(readingDurationProvider).value),
+                const SizedBox(height: 8),
+                _SecondaryStatTile(
+                  label: 'Time reading',
+                  text: _timeText(ref.watch(readingDurationProvider).value),
+                  unit: 'hrs:mins',
+                  icon: Icons.timer_outlined,
+                ),
 
                 // ---- Last 14 days ----
                 const SectionLabel('Last 14 days'),
@@ -226,9 +229,16 @@ class StatsScreen extends ConsumerWidget {
                 // ---- Status breakdown ----
                 const SectionLabel('By status'),
                 _Panel(
-                  child: StackedBar(segments: [
-                    for (final s in EntryStatus.values)
-                      (label: s.label, value: counts[s] ?? 0, color: sc.of(s)),
+                  child: Column(children: [
+                    for (final st in EntryStatus.values)
+                      _BreakdownRow(
+                        label: st.label,
+                        count: counts[st] ?? 0,
+                        fraction: entries.isEmpty
+                            ? 0.0
+                            : (counts[st] ?? 0) / entries.length,
+                        color: sc.of(st),
+                      ),
                   ]),
                 ),
 
@@ -237,28 +247,12 @@ class StatsScreen extends ConsumerWidget {
                 _Panel(
                   child: Column(children: [
                     for (final t in EntryType.values)
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Row(children: [
-                          SizedBox(
-                              width: 72,
-                              child: Text(t.label,
-                                  style: context.text.labelLarge)),
-                          Expanded(
-                            child: ThinProgress(
-                              value: entries.isEmpty
-                                  ? 0.0
-                                  : byType[t]! / entries.length,
-                            ),
-                          ),
-                          SizedBox(
-                            width: 44,
-                            child: Text('${byType[t]}',
-                                textAlign: TextAlign.right,
-                                style: context.text.labelLarge
-                                    ?.copyWith(fontWeight: FontWeight.w800)),
-                          ),
-                        ]),
+                      _BreakdownRow(
+                        label: t.label,
+                        count: byType[t]!,
+                        fraction: entries.isEmpty
+                            ? 0.0
+                            : byType[t]! / entries.length,
                       ),
                   ]),
                 ),
@@ -269,6 +263,43 @@ class StatsScreen extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// One line of a breakdown: label, progress line, count. "By status" and
+/// "By type" both use it, so they look the same.
+class _BreakdownRow extends StatelessWidget {
+  const _BreakdownRow({
+    required this.label,
+    required this.count,
+    required this.fraction,
+    this.color,
+  });
+
+  final String label;
+  final int count;
+  final double fraction;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.symmetric(vertical: 6),
+        child: Row(children: [
+          SizedBox(
+              width: 72,
+              child: Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.text.labelLarge)),
+          Expanded(child: ThinProgress(value: fraction, color: color)),
+          SizedBox(
+            width: 44,
+            child: Text('$count',
+                textAlign: TextAlign.right,
+                style: context.text.labelLarge
+                    ?.copyWith(fontWeight: FontWeight.w800)),
+          ),
+        ]),
+      );
 }
 
 class _Panel extends StatelessWidget {
@@ -392,12 +423,20 @@ class _PrimaryHeroStat extends StatelessWidget {
 class _SecondaryStatTile extends StatelessWidget {
   const _SecondaryStatTile({
     required this.label,
-    required this.value,
+    this.value,
+    this.text,
+    this.unit,
     required this.icon,
   });
 
   final String label;
-  final int value;
+
+  /// A count, shown with thousands separators; or [text] as it is.
+  final int? value;
+  final String? text;
+
+  /// Small unit after the figure (e.g. `hrs:mins`).
+  final String? unit;
   final IconData icon;
 
   @override
@@ -434,12 +473,24 @@ class _SecondaryStatTile extends StatelessWidget {
           FittedBox(
             fit: BoxFit.scaleDown,
             alignment: Alignment.centerLeft,
-            child: Text(
-              NumberFormat.decimalPattern().format(value),
-              style: context.text.titleLarge?.copyWith(
-                fontWeight: FontWeight.w800,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              children: [
+                Text(
+                  text ?? NumberFormat.decimalPattern().format(value ?? 0),
+                  style: context.text.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w800,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                if (unit != null) ...[
+                  const SizedBox(width: 6),
+                  Text(unit!,
+                      style: context.text.labelSmall
+                          ?.copyWith(color: c.onSurfaceVariant)),
+                ],
+              ],
             ),
           ),
         ],
@@ -450,42 +501,5 @@ class _SecondaryStatTile extends StatelessWidget {
 
 /// Total active reading time as `hrs:mins`: counted only while you scroll,
 /// turn pages or tap in the reader, paused in the background or when idle.
-class _ReadingTimeTile extends StatelessWidget {
-  const _ReadingTimeTile({required this.time});
-  final Duration? time;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final shown = time == null ? '–:––' : LocalStore.formatReadingDuration(time!);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: ShapeDecoration(
-        color: c.primary.withValues(alpha: 0.08),
-        shape: AppMotion.squircle(20),
-      ),
-      child: Row(children: [
-        Icon(Icons.timer_outlined, color: c.primary, size: 22),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Text('Time reading',
-              style: context.text.titleSmall),
-        ),
-        Text(
-          shown,
-          semanticsLabel: time == null
-              ? null
-              : '${time!.inHours} hours ${time!.inMinutes % 60} minutes',
-          style: context.text.titleLarge?.copyWith(
-            fontWeight: FontWeight.w600,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-        const SizedBox(width: 6),
-        Text('hrs:mins',
-            style: context.text.labelSmall?.copyWith(color: c.onSurfaceVariant)),
-      ]),
-    );
-  }
-}
-
+String _timeText(Duration? time) =>
+    time == null ? '–:––' : LocalStore.formatReadingDuration(time);

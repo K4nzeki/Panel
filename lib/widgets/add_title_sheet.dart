@@ -30,7 +30,7 @@ Future<void> showAddTitleSheet(BuildContext context,
 Future<bool> addResult(BuildContext context, WidgetRef ref, SearchResult r,
     EntryStatus status) async {
   final notifier = ref.read(entriesProvider.notifier);
-  final existing = notifier.findByTitle(r.title);
+  final existing = notifier.findDuplicate(r.title);
   if (existing != null) {
     // Already there, maybe without a cover: this result's fills it in.
     notifier.adoptCover(existing.id, r.coverUrl);
@@ -360,8 +360,13 @@ class _ManualFormState extends ConsumerState<_ManualForm> {
     if (!_form.currentState!.validate()) return;
     final notifier = ref.read(entriesProvider.notifier);
     final title = _title.text.trim();
-    if (notifier.findByTitle(title) != null) {
-      showSnack(context, '“$title” is already in your list');
+    final dup = notifier.findDuplicate(title);
+    if (dup != null) {
+      showSnack(
+          context,
+          dup.title == title
+              ? '“$title” is already in your list'
+              : '“$title” is already in your list as “${dup.title}”');
       return;
     }
     var link = _link.text.trim();

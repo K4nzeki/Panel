@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -246,38 +247,11 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (ctx) => SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Genre', style: ctx.text.titleMedium),
-              const SizedBox(height: 4),
-              Text(
-                  widget.allSources
-                      ? 'Sources that can’t filter by genre are left out.'
-                      : 'Not every source can filter by every genre.',
-                  style: ctx.text.bodySmall
-                      ?.copyWith(color: ctx.colors.onSurfaceVariant)),
-              const SizedBox(height: 12),
-              Wrap(spacing: 8, runSpacing: 8, children: [
-                ChoiceChip(
-                  label: const Text('Any genre'),
-                  selected: _genre == null,
-                  onSelected: (_) => Navigator.pop(ctx, ''),
-                ),
-                for (final g in browseGenres)
-                  ChoiceChip(
-                    label: Text(g),
-                    selected: _genre == g,
-                    onSelected: (_) => Navigator.pop(ctx, g),
-                  ),
-              ]),
-            ],
-          ),
-        ),
+      builder: (ctx) => _GenreSheet(
+        selected: _genre,
+        note: widget.allSources
+            ? 'Sources that can’t filter by genre are left out.'
+            : 'Not every source can filter by every genre.',
       ),
     );
     if (picked == null || !mounted) return;
@@ -287,13 +261,26 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
     _run(_shownQuery);
   }
 
+  /// Opens a random title from what's loaded now (the current list, search
+  /// and genre).
+  void openRandom() {
+    if (_results.isEmpty) {
+      showSnack(context, 'Nothing loaded to pick from yet');
+      return;
+    }
+    final hit = _results[math.Random().nextInt(_results.length)];
+    showSourceSeriesPreview(context, hit.source, hit.series,
+        incognitoOnly: widget.incognitoMode);
+  }
+
   /// Long-press: remove a title that's in your list (after asking), or
   /// show the preview for one that isn't.
   Future<void> _longPress(BrowseHit hit) async {
-    final t = hit.series.title.trim().toLowerCase();
-    final entry = (ref.read(entriesProvider).value ?? const <Entry>[])
-        .where((e) => e.title.trim().toLowerCase() == t)
-        .firstOrNull;
+    final entry = ref.read(entriesProvider.notifier).findDuplicate(
+        hit.series.title,
+        sourceId: hit.source.id,
+        seriesKey: hit.series.key,
+        url: hit.series.url);
     if (entry == null) {
       await showSourceSeriesPreview(context, hit.source, hit.series);
       return;
@@ -313,7 +300,12 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final inList = ref.watch(libraryTitlesProvider);
+    final inList = ref.watch(libraryKeysProvider);
+    // Incognito Discover: which results are already saved in Incognito.
+    final savedKeys = widget.incognitoMode
+        ? ref.watch(privateEntriesProvider.select((m) =>
+            {for (final e in m.values) normalizeTitle(e.title)}))
+        : const <String>{};
     final single = widget.allSources ? null : _sources.firstOrNull;
     final name = single?.name ?? 'all sources';
     final notes = [
@@ -405,7 +397,11 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text(_heading(), style: context.text.titleSmall),
+              Text(
+                  _results.isEmpty
+                      ? _heading()
+                      : '${_heading()} · ${_results.length}${_hasMore ? '+' : ''}',
+                  style: context.text.titleSmall),
               for (final n in notes)
                 Text(n,
                     style: context.text.labelSmall
@@ -441,18 +437,21 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
       else
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          sliver: SliverGrid.builder(
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 150,
-              childAspectRatio: 0.52,
-              mainAxisSpacing: 14,
-              crossAxisSpacing: 12,
-            ),
+          sliver: CoverGrid(
+            maxExtent: 150,
+            textHeight: 62,
+            mainSpacing: 14,
             itemCount: _results.length,
             itemBuilder: (context, i) {
               final hit = _results[i];
               final s = hit.series;
-              final added = inList.contains(s.title.trim().toLowerCase());
+              final key = normalizeTitle(s.title);
+              final added = inList.contains(key);
+              final saved = widget.incognitoMode &&
+                  (savedKeys.contains(key) ||
+                      ref
+                          .read(privateEntriesProvider)
+                          .containsKey(privateEntryId(hit.source.id, s.key)));
               final sub = widget.allSources ? hit.source.name : s.subtitle;
               return GestureDetector(
                 onTap: () => showSourceSeriesPreview(
@@ -465,9 +464,16 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
+                    AspectRatio(
+                      aspectRatio: kCoverAspect,
                       child: Stack(fit: StackFit.expand, children: [
                         CoverImage(url: s.coverUrl, title: s.title, radius: 16),
+                        if (saved)
+                          Positioned(
+                            top: 6,
+                            left: 6,
+                            child: _SavedPill(color: c.primary, on: c.onPrimary),
+                          ),
                         if (added)
                           Positioned(
                             bottom: 6,
@@ -484,17 +490,36 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
                           ),
                       ]),
                     ),
-                    const SizedBox(height: 8),
-                    Text(s.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.text.labelLarge?.copyWith(height: 1.2)),
-                    if (sub != null && sub.isNotEmpty)
-                      Text(sub,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.text.labelSmall
-                              ?.copyWith(color: c.onSurfaceVariant)),
+                    Expanded(
+                      child: ClipRect(
+                        child: OverflowBox(
+                          alignment: Alignment.topLeft,
+                          maxHeight: double.infinity,
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 8),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                GestureDetector(
+                                  onLongPress: () => copyTitle(context, s.title),
+                                  child: Text(s.title,
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: context.text.labelLarge
+                                          ?.copyWith(height: 1.2)),
+                                ),
+                                if (sub != null && sub.isNotEmpty)
+                                  Text(sub,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: context.text.labelSmall?.copyWith(
+                                          color: c.onSurfaceVariant)),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               );
@@ -516,12 +541,144 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
                           loadMore();
                         },
                         child: const Text('Couldn’t load more — retry'))
-                    : const SizedBox.shrink(),
+                    : !_loading && _hasMore && _results.isNotEmpty
+                        ? OutlinedButton.icon(
+                            onPressed: loadMore,
+                            icon: const Icon(Icons.expand_more_rounded),
+                            label: const Text('Load more'),
+                          )
+                        : const SizedBox.shrink(),
           ),
         ),
       ),
     ]);
   }
+}
+
+/// "Saved" tag on a cover that's already saved in Incognito.
+class _SavedPill extends StatelessWidget {
+  const _SavedPill({required this.color, required this.on});
+  final Color color;
+  final Color on;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+        decoration: BoxDecoration(
+            color: color, borderRadius: BorderRadius.circular(999)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.bookmark_rounded, size: 12, color: on),
+          const SizedBox(width: 3),
+          Text('Saved',
+              style: context.text.labelSmall
+                  ?.copyWith(color: on, fontWeight: FontWeight.w700)),
+        ]),
+      );
+}
+
+/// Genre / tag picker with a search box: matches names and tags, ignoring
+/// case and punctuation. Pops with the genre, or '' for "Any genre".
+class _GenreSheet extends StatefulWidget {
+  const _GenreSheet({required this.selected, required this.note});
+  final String? selected;
+  final String note;
+
+  @override
+  State<_GenreSheet> createState() => _GenreSheetState();
+}
+
+class _GenreSheetState extends State<_GenreSheet> {
+  final _q = TextEditingController();
+
+  @override
+  void dispose() {
+    _q.dispose();
+    super.dispose();
+  }
+
+  List<String> get _shown => filterGenres(_q.text);
+
+  @override
+  Widget build(BuildContext context) {
+    final shown = _shown;
+    final query = _q.text.trim();
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+            16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Genre', style: context.text.titleMedium),
+            const SizedBox(height: 4),
+            Text(widget.note,
+                style: context.text.bodySmall
+                    ?.copyWith(color: context.colors.onSurfaceVariant)),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _q,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'Search genres and tags',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: query.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear',
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () => setState(_q.clear),
+                      ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            Flexible(
+              child: SingleChildScrollView(
+                child: shown.isEmpty && query.isNotEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        child: Text('No genre or tag matches “$query”.',
+                            style: context.text.bodyMedium?.copyWith(
+                                color: context.colors.onSurfaceVariant)),
+                      )
+                    : Wrap(spacing: 8, runSpacing: 8, children: [
+                        if (query.isEmpty)
+                          ChoiceChip(
+                            label: const Text('Any genre'),
+                            selected: widget.selected == null,
+                            onSelected: (_) => Navigator.pop(context, ''),
+                          ),
+                        for (final g in shown)
+                          ChoiceChip(
+                            label: Text(g),
+                            selected: widget.selected == g,
+                            onSelected: (_) => Navigator.pop(context, g),
+                          ),
+                      ]),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Genres and tags that match [query]: by name (case and punctuation don't
+/// matter) or as a typo / shorthand of one ("sci fi", "shonen"). Everything
+/// when [query] is empty. Public for tests.
+List<String> filterGenres(String query) {
+  final q = query.trim().toLowerCase();
+  if (q.isEmpty) return List.of(FuzzySearch.knownTags);
+  final k = genreKey(q);
+  final alias = FuzzySearch.matchGenreTag(query);
+  return [
+    for (final g in FuzzySearch.knownTags)
+      if (g.toLowerCase().contains(q) ||
+          (k.isNotEmpty && genreKey(g).contains(k)) ||
+          g == alias)
+        g,
+  ];
 }
 
 class _PinnedDiscoverSearchHeader extends SliverPersistentHeaderDelegate {
@@ -565,9 +722,18 @@ Future<void> showSourceSeriesPreview(
     builder: (sheetContext) => Consumer(builder: (ctx, ref, _) {
       final c = ctx.colors;
       final entries = ref.watch(entriesProvider).value ?? const <Entry>[];
-      final t = series.title.trim().toLowerCase();
-      final existing =
-          entries.where((e) => e.title.trim().toLowerCase() == t).firstOrNull;
+      // The same series under another title, or read from another extension,
+      // counts as already added.
+      final existing = findDuplicateEntry(
+          entries, ref.watch(readingLinksProvider),
+          title: series.title,
+          sourceId: source.id,
+          seriesKey: series.key,
+          url: series.url);
+      final savedPrivately = ref.watch(privateEntriesProvider.select((m) =>
+          m.containsKey(privateEntryId(source.id, series.key)) ||
+          m.values.any((e) =>
+              normalizeTitle(e.title) == normalizeTitle(series.title))));
       final link =
           existing == null ? null : ref.watch(readingLinksProvider)[existing.id];
       final linkedHere = link != null &&
@@ -597,8 +763,21 @@ Future<void> showSourceSeriesPreview(
         }
       }
 
-      Future<void> add(EntryStatus status) async {
+      /// [open]: go to the chapters afterwards. Off = quick add, you stay here.
+      Future<void> add(EntryStatus status, {bool open = false}) async {
         try {
+          final dup = ref.read(entriesProvider.notifier).findDuplicate(
+              series.title,
+              sourceId: source.id,
+              seriesKey: series.key,
+              url: series.url);
+          if (dup != null) {
+            if (context.mounted) {
+              showSnack(context, '“${series.title}” is already in your list '
+                  '(as “${dup.title}”)');
+            }
+            return;
+          }
           final entry = await ref.read(entriesProvider.notifier).add(
                 title: series.title,
                 type: _guessType(source.lang),
@@ -611,9 +790,7 @@ Future<void> showSourceSeriesPreview(
           Navigator.of(sheetContext).pop();
           if (!context.mounted) return;
           showSnack(context, 'Added “${series.title}” · reads on ${source.name}');
-          if (status == EntryStatus.reading) {
-            await openChapters(context, entry.id);
-          }
+          if (open) await openChapters(context, entry.id);
         } catch (e) {
           if (context.mounted) showSnack(context, friendlyError(e), error: true);
         }
@@ -643,6 +820,14 @@ Future<void> showSourceSeriesPreview(
         if (context.mounted) await openChapters(context, entry.id);
       }
 
+      Future<void> removePrivate() async {
+        ref
+            .read(privateEntriesProvider.notifier)
+            .remove(privateEntryId(source.id, series.key));
+        Navigator.of(sheetContext).pop();
+        if (context.mounted) showSnack(context, 'Removed from Incognito');
+      }
+
       Future<void> readHere(Entry entry) async {
         if (linkedHere) {
           // Already read from here: still fill in a missing / broken cover.
@@ -663,14 +848,17 @@ Future<void> showSourceSeriesPreview(
         children: [
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             CoverImage(
-                url: series.coverUrl, title: series.title, width: 100, height: 144),
+                url: series.coverUrl, title: series.title, width: 100, height: 150),
             const SizedBox(width: 16),
             Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(series.title,
-                      style: ctx.text.titleLarge?.copyWith(height: 1.2)),
+                  GestureDetector(
+                    onLongPress: () => copyTitle(ctx, series.title),
+                    child: Text(series.title,
+                        style: ctx.text.titleLarge?.copyWith(height: 1.2)),
+                  ),
                   if (series.subtitle != null) ...[
                     const SizedBox(height: 4),
                     Text(series.subtitle!,
@@ -698,7 +886,10 @@ Future<void> showSourceSeriesPreview(
                 Icon(Icons.check_circle_rounded, color: c.primary),
                 const SizedBox(width: 10),
                 Expanded(
-                  child: Text(linkedHere
+                  child: Text(normalizeTitle(existing.title) !=
+                              normalizeTitle(series.title) && link == null
+                      ? 'Already in your list as “${existing.title}”'
+                      : linkedHere
                       ? 'In your list · reads on ${source.name}'
                       : link == null
                           ? 'In your list · ${existing.status.label}'
@@ -723,6 +914,36 @@ Future<void> showSourceSeriesPreview(
               label: const Text('Remove from list'),
             ),
           ] else if (incognitoOnly) ...[
+            if (savedPrivately) ...[
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: c.primary.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(children: [
+                  Icon(Icons.bookmark_rounded, color: c.primary),
+                  const SizedBox(width: 10),
+                  const Expanded(child: Text('Saved in Incognito')),
+                ]),
+              ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: readPrivately,
+                icon: const Icon(Icons.auto_stories_rounded),
+                label: const Text('Open chapters'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: c.error,
+                  side: BorderSide(color: c.error.withValues(alpha: 0.4)),
+                ),
+                onPressed: removePrivate,
+                icon: const Icon(Icons.bookmark_remove_outlined),
+                label: const Text('Remove from Incognito'),
+              ),
+            ] else
             FilledButton.icon(
               onPressed: readPrivately,
               icon: const Icon(Icons.visibility_off_outlined),
@@ -753,13 +974,19 @@ Future<void> showSourceSeriesPreview(
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: FilledButton.icon(
+                child: FilledButton.tonalIcon(
                   onPressed: () => add(EntryStatus.reading),
-                  icon: const Icon(Icons.auto_stories_rounded),
-                  label: const Text('Start reading'),
+                  icon: const Icon(Icons.add_rounded),
+                  label: const Text('Quick add'),
                 ),
               ),
             ]),
+            const SizedBox(height: 8),
+            FilledButton.icon(
+              onPressed: () => add(EntryStatus.reading, open: true),
+              icon: const Icon(Icons.auto_stories_rounded),
+              label: const Text('Start reading'),
+            ),
           ],
           if (series.url != null) ...[
             const SizedBox(height: 8),

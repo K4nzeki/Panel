@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -513,7 +515,7 @@ class SkeletonGrid extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
       gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 150,
-        childAspectRatio: 0.66,
+        childAspectRatio: kCoverAspect,
         mainAxisSpacing: 12,
         crossAxisSpacing: 12,
       ),
@@ -563,5 +565,57 @@ class SkeletonChart extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+
+/// Every cover in every grid and sheet is 2:3 (width : height).
+const kCoverAspect = 2 / 3;
+
+/// Copies [title] to the clipboard and says so (long-press on a title).
+Future<void> copyTitle(BuildContext context, String title) async {
+  await Clipboard.setData(ClipboardData(text: title));
+  if (context.mounted) showSnack(context, 'Copied “$title”');
+}
+
+/// Sliver grid whose covers are always [kCoverAspect], whatever the screen
+/// width: columns follow [maxExtent], and each cell is cover height plus
+/// [textHeight] (room for a title under the cover; 0 = text drawn on it).
+class CoverGrid extends StatelessWidget {
+  const CoverGrid({
+    super.key,
+    required this.itemCount,
+    required this.itemBuilder,
+    this.maxExtent = 150,
+    this.textHeight = 0,
+    this.mainSpacing = 12,
+    this.crossSpacing = 12,
+  });
+
+  final int itemCount;
+  final NullableIndexedWidgetBuilder itemBuilder;
+  final double maxExtent;
+  final double textHeight;
+  final double mainSpacing;
+  final double crossSpacing;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = MediaQuery.textScalerOf(context).scale(textHeight);
+    return SliverLayoutBuilder(builder: (context, c) {
+      final cols =
+          math.max(1, (c.crossAxisExtent / (maxExtent + crossSpacing)).ceil());
+      final width = (c.crossAxisExtent - crossSpacing * (cols - 1)) / cols;
+      return SliverGrid.builder(
+        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: cols,
+          mainAxisSpacing: mainSpacing,
+          crossAxisSpacing: crossSpacing,
+          mainAxisExtent: width / kCoverAspect + text,
+        ),
+        itemCount: itemCount,
+        itemBuilder: itemBuilder,
+      );
+    });
   }
 }

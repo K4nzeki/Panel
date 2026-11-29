@@ -208,7 +208,7 @@ class _AlertTile extends StatelessWidget {
                     title: alert.title,
                     entryId: alert.entryId,
                     width: 52,
-                    height: 72),
+                    height: 78),
                 const SizedBox(width: 14),
                 Expanded(
                   child: Column(

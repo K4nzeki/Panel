@@ -7,6 +7,7 @@ import '../state/extensions.dart';
 import '../state/privacy.dart';
 import '../state/reader.dart';
 import '../theme.dart';
+import '../widgets/adult_extensions_tip.dart';
 import '../widgets/common.dart';
 import '../widgets/pin_prompt.dart';
 
@@ -154,7 +155,23 @@ class PrivacyScreen extends ConsumerWidget {
           ],
 
           // ---- Incognito ----
+          const SectionLabel('Incognito tab'),
+          Card(
+            child: SwitchListTile(
+              secondary: Icon(Icons.visibility_off_outlined, color: c.primary),
+              title: const Text('Show Incognito tab'),
+              subtitle: const Text(
+                  'Turn off to remove it from the bottom bar. Your saved '
+                  'series are kept.'),
+              value: ref.watch(showIncognitoTabProvider),
+              onChanged: (on) {
+                ref.read(showIncognitoTabProvider.notifier).set(on);
+                if (!on) ref.read(incognitoUnlockedProvider.notifier).lock();
+              },
+            ),
+          ),
           const SectionLabel('Incognito sources'),
+          const AdultExtensionsTip(),
           const _IncognitoSources(),
         ],
       ),

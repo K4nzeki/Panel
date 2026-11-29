@@ -61,6 +61,7 @@ class EntryTile extends ConsumerWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: () => showEntrySheet(context, entry.id),
+          onLongPress: () => copyTitle(context, entry.title),
           child: Padding(
             padding: const EdgeInsets.all(10),
             child: Row(
@@ -70,7 +71,7 @@ class EntryTile extends ConsumerWidget {
                   title: entry.title,
                   entryId: entry.id,
                   width: 58,
-                  height: 82,
+                  height: 87,
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -266,9 +267,12 @@ class EntryGridCard extends ConsumerWidget {
      pressedOpacity: 1.0,
      child: GestureDetector(
       onTap: () => showEntrySheet(context, entry.id),
+      onLongPress: () => copyTitle(context, entry.title),
       child: ClipRSuperellipse(
         borderRadius: BorderRadius.circular(18),
-        child: Stack(
+        child: AspectRatio(
+         aspectRatio: kCoverAspect,
+         child: Stack(
           fit: StackFit.expand,
           children: [
             CoverImage(
@@ -338,6 +342,7 @@ class EntryGridCard extends ConsumerWidget {
               ),
             ),
           ],
+        ),
         ),
       ),
      ),

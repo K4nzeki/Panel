@@ -1358,6 +1358,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                       ref.read(continuousScrollProvider.notifier).set(v),
                 ),
               ],
+              SwitchListTile(
+                secondary: const Icon(Icons.linear_scale_rounded),
+                title: const Text('Progress bar'),
+                subtitle: const Text('A thin line along the bottom shows how '
+                    'far through the chapter you are'),
+                value: ref.watch(readerProgressBarProvider),
+                onChanged: (v) =>
+                    ref.read(readerProgressBarProvider.notifier).set(v),
+              ),
               const Divider(indent: 16, endIndent: 16),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
@@ -1627,6 +1636,25 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 ),
               )),
             ),
+            // ---- Reading progress line (always along the bottom edge) ----
+            if (pages != null && pages.isNotEmpty && ref.watch(readerProgressBarProvider))
+              Positioned(
+                bottom: 0,
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  child: Directionality(
+                    textDirection: _mode == ReadingMode.pagedRtl
+                        ? TextDirection.rtl
+                        : TextDirection.ltr,
+                    child: LinearProgressIndicator(
+                      value: ((_page + 1) / pages.length).clamp(0.0, 1.0),
+                      minHeight: 3,
+                      backgroundColor: Colors.white12,
+                    ),
+                  ),
+                ),
+              ),
             // ---- Bottom bar ----
             Positioned(
               bottom: 0,
@@ -1732,18 +1760,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                                 fontFeatures: [FontFeature.tabularFigures()],
                               ),
                             ),
-                            const SizedBox(height: 5),
-                            SizedBox(
-                              width: 150,
-                              child: ClipRRect(
-                                borderRadius: BorderRadius.circular(999),
-                                child: LinearProgressIndicator(
-                                  value: (_page + 1) / pages.length,
-                                  minHeight: 3,
-                                  backgroundColor: Colors.white24,
-                                ),
-                              ),
-                            ),
+
                           ],
                         ),
                       ),

@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/legacy.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/entry.dart';
+import '../models/reader.dart' show ReadingLink;
 import '../services/anilist.dart';
 import '../services/background.dart';
 import '../services/connectivity.dart';
@@ -601,6 +602,20 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     return null;
   }
 
+  /// The list entry that is the same series as this one, however it's
+  /// named or wherever it's read: see [findDuplicateEntry].
+  Entry? findDuplicate(String title,
+          {String? sourceId,
+          String? seriesKey,
+          String? url,
+          Iterable<String> altTitles = const []}) =>
+      findDuplicateEntry(_current, ref.read(readingLinksProvider),
+          title: title,
+          sourceId: sourceId,
+          seriesKey: seriesKey,
+          url: url,
+          altTitles: altTitles);
+
   /// Applies [optimistic] and saves it. [patch] lists the columns that
   /// changed (used for the Stats logs and to stamp "last read").
   Future<void> save(Entry before, Entry optimistic,
@@ -1051,6 +1066,56 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
 
 final entriesProvider =
     AsyncNotifierProvider<EntriesNotifier, List<Entry>>(EntriesNotifier.new);
+
+/// The entry in [entries] that is the same series as [title] / [altTitles]
+/// (compared by [normalizeTitle], so case, punctuation and spacing don't
+/// matter) or the series at [sourceId] + [seriesKey] / [url]. It also
+/// matches the titles of the series an entry is *read from* ([links]), so
+/// a title added under another name or from another extension is caught
+/// when either spelling is known. Public for tests.
+Entry? findDuplicateEntry(
+  Iterable<Entry> entries,
+  Map<String, ReadingLink> links, {
+  required String title,
+  String? sourceId,
+  String? seriesKey,
+  String? url,
+  Iterable<String> altTitles = const [],
+}) {
+  final keys = {
+    for (final t in [title, ...altTitles])
+      if (normalizeTitle(t).isNotEmpty) normalizeTitle(t),
+  };
+  for (final e in entries) {
+    if (keys.contains(normalizeTitle(e.title))) return e;
+    final l = links[e.id];
+    if (l == null) continue;
+    if (sourceId != null &&
+        seriesKey != null &&
+        l.sourceId == sourceId &&
+        l.seriesKey == seriesKey) {
+      return e;
+    }
+    if (url != null && url.isNotEmpty && l.seriesUrl == url) return e;
+    if (keys.contains(normalizeTitle(l.seriesTitle))) return e;
+  }
+  return null;
+}
+
+/// [normalizeTitle] of every title in your list and of the series they are
+/// read from, for Discover's "already in your list" check. Only changes
+/// when those names do (not on reading progress).
+final libraryKeysProvider = Provider<Set<String>>((ref) {
+  final titles = ref.watch(entriesProvider.select((s) => [
+        for (final e in s.value ?? const <Entry>[]) normalizeTitle(e.title)
+      ].join('\n')));
+  final linked = ref.watch(readingLinksProvider.select((m) => [
+        for (final e in m.entries)
+          if (!e.key.startsWith(privateEntryPrefix))
+            normalizeTitle(e.value.seriesTitle)
+      ].join('\n')));
+  return {...titles.split('\n'), ...linked.split('\n')}..remove('');
+});
 
 /// Lower-cased titles in your list, for "already added" checks in Discover
 /// and search. Only changes when a title is added, removed or renamed, not

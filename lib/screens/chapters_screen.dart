@@ -666,8 +666,9 @@ class _ChapterTile extends ConsumerWidget {
     final sub = [
       if (showGroup) chapter.scanlatorLabel,
       if (chapter.uploadedAt != null) relativeTime(chapter.uploadedAt!),
-      if (isLast && !link.lastFinished && link.lastPageCount != null)
-        'page ${link.lastPage + 1} of ${link.lastPageCount}',
+      if (isLast && link.lastPageCount != null)
+        '${link.lastPageCount} pages'
+            '${link.lastFinished ? '' : ' · on page ${link.lastPage + 1}'}',
     ].join(' · ');
 
     return ListTile(

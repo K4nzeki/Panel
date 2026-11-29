@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -10,6 +12,7 @@ import '../utils/dates.dart';
 import '../widgets/add_title_sheet.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_card.dart';
+import '../widgets/entry_sheet.dart' show showEntrySheet;
 import '../widgets/pin_prompt.dart';
 import '../widgets/updates_button.dart';
 
@@ -116,7 +119,11 @@ class _ListScreenState extends ConsumerState<ListScreen> {
           controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            _Header(tab: widget.tab, query: query, total: totalInTab),
+            _Header(
+                tab: widget.tab,
+                query: query,
+                total: totalInTab,
+                visible: visible),
             // Checking chapters, finding covers and downloads show as quiet
             // notifications; being offline is a small icon in the header
             // plus a short toast when the connection drops. Reading /
@@ -239,13 +246,8 @@ class _ListScreenState extends ConsumerState<ListScreen> {
       return [
         SliverPadding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
-          sliver: SliverGrid.builder(
-            gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-              maxCrossAxisExtent: 160,
-              childAspectRatio: 0.66,
-              mainAxisSpacing: 12,
-              crossAxisSpacing: 12,
-            ),
+          sliver: CoverGrid(
+            maxExtent: 160,
             itemCount: visible.length,
             itemBuilder: (_, i) => EntryGridCard(entry: visible[i]),
           ),
@@ -331,11 +333,18 @@ class _PinnedSearchHeader extends SliverPersistentHeaderDelegate {
 }
 
 class _Header extends ConsumerWidget {
-  const _Header({required this.tab, required this.query, required this.total});
+  const _Header(
+      {required this.tab,
+      required this.query,
+      required this.total,
+      required this.visible});
 
   final ListTab tab;
   final ListQuery query;
   final int total;
+
+  /// What the filters show now: "Open random" picks from these.
+  final List<Entry> visible;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -397,6 +406,18 @@ class _Header extends ConsumerWidget {
                 size: 20, color: c.onSurfaceVariant),
           ),
         if (total > 0) ...[
+          IconButton(
+            tooltip: 'Open random',
+            icon: const Icon(Icons.casino_outlined),
+            onPressed: () {
+              if (visible.isEmpty) {
+                showSnack(context, 'Nothing here to pick from');
+                return;
+              }
+              showEntrySheet(
+                  context, visible[math.Random().nextInt(visible.length)].id);
+            },
+          ),
           IconButton(
             tooltip: query.grid ? 'List view' : 'Grid view',
             onPressed: () => controller.toggleGrid(),
