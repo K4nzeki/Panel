@@ -20,7 +20,6 @@ import '../services/page_prefetcher.dart';
 import '../services/reading_clock.dart';
 import '../services/sources/reader_source.dart';
 import '../state/downloads.dart';
-import '../state/extensions.dart' show incognitoSourceIdsProvider;
 import '../state/providers.dart';
 import '../state/reader.dart';
 import '../theme.dart';
@@ -28,6 +27,7 @@ import '../utils/motion.dart';
 import '../utils/tap_zones.dart';
 import '../widgets/common.dart';
 import '../widgets/reader_zoom.dart';
+import '../widgets/tap_zone_overlay.dart';
 
 /// One page: a downloaded file, or an image on the source.
 class _Page {
@@ -210,8 +210,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   bool _ui = true;
   bool _finished = false;
   bool _settling = false;
+  bool _showTapGuide = false;
+  bool _scrubFeedback = false;
   int _gen = 0;
   Timer? _saveTimer;
+  Timer? _scrubTimer;
+  static const _tapGuideSeenKey = 'tap_guide_seen_v1';
 
   /// The zoom over the whole reader, and what it's doing.
   final _zoom = GlobalKey<ReaderZoomState>();
@@ -242,7 +246,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     // Kept for dispose(), where ref can't be used any more.
     _links = ref.read(readingLinksProvider.notifier);
     _readChapters = ref.read(readChaptersProvider.notifier);
-    _incognito = _readIncognito();
     _mode = ref.read(readingModeProvider(widget.entryId));
     // Picked in reader settings (or the library loaded the title's type).
     ref.listenManual(readingModeProvider(widget.entryId),
@@ -269,14 +272,52 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     // After the first frame: loading saves progress, which updates providers
     // (not allowed while the widget tree is being built).
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) _load();
+      if (!mounted) return;
+      _load();
+      _maybeShowInitialTapGuide();
     });
+  }
+
+  void _maybeShowInitialTapGuide() {
+    if (!_mode.paged) return;
+    try {
+      final prefs = ref.read(sharedPrefsProvider);
+      if (prefs.getBool(_tapGuideSeenKey) == true) return;
+      setState(() => _showTapGuide = true);
+    } catch (_) {}
+  }
+
+  void _dismissTapGuide() {
+    if (!_showTapGuide) return;
+    setState(() => _showTapGuide = false);
+    try {
+      unawaited(ref.read(sharedPrefsProvider).setBool(_tapGuideSeenKey, true));
+    } catch (_) {}
+  }
+
+  void _showScrubFeedback() {
+    if (!_scrubFeedback) {
+      setState(() => _scrubFeedback = true);
+    }
+    _scrubTimer?.cancel();
+    _scrubTimer = Timer(const Duration(milliseconds: 1100), () {
+      if (mounted && _scrubFeedback) {
+        setState(() => _scrubFeedback = false);
+      }
+    });
+  }
+
+  void _hideUi() {
+    if (!_ui) return;
+    setState(() => _ui = false);
+    unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
   }
 
   @override
   void dispose() {
     _lifecycle?.dispose();
     _saveTimer?.cancel();
+    _scrubTimer?.cancel();
     _tapTimer?.cancel();
     _stopClock();
     // Providers can't change while the tree is being torn down: save right
@@ -603,26 +644,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     _bankClock();
   }
 
-  /// Adds the counted reading time to Stats (not for incognito reading).
+  /// Adds the counted reading time to Stats (including Incognito reading).
   void _bankClock() {
     final secs = _clock.takeSeconds();
-    if (secs <= 0 || _incognito) return;
+    if (secs <= 0) return;
     unawaited(LocalStore.addReadingSeconds(secs));
-  }
-
-  /// Read without a trace: no Stats time either. Worked out when the
-  /// reader opens (ref can't be used any more in dispose()).
-  late final bool _incognito;
-
-  bool _readIncognito() {
-    if (widget.entryId.startsWith(privateEntryPrefix)) return true;
-    try {
-      final link = ref.read(readingLinksProvider)[widget.entryId];
-      return link != null &&
-          ref.read(incognitoSourceIdsProvider).contains(link.sourceId);
-    } catch (_) {
-      return false;
-    }
   }
 
   void _cancelEdgePrefetch() {
@@ -1014,7 +1040,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       return false;
     }
     if (_settling) return false;
-    if (n is ScrollUpdateNotification && n.dragDetails != null) _activity();
+    if (n is ScrollUpdateNotification && n.dragDetails != null) {
+      _activity();
+      _hideUi();
+      _showScrubFeedback();
+    }
     final vp = n.context?.findRenderObject();
     final top =
         vp is RenderBox && vp.attached ? vp.localToGlobal(Offset.zero).dy : 0.0;
@@ -1088,12 +1118,21 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   void _onPageChanged(int i) {
     final pages = _pages;
     if (pages == null) return;
+    if (i >= pages.length && _hasNext) {
+      _activity();
+      _hideUi();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _go(1);
+      });
+      return;
+    }
     final p = i.clamp(0, pages.length - 1);
     _activity();
     // A new page opens at its normal size.
     _zoom.currentState?.reset(animate: false);
     if (p != _page || _pageOffset != 0) {
       if (p != _page) {
+        _hideUi();
         _precacheAround(p);
         _prefetch?.focus(p);
       }
@@ -1109,15 +1148,18 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   }
 
   /// Turns [dir] pages in reading order (+1 next, -1 back). Past the
-  /// end-of-chapter page, opens the next chapter.
+  /// last page, automatically opens the next chapter.
   void _step(int dir) {
     final pager = _pager, pages = _pages;
     if (pager == null || !pager.hasClients || pages == null) return;
     final current = pager.page?.round() ?? _page;
     final target = current + dir;
-    if (target > pages.length) {
-      if (_hasNext) _go(1);
-      return;
+    if (target >= pages.length) {
+      if (_hasNext) {
+        _go(1);
+        return;
+      }
+      if (target > pages.length) return;
     }
     if (target < 0) return;
     unawaited(pager.animateToPage(target,
@@ -1355,6 +1397,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 onChanged: (v) =>
                     ref.read(doubleTapZoomProvider.notifier).set(v),
               ),
+              ListTile(
+                leading: const Icon(Icons.grid_on_rounded),
+                title: const Text('Show tap zones guide'),
+                subtitle: const Text('Preview the 3×3 Next / Prev tap layout'),
+                onTap: () {
+                  Navigator.of(sheet).pop();
+                  if (mounted) setState(() => _showTapGuide = true);
+                },
+              ),
               const SizedBox(height: 8),
             ],
            ),
@@ -1418,7 +1469,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         onBack: () => Navigator.of(context).pop(),
       );
     } else if (pages == null) {
-      content = const Center(child: CircularProgressIndicator());
+      content = const Center(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: SkeletonBox(width: 280, height: 420, radius: 14),
+        ),
+      );
     } else if (_mode.paged) {
       final size = MediaQuery.sizeOf(context);
       final cacheWidth = _cacheWidth(context);
@@ -1609,13 +1665,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                                     value: _page.toDouble(),
                                     max: (pages.length - 1).toDouble(),
                                     divisions: pages.length - 1,
-                                    onChanged: (v) =>
-                                        setState(() => _page = v.round()),
+                                    onChanged: (v) {
+                                      setState(() => _page = v.round());
+                                      _showScrubFeedback();
+                                    },
                                     onChangeEnd: (v) {
                                       _pageOffset = 0;
                                       // Load from here on first.
                                       _prefetch?.focus(v.round());
                                       _jumpTo(v.round());
+                                      _showScrubFeedback();
                                     },
                                   ),
                                 ),
@@ -1634,6 +1693,74 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                   ),
                 ),
               )),
+            ),
+            // ---- Real-time scroll / scrub feedback pill ----
+            if (pages != null && pages.isNotEmpty)
+              Positioned(
+                top: MediaQuery.paddingOf(context).top + (_ui ? 66 : 16),
+                left: 0,
+                right: 0,
+                child: IgnorePointer(
+                  child: AnimatedOpacity(
+                    opacity: _scrubFeedback ? 1.0 : 0.0,
+                    duration: MediaQuery.disableAnimationsOf(context)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 160),
+                    child: Center(
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 14, vertical: 8),
+                        decoration: ShapeDecoration(
+                          color: Colors.black.withValues(alpha: 0.86),
+                          shape: RoundedSuperellipseBorder(
+                            borderRadius: BorderRadius.circular(14),
+                            side: BorderSide(
+                              color: Colors.white.withValues(alpha: 0.16),
+                            ),
+                          ),
+                        ),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              '${_chapter.shortLabel} · Page ${_page + 1} / ${pages.length} '
+                              '(${(((_page + 1) / pages.length) * 100).round()}%)',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                fontFeatures: [FontFeature.tabularFigures()],
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            SizedBox(
+                              width: 150,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(999),
+                                child: LinearProgressIndicator(
+                                  value: (_page + 1) / pages.length,
+                                  minHeight: 3,
+                                  backgroundColor: Colors.white24,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            // ---- 3x3 Tapping Guide Overlay ----
+            Positioned.fill(
+              child: TapZoneOverlay(
+                visible: _showTapGuide,
+                onDismiss: _dismissTapGuide,
+                config: TapZoneGridConfig(
+                  preset: ref.watch(tapZonesProvider),
+                  isRtl: _mode == ReadingMode.pagedRtl,
+                ),
+              ),
             ),
           ],
         ),
@@ -1934,10 +2061,9 @@ class _PageImageState extends State<_PageImage> {
       width: widget.width,
       height: widget.height ?? widget.width * (widget.aspect ?? 1.4),
       child: const Center(
-        child: SizedBox(
-          width: 28,
-          height: 28,
-          child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white54),
+        child: Padding(
+          padding: EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+          child: SkeletonBox(width: 240, height: 340, radius: 12),
         ),
       ),
     );

@@ -617,7 +617,7 @@ class _SourcePickerState extends ConsumerState<_SourcePicker> {
             future: _results,
             builder: (context, snap) {
               if (snap.connectionState != ConnectionState.done) {
-                return const Center(child: CircularProgressIndicator());
+                return const SkeletonList(count: 5, hasCover: true);
               }
               if (snap.hasError) {
                 return Center(child: Text(friendlyError(snap.error!)));

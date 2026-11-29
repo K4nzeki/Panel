@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'discover_screen.dart';
+import 'incognito_screen.dart';
 import 'list_screen.dart';
 import 'profile_screen.dart';
 import 'legal_screen.dart';
@@ -27,7 +28,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   // Tab positions in the bottom bar. Updates isn't a tab any more: it's the
   // bell at the top of the main screens (see UpdatesButton).
   static const _libraryTab = 0;
-  static const _statsTab = 3;
+  static const _statsTab = 4;
 
   int _index = _libraryTab;
   final _openedAt = DateTime.now();
@@ -89,6 +90,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     ListScreen(tab: ListTab.library),
     ListScreen(tab: ListTab.toRead),
     DiscoverScreen(),
+    IncognitoScreen(),
     StatsScreen(),
     ProfileScreen(),
   ];
@@ -164,6 +166,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             icon: Icon(Icons.explore_outlined),
             selectedIcon: Icon(Icons.explore_rounded),
             label: 'Discover',
+          ),
+          const NavigationDestination(
+            icon: Icon(Icons.visibility_off_outlined),
+            selectedIcon: Icon(Icons.visibility_off_rounded),
+            label: 'Incognito',
           ),
           const NavigationDestination(
             icon: Icon(Icons.insights_outlined),

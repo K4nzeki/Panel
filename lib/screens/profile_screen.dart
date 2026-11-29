@@ -46,16 +46,6 @@ class ProfileScreen extends ConsumerWidget {
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
             sliver: SliverList.list(children: [
-              Card(
-                child: ListTile(
-                  leading: Icon(Icons.phone_android_rounded, color: c.primary),
-                  title: const Text('Saved on this phone'),
-                  subtitle: const Text(
-                      'No account or password. Your list, progress and '
-                      'downloads stay on this device and work offline.'),
-                ),
-              ),
-
               // ---- Appearance ----
               const SectionLabel('Appearance'),
               Card(

@@ -14,6 +14,7 @@ import '../state/extensions.dart' show incognitoSourceIdsProvider;
 import '../state/providers.dart';
 import '../state/reader.dart';
 import '../theme.dart';
+import '../utils/fuzzy.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_card.dart' show confirmRemoveFromList, deleteWithUndo;
 import '../widgets/entry_sheet.dart' show confirm;
@@ -62,11 +63,16 @@ List<BrowseHit> interleaveHits(
 /// mixes the results; sources that fail or can't filter by the chosen
 /// genre are left out and named under the chips.
 class SourceBrowser extends ConsumerStatefulWidget {
-  const SourceBrowser(
-      {super.key, required this.sources, this.allSources = false});
+  const SourceBrowser({
+    super.key,
+    required this.sources,
+    this.allSources = false,
+    this.incognitoMode = false,
+  });
 
   final List<ReaderSource> sources;
   final bool allSources;
+  final bool incognitoMode;
 
   @override
   ConsumerState<SourceBrowser> createState() => SourceBrowserState();
@@ -89,8 +95,9 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
   String? _error;
   int _requestId = 0;
 
-  BrowseSort _sort = BrowseSort.trending;
+  BrowseSort _sort = BrowseSort.latest;
   String? _genre;
+  String? _matchedTagQuery;
 
   /// What the list shows now: '' = the [_sort] list.
   String _shownQuery = '';
@@ -124,6 +131,10 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
   void _run(String q) {
     _requestId++;
     _shownQuery = q.trim();
+    _matchedTagQuery =
+        _shownQuery.isNotEmpty && _genre == null
+            ? FuzzySearch.matchGenreTag(_shownQuery)
+            : null;
     _results.clear();
     _seen.clear();
     _done.clear();
@@ -143,8 +154,15 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
   Future<(ReaderSource, BrowsePage?, Object?)> _fetch(
       ReaderSource s, String q, int page) async {
     try {
+      final effectiveGenre = _genre ?? _matchedTagQuery;
+      final effectiveQuery =
+          _genre == null && _matchedTagQuery != null ? '' : q;
       final p = await (s as BrowsableSource)
-          .browse(sort: _sort, query: q, genre: _genre, page: page)
+          .browse(
+              sort: _sort,
+              query: effectiveQuery,
+              genre: effectiveGenre,
+              page: page)
           .timeout(_timeout);
       // Covers from this source load with its headers (Referer…).
       CoverCache.useReaderSource(s, [for (final x in p.series) x.coverUrl]);
@@ -160,9 +178,9 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
   Future<void> loadMore() async {
     if (_loading || !_hasMore) return;
     final q = _shownQuery;
-    // Searching every source: ones marked Incognito stay out of the results
-    // (open that one source to search it on purpose).
-    final hidden = widget.allSources && q.isNotEmpty
+    // Searching every source in normal Discover: ones marked Incognito stay out
+    // (in incognitoMode, only incognito sources are passed in).
+    final hidden = !widget.incognitoMode && widget.allSources && q.isNotEmpty
         ? ref.read(incognitoSourceIdsProvider)
         : const <String>{};
     final active = [
@@ -204,6 +222,10 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
       pages.add((source, result.series));
     }
     final found = interleaveHits(pages, _seen);
+    if (q.isNotEmpty && _matchedTagQuery == null && found.length > 1) {
+      found.sort((a, b) => FuzzySearch.score(q, b.series.title)
+          .compareTo(FuzzySearch.score(q, a.series.title)));
+    }
     setState(() {
       _page = page;
       _results.addAll(found);
@@ -301,27 +323,32 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
     ];
 
     return SliverMainAxisGroup(slivers: [
-      SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-          child: TextField(
-            controller: _query,
-            textInputAction: TextInputAction.search,
-            onSubmitted: _run,
-            onChanged: (_) => setState(() {}),
-            decoration: InputDecoration(
-              hintText: 'Search $name',
-              prefixIcon: const Icon(Icons.search_rounded),
-              suffixIcon: _query.text.isEmpty
-                  ? null
-                  : IconButton(
-                      tooltip: 'Clear',
-                      icon: const Icon(Icons.close_rounded),
-                      onPressed: () {
-                        _query.clear();
-                        _run('');
-                      },
-                    ),
+      SliverPersistentHeader(
+        pinned: true,
+        delegate: _PinnedDiscoverSearchHeader(
+          child: Container(
+            color: c.surface,
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            alignment: Alignment.center,
+            child: TextField(
+              controller: _query,
+              textInputAction: TextInputAction.search,
+              onSubmitted: _run,
+              onChanged: (_) => setState(() {}),
+              decoration: InputDecoration(
+                hintText: 'Search $name or genre/tag',
+                prefixIcon: const Icon(Icons.search_rounded),
+                suffixIcon: _query.text.isEmpty
+                    ? null
+                    : IconButton(
+                        tooltip: 'Clear',
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () {
+                          _query.clear();
+                          _run('');
+                        },
+                      ),
+              ),
             ),
           ),
         ),
@@ -339,6 +366,7 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
                   child: ChoiceChip(
                     avatar: Icon(
                         switch (s) {
+                          BrowseSort.latest => Icons.new_releases_outlined,
                           BrowseSort.trending =>
                             Icons.local_fire_department_outlined,
                           BrowseSort.popular => Icons.favorite_outline_rounded,
@@ -387,10 +415,7 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
         ),
       ),
       if (_results.isEmpty && _loading)
-        const SliverFillRemaining(
-          hasScrollBody: false,
-          child: Center(child: CircularProgressIndicator()),
-        )
+        const SliverToBoxAdapter(child: SkeletonGrid())
       else if (_results.isEmpty && _error != null)
         SliverFillRemaining(
           hasScrollBody: false,
@@ -430,8 +455,13 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
               final added = inList.contains(s.title.trim().toLowerCase());
               final sub = widget.allSources ? hit.source.name : s.subtitle;
               return GestureDetector(
-                onTap: () => showSourceSeriesPreview(context, hit.source, s),
-                onLongPress: () => _longPress(hit),
+                onTap: () => showSourceSeriesPreview(
+                  context,
+                  hit.source,
+                  s,
+                  incognitoOnly: widget.incognitoMode,
+                ),
+                onLongPress: widget.incognitoMode ? null : () => _longPress(hit),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -476,7 +506,7 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
           padding: const EdgeInsets.symmetric(vertical: 24),
           child: Center(
             child: _loading && _results.isNotEmpty
-                ? const CircularProgressIndicator()
+                ? const SkeletonBox(width: 120, height: 14, radius: 7)
                 : _error != null && _results.isNotEmpty && !widget.allSources
                     ? TextButton(
                         onPressed: () {
@@ -494,6 +524,25 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
   }
 }
 
+class _PinnedDiscoverSearchHeader extends SliverPersistentHeaderDelegate {
+  const _PinnedDiscoverSearchHeader({required this.child});
+  final Widget child;
+
+  @override
+  double get minExtent => 60;
+
+  @override
+  double get maxExtent => 60;
+
+  @override
+  Widget build(
+          BuildContext context, double shrinkOffset, bool overlapsContent) =>
+      child;
+
+  @override
+  bool shouldRebuild(covariant _PinnedDiscoverSearchHeader oldDelegate) => true;
+}
+
 /// Manhwa for Korean sources, manhua for Chinese, otherwise manga. Only a
 /// starting guess: it can be changed on the title.
 EntryType _guessType(String lang) {
@@ -506,7 +555,8 @@ EntryType _guessType(String lang) {
 /// A series found on [source]: add it to your list (linked to that source),
 /// or, when it's already there, switch that title to read from here.
 Future<void> showSourceSeriesPreview(
-    BuildContext context, ReaderSource source, SourceSeries series) {
+    BuildContext context, ReaderSource source, SourceSeries series,
+    {bool incognitoOnly = false}) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -672,19 +722,24 @@ Future<void> showSourceSeriesPreview(
               icon: const Icon(Icons.bookmark_remove_outlined),
               label: const Text('Remove from list'),
             ),
+          ] else if (incognitoOnly) ...[
+            FilledButton.icon(
+              onPressed: readPrivately,
+              icon: const Icon(Icons.visibility_off_outlined),
+              label: const Text('Save & read in Incognito'),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Saved only in Incognito — hidden from your main library and history.',
+              textAlign: TextAlign.center,
+              style: ctx.text.labelSmall?.copyWith(color: c.onSurfaceVariant),
+            ),
           ] else ...[
             if (incognito) ...[
               FilledButton.tonalIcon(
                 onPressed: readPrivately,
                 icon: const Icon(Icons.visibility_off_outlined),
                 label: const Text('Read privately'),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '${source.name} is Incognito: reading privately adds nothing '
-                'to your list, history or Stats.',
-                textAlign: TextAlign.center,
-                style: ctx.text.labelSmall?.copyWith(color: c.onSurfaceVariant),
               ),
               const SizedBox(height: 12),
             ],

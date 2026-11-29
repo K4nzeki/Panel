@@ -75,12 +75,12 @@ class AppTheme {
         ).copyWith(
           primary: const Color(0xFFF5B54A),
           onPrimary: const Color(0xFF231703),
-          surface: const Color(0xFF0F1218),
-          surfaceContainerLowest: const Color(0xFF0B0D12),
-          surfaceContainerLow: const Color(0xFF151922),
-          surfaceContainer: const Color(0xFF1A1F2A),
-          surfaceContainerHigh: const Color(0xFF222835),
-          outlineVariant: const Color(0xFF2A3140),
+          surface: const Color(0xFF0B0E11),
+          surfaceContainerLowest: const Color(0xFF0B0E11),
+          surfaceContainerLow: const Color(0xFF11161A),
+          surfaceContainer: const Color(0xFF161C21),
+          surfaceContainerHigh: const Color(0xFF1D242B),
+          outlineVariant: const Color(0xFF252E37),
         ),
         StatusColors.dark,
       );
@@ -160,9 +160,13 @@ class AppTheme {
         contentPadding:
             const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
-            borderRadius: radius, borderSide: BorderSide.none),
+          borderRadius: radius,
+          borderSide: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
+        ),
         enabledBorder: OutlineInputBorder(
-            borderRadius: radius, borderSide: BorderSide.none),
+          borderRadius: radius,
+          borderSide: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
+        ),
         focusedBorder: OutlineInputBorder(
           borderRadius: radius,
           borderSide: BorderSide(color: scheme.primary, width: 1.6),
@@ -172,6 +176,15 @@ class AppTheme {
           borderSide: BorderSide(color: scheme.error, width: 1.2),
         ),
         hintStyle: TextStyle(color: scheme.onSurfaceVariant),
+      ),
+      popupMenuTheme: PopupMenuThemeData(
+        color: scheme.surfaceContainerHigh,
+        surfaceTintColor: Colors.transparent,
+        elevation: 6,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
+        ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(

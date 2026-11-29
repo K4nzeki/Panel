@@ -17,6 +17,9 @@
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES"/>
     <!-- "New chapters" notifications (asked for on Android 13+). -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Biometric / fingerprint unlock for Incognito access. -->
+    <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+    <uses-permission android:name="android.permission.USE_FINGERPRINT"/>
     <application
         android:label="Panel"
         android:name="${applicationName}"

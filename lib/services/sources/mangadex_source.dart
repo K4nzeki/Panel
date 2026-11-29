@@ -62,7 +62,7 @@ class MangaDexSource implements ReaderSource, BrowsableSource, CoverSource {
 
   @override
   Future<BrowsePage> browse({
-    BrowseSort sort = BrowseSort.popular,
+    BrowseSort sort = BrowseSort.latest,
     String query = '',
     String? genre,
     int page = 1,
@@ -81,7 +81,9 @@ class MangaDexSource implements ReaderSource, BrowsableSource, CoverSource {
       }
       final res = await _api.browse(
         order: switch (sort) {
-          // A search is best by relevance; "trending" has no meaning there.
+          // A search is best by relevance; "trending" / "latest" without search use list order.
+          BrowseSort.latest when searching => 'relevance',
+          BrowseSort.latest => 'latestUploadedChapter',
           BrowseSort.trending when searching => 'relevance',
           BrowseSort.trending || BrowseSort.popular => 'followedCount',
           BrowseSort.top => 'rating',

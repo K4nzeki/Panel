@@ -145,7 +145,7 @@ class ApkSource implements ReaderSource, ImageFetcher, BrowsableSource, CoverSou
 
   @override
   Future<BrowsePage> browse({
-    BrowseSort sort = BrowseSort.popular,
+    BrowseSort sort = BrowseSort.latest,
     String query = '',
     String? genre,
     int page = 1,
@@ -153,7 +153,8 @@ class ApkSource implements ReaderSource, ImageFetcher, BrowsableSource, CoverSou
     final q = query.trim();
     // The extension's own lists, when nothing else is asked for.
     if (q.isEmpty && genre == null && sort != BrowseSort.top) {
-      final p = sort == BrowseSort.trending && supportsLatest
+      final p = (sort == BrowseSort.latest || sort == BrowseSort.trending) &&
+              supportsLatest
           ? await latest(page: page)
           : await popular(page: page);
       return BrowsePage(p.series,
@@ -239,6 +240,7 @@ class ApkSource implements ReaderSource, ImageFetcher, BrowsableSource, CoverSou
   /// The option in a sort filter's [values] that best fits [sort], or -1.
   static int sortIndex(List<String> values, BrowseSort sort) {
     final words = switch (sort) {
+      BrowseSort.latest => const ['latest', 'update', 'new', 'recent'],
       BrowseSort.trending => const ['trend', 'hot', 'latest', 'update', 'new'],
       BrowseSort.popular => const ['popular', 'view', 'follow', 'read', 'bookmark'],
       BrowseSort.top => const ['rating', 'rated', 'score', 'top', 'rank', 'best'],

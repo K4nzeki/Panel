@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -298,3 +300,94 @@ class HideLockNotifier extends Notifier<HideLockState> {
 
 final hideLockProvider =
     NotifierProvider<HideLockNotifier, HideLockState>(HideLockNotifier.new);
+
+// ---------------------------------------------------------------------------
+// Biometric / Fingerprint unlock for Incognito access
+// ---------------------------------------------------------------------------
+
+class BiometricAuthResult {
+  const BiometricAuthResult({
+    required this.ok,
+    this.unavailable = false,
+    this.error,
+  });
+
+  final bool ok;
+  final bool unavailable;
+  final String? error;
+}
+
+class BiometricAuth {
+  BiometricAuth._();
+
+  static const _channel = MethodChannel('com.readlist.panel/updater');
+
+  static bool get supported => !kIsWeb && Platform.isAndroid;
+
+  static Future<BiometricAuthResult> authenticate({
+    String title = 'Unlock Incognito',
+    String subtitle = 'Verify your fingerprint or device lock',
+  }) async {
+    if (!supported) {
+      return const BiometricAuthResult(
+        ok: false,
+        unavailable: true,
+        error: 'Biometric authentication is not supported on this platform',
+      );
+    }
+    try {
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'authenticateBiometric',
+        {'title': title, 'subtitle': subtitle},
+      );
+      if (raw == null) {
+        return const BiometricAuthResult(
+          ok: false,
+          error: 'Authentication failed',
+        );
+      }
+      return BiometricAuthResult(
+        ok: raw['ok'] == true,
+        unavailable: raw['unavailable'] == true,
+        error: raw['error'] as String?,
+      );
+    } on MissingPluginException {
+      return const BiometricAuthResult(
+        ok: false,
+        unavailable: true,
+        error: 'Biometric authentication is unavailable',
+      );
+    } on PlatformException catch (e) {
+      return BiometricAuthResult(
+        ok: false,
+        error: e.message ?? 'Authentication failed',
+      );
+    }
+  }
+}
+
+/// Session unlock state for the Incognito tab. Automatically re-locks when
+/// the app moves to the background.
+class IncognitoLockNotifier extends Notifier<bool> {
+  AppLifecycleListener? _lifecycle;
+
+  @override
+  bool build() {
+    _lifecycle?.dispose();
+    _lifecycle = AppLifecycleListener(
+      onHide: lock,
+      onPause: lock,
+    );
+    ref.onDispose(() => _lifecycle?.dispose());
+    return false;
+  }
+
+  void unlock() => state = true;
+
+  void lock() {
+    if (state) state = false;
+  }
+}
+
+final incognitoUnlockedProvider =
+    NotifierProvider<IncognitoLockNotifier, bool>(IncognitoLockNotifier.new);

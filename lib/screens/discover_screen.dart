@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../services/sources/mangadex_source.dart';
 import '../services/sources/reader_source.dart';
+import '../state/extensions.dart' show incognitoSourceIdsProvider;
 import '../state/language_filter.dart';
 import '../state/reader.dart';
 import '../theme.dart';
@@ -61,11 +62,12 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    // MangaDex and your installed extensions, in your reading language.
+    // MangaDex and your installed non-incognito extensions, in your reading language.
     final lang = ref.watch(contentLanguageProvider);
+    final incognito = ref.watch(incognitoSourceIdsProvider);
     final sources = [
       for (final s in ref.watch(readerSourcesProvider).primary)
-        if (matchesLanguage(lang, s.lang)) s,
+        if (matchesLanguage(lang, s.lang) && !incognito.contains(s.id)) s,
     ];
     // The chosen extension was removed or is in another language now:
     // back to all sources.

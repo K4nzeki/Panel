@@ -26,15 +26,41 @@ enum ReadingMode {
 }
 
 /// The mode a series opens in when you haven't picked one for it, from its
-/// type ("Manga", "manhwa", …; case doesn't matter): manga reads right to
-/// left, manhwa / manhua / webtoons as a long strip, everything else
-/// (comics, unknown) left to right.
-ReadingMode defaultReadingMode(String? type) =>
-    switch (type?.trim().toLowerCase()) {
-      'manga' => ReadingMode.pagedRtl,
-      'manhwa' || 'manhua' || 'webtoon' => ReadingMode.longStrip,
-      _ => ReadingMode.pagedLtr,
-    };
+/// type ("Manga", "manhwa", …; case doesn't matter): manga and doujinshi /
+/// artist categories read right to left, manhwa / manhua / webtoons as a long
+/// strip, everything else (comics, unknown) left to right.
+ReadingMode defaultReadingMode(
+  String? type, {
+  String? title,
+  String? sourceName,
+  Iterable<String> tags = const [],
+}) {
+  bool isDoujinOrArtist(String? raw) {
+    if (raw == null || raw.isEmpty) return false;
+    final s = raw.trim().toLowerCase();
+    return s.contains('doujin') ||
+        s.contains('artist') ||
+        s.contains('nhentai') ||
+        s.contains('hitomi') ||
+        s.contains('e-hentai') ||
+        s.contains('exhentai') ||
+        s.contains('imhentai') ||
+        s.contains('hentai');
+  }
+
+  if (isDoujinOrArtist(type) ||
+      isDoujinOrArtist(sourceName) ||
+      isDoujinOrArtist(title) ||
+      tags.any(isDoujinOrArtist)) {
+    return ReadingMode.pagedRtl;
+  }
+
+  return switch (type?.trim().toLowerCase()) {
+    'manga' => ReadingMode.pagedRtl,
+    'manhwa' || 'manhua' || 'webtoon' => ReadingMode.longStrip,
+    _ => ReadingMode.pagedLtr,
+  };
+}
 
 /// One chapter on a reading source.
 class ChapterInfo {

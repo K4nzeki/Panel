@@ -453,19 +453,29 @@ final incognitoExtensionsProvider =
 
 /// Every [ReaderSource.id] currently belonging to an incognito extension
 /// (native APK source id, site source id, or explicit source id).
+/// Marking an extension as Incognito applies across **all languages** of that
+/// extension.
 final incognitoSourceIdsProvider = Provider<Set<String>>((ref) {
   final marked = ref.watch(incognitoExtensionsProvider);
   if (marked.isEmpty) return const {};
   final out = <String>{...marked};
   final apk = ref.watch(apkExtensionsProvider);
+  final incognitoPkgs = <String>{...marked};
   for (final s in apk.sources) {
     if (marked.contains(s.pkg) || marked.contains(s.id)) {
+      incognitoPkgs.add(s.pkg);
+    }
+  }
+  for (final s in apk.sources) {
+    if (incognitoPkgs.contains(s.pkg) || marked.contains(s.id)) {
       out.add(s.id);
     }
   }
   final store = ref.watch(extensionStoreProvider);
   for (final e in store.extensions) {
-    if (marked.contains(e.pkg)) {
+    final pkgMarked = incognitoPkgs.contains(e.pkg) ||
+        e.sources.any((s) => marked.contains('${ApkSource.prefix}${s.id}'));
+    if (pkgMarked) {
       for (final s in e.sources) {
         if (s.id.isNotEmpty) out.add('${ApkSource.prefix}${s.id}');
         final u = Uri.tryParse(s.baseUrl);

@@ -33,6 +33,7 @@ abstract class ReaderSource {
 
 /// The quick lists every source can show in Discover.
 enum BrowseSort {
+  latest('Latest'),
   trending('Trending'),
   popular('Popular'),
   top('Top');
@@ -47,6 +48,7 @@ const browseGenres = [
   'Action',
   'Adventure',
   'Comedy',
+  'Doujinshi',
   'Drama',
   'Fantasy',
   'Horror',
@@ -84,7 +86,7 @@ class BrowsePage {
 /// filter, page by page ([page] starts at 1).
 abstract interface class BrowsableSource {
   Future<BrowsePage> browse({
-    BrowseSort sort = BrowseSort.popular,
+    BrowseSort sort = BrowseSort.latest,
     String query = '',
     String? genre,
     int page = 1,

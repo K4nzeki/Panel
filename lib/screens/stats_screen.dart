@@ -66,35 +66,40 @@ class StatsScreen extends ConsumerWidget {
             SliverPadding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
               sliver: SliverList.list(children: [
-                // ---- Headline numbers ----
-                GridView.count(
-                  crossAxisCount: 2,
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  mainAxisSpacing: 10,
-                  crossAxisSpacing: 10,
-                  childAspectRatio: 1.9,
+                // ---- One primary hero metric + three compact secondary metrics ----
+                _PrimaryHeroStat(
+                  label: 'Chapters read',
+                  value: chapters,
+                  contextLine:
+                      'Across ${entries.length} title${entries.length == 1 ? '' : 's'}'
+                      '${daily.value != null ? ' · +${daily.value!.fold<int>(0, (a, d) => a + d.chapters)} in 14d' : ''}',
+                ),
+                const SizedBox(height: 10),
+                Row(
                   children: [
-                    _StatTile(
-                        label: 'Titles tracked',
+                    Expanded(
+                      child: _SecondaryStatTile(
+                        label: 'Titles',
                         value: entries.length,
-                        icon: Icons.collections_bookmark_rounded,
-                        color: c.primary),
-                    _StatTile(
-                        label: 'Chapters read',
-                        value: chapters,
-                        icon: Icons.menu_book_rounded,
-                        color: sc.of(EntryStatus.reading)),
-                    _StatTile(
+                        icon: Icons.collections_bookmark_outlined,
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _SecondaryStatTile(
                         label: 'Finished',
                         value: counts[EntryStatus.finished] ?? 0,
                         icon: Icons.task_alt_rounded,
-                        color: sc.of(EntryStatus.finished)),
-                    _StatTile(
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: _SecondaryStatTile(
                         label: 'Rereads',
                         value: rereads,
                         icon: Icons.replay_rounded,
-                        color: sc.of(EntryStatus.toRead)),
+                      ),
+                    ),
                   ],
                 ),
 
@@ -107,15 +112,22 @@ class StatsScreen extends ConsumerWidget {
                 const SectionLabel('Last 14 days'),
                 _Panel(
                   child: daily.when(
-                    loading: () => const SizedBox(
-                        height: 220,
-                        child: Center(child: CircularProgressIndicator())),
+                    loading: () => const SkeletonChart(height: 220),
                     error: (e, _) => _PanelError(
                         message: friendlyError(e),
                         onRetry: () => ref.invalidate(chaptersPerDayProvider)),
                     data: (days) {
                       final total = days.fold<int>(0, (a, d) => a + d.chapters);
                       final avg = days.isEmpty ? 0.0 : total / days.length;
+                      final prev7 = days.length >= 14
+                          ? days.take(7).fold<int>(0, (a, d) => a + d.chapters)
+                          : 0;
+                      final last7 = days.length >= 14
+                          ? days.skip(7).fold<int>(0, (a, d) => a + d.chapters)
+                          : total;
+                      final deltaPct = prev7 > 0
+                          ? (((last7 - prev7) / prev7) * 100).round()
+                          : null;
                       var streak = 0;
                       for (var i = days.length - 1; i >= 0; i--) {
                         if (days[i].chapters > 0) {
@@ -129,13 +141,18 @@ class StatsScreen extends ConsumerWidget {
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(children: [
-                            _Metric(value: '$total', label: 'chapters'),
+                            _Metric(
+                              value: '$total',
+                              label: deltaPct == null
+                                  ? '14-day total'
+                                  : '14-day (${deltaPct >= 0 ? '+' : ''}$deltaPct% wk)',
+                            ),
                             _Metric(
                                 value: avg.toStringAsFixed(1),
-                                label: 'per day'),
+                                label: 'ch / day'),
                             _Metric(
-                                value: '$streak',
-                                label: 'day streak',
+                                value: '${streak}d',
+                                label: 'active streak',
                                 icon: Icons.local_fire_department_rounded),
                           ]),
                           const SizedBox(height: 8),
@@ -163,9 +180,7 @@ class StatsScreen extends ConsumerWidget {
                 const SectionLabel('Finished per month'),
                 _Panel(
                   child: monthly.when(
-                    loading: () => const SizedBox(
-                        height: 200,
-                        child: Center(child: CircularProgressIndicator())),
+                    loading: () => const SkeletonChart(height: 200),
                     error: (e, _) => _PanelError(
                         message: friendlyError(e),
                         onRetry: () =>
@@ -173,20 +188,28 @@ class StatsScreen extends ConsumerWidget {
                     data: (months) {
                       final fmt = DateFormat.MMM();
                       final thisMonth = months.isEmpty ? 0 : months.last.count;
+                      final lastMonth =
+                          months.length >= 2 ? months[months.length - 2].count : 0;
+                      final diff = thisMonth - lastMonth;
                       return Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Row(children: [
-                            _Metric(value: '$thisMonth', label: 'this month'),
+                            _Metric(
+                              value: '$thisMonth',
+                              label: months.length >= 2
+                                  ? 'this month (${diff >= 0 ? '+' : ''}$diff vs last)'
+                                  : 'this month',
+                            ),
                             _Metric(
                                 value:
                                     '${months.fold<int>(0, (a, m) => a + m.count)}',
-                                label: 'in 6 months'),
+                                label: '6-month total'),
                           ]),
                           const SizedBox(height: 8),
                           SimpleBarChart(
                             height: 120,
-                            color: sc.of(EntryStatus.finished),
+                            color: c.primary,
                             data: [
                               for (var i = 0; i < months.length; i++)
                                 BarDatum(fmt.format(months[i].month),
@@ -301,63 +324,122 @@ class _Metric extends StatelessWidget {
       );
 }
 
-class _StatTile extends StatelessWidget {
-  const _StatTile({
+class _PrimaryHeroStat extends StatelessWidget {
+  const _PrimaryHeroStat({
+    required this.label,
+    required this.value,
+    required this.contextLine,
+  });
+
+  final String label;
+  final int value;
+  final String contextLine;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      padding: const EdgeInsets.all(18),
+      decoration: ShapeDecoration(
+        color: c.surfaceContainerLow,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(20),
+          side: BorderSide(color: c.primary.withValues(alpha: 0.32)),
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: context.text.labelLarge
+                      ?.copyWith(color: c.onSurfaceVariant),
+                ),
+                const SizedBox(height: 4),
+                TweenAnimationBuilder<double>(
+                  tween: Tween<double>(begin: 0, end: value.toDouble()),
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 650),
+                  curve: Curves.easeOutCubic,
+                  builder: (_, v, _) => Text(
+                    NumberFormat.decimalPattern().format(v.round()),
+                    style: context.text.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  contextLine,
+                  style: context.text.labelSmall
+                      ?.copyWith(color: c.onSurfaceVariant),
+                ),
+              ],
+            ),
+          ),
+          Icon(Icons.menu_book_rounded, color: c.primary, size: 28),
+        ],
+      ),
+    );
+  }
+}
+
+class _SecondaryStatTile extends StatelessWidget {
+  const _SecondaryStatTile({
     required this.label,
     required this.value,
     required this.icon,
-    required this.color,
   });
 
   final String label;
   final int value;
   final IconData icon;
-  final Color color;
 
   @override
   Widget build(BuildContext context) {
+    final c = context.colors;
     return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.10),
-        borderRadius: BorderRadius.circular(20),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      decoration: ShapeDecoration(
+        color: c.surfaceContainerLow,
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: BorderSide(color: c.outlineVariant.withValues(alpha: 0.6)),
+        ),
       ),
-      child: Row(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: color.withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Icon(icon, color: color, size: 22),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: Alignment.centerLeft,
-                  child: TweenAnimationBuilder<double>(
-                    tween: Tween<double>(begin: 0, end: value.toDouble()),
-                    duration: const Duration(milliseconds: 700),
-                    curve: Curves.easeOutCubic,
-                    builder: (_, v, _) => Text(
-                      NumberFormat.decimalPattern().format(v.round()),
-                      style: context.text.headlineSmall,
-                    ),
-                  ),
+          Row(
+            children: [
+              Icon(icon, color: c.onSurfaceVariant, size: 16),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.text.labelSmall
+                      ?.copyWith(color: c.onSurfaceVariant),
                 ),
-                Text(label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.text.labelSmall
-                        ?.copyWith(color: context.colors.onSurfaceVariant)),
-              ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              NumberFormat.decimalPattern().format(value),
+              style: context.text.titleLarge?.copyWith(
+                fontWeight: FontWeight.w800,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ],

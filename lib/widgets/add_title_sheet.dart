@@ -194,10 +194,7 @@ class _AddTitleSheetState extends ConsumerState<_AddTitleSheet> {
                   padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
                   children: [
                     if (_loading)
-                      const Padding(
-                        padding: EdgeInsets.all(32),
-                        child: Center(child: CircularProgressIndicator()),
-                      )
+                      const SkeletonList(count: 5, hasCover: true)
                     else if (_error != null)
                       EmptyState(
                         icon: Icons.cloud_off_rounded,

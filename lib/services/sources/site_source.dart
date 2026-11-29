@@ -160,7 +160,7 @@ class SiteSource implements ReaderSource, BrowsableSource, CoverSource {
 
   @override
   Future<BrowsePage> browse({
-    BrowseSort sort = BrowseSort.popular,
+    BrowseSort sort = BrowseSort.latest,
     String query = '',
     String? genre,
     int page = 1,
@@ -224,6 +224,7 @@ class SiteSource implements ReaderSource, BrowsableSource, CoverSource {
   static Uri madaraListUrl(String base, BrowseSort sort,
       {int page = 1, String? genre, String query = ''}) {
     final order = switch (sort) {
+      BrowseSort.latest => 'latest',
       BrowseSort.trending => 'trending',
       BrowseSort.popular => 'views',
       BrowseSort.top => 'rating',
@@ -246,7 +247,7 @@ class SiteSource implements ReaderSource, BrowsableSource, CoverSource {
   static Uri themesiaListUrl(String base, BrowseSort sort,
       {int page = 1, String? genre, String query = ''}) {
     final order = switch (sort) {
-      BrowseSort.trending => 'update',
+      BrowseSort.latest || BrowseSort.trending => 'update',
       BrowseSort.popular => 'popular',
       BrowseSort.top => 'rating',
     };

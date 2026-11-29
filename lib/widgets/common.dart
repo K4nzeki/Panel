@@ -160,20 +160,13 @@ class _Placeholder extends StatelessWidget {
     final initial = title.trim().isEmpty ? '?' : title.trim()[0].toUpperCase();
     return DecoratedBox(
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            c.primary.withValues(alpha: 0.28),
-            c.tertiary.withValues(alpha: 0.18),
-          ],
-        ),
+        color: c.surfaceContainerHigh,
       ),
       child: Center(
         child: Text(
           initial,
           style: context.text.headlineSmall?.copyWith(
-            color: c.onSurface.withValues(alpha: 0.7),
+            color: c.onSurfaceVariant,
           ),
         ),
       ),
@@ -405,4 +398,170 @@ void showOfflineToast(BuildContext context, {bool force = false}) {
       const Expanded(child: Text("You're offline — showing cached content")),
     ]),
   ));
+}
+
+/// Subtle pulsing skeleton placeholder for loading states (respects reduced motion).
+class SkeletonBox extends StatefulWidget {
+  const SkeletonBox({
+    super.key,
+    this.width,
+    this.height = 16,
+    this.radius = 8,
+  });
+
+  final double? width;
+  final double height;
+  final double radius;
+
+  @override
+  State<SkeletonBox> createState() => _SkeletonBoxState();
+}
+
+class _SkeletonBoxState extends State<SkeletonBox>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 950),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _c.stop();
+      _c.value = 0.5;
+    } else if (!_c.isAnimating) {
+      _c.repeat(reverse: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return AnimatedBuilder(
+      animation: _c,
+      builder: (_, _) => Container(
+        width: widget.width,
+        height: widget.height,
+        decoration: ShapeDecoration(
+          color: Color.lerp(
+            c.surfaceContainerLow,
+            c.surfaceContainerHigh,
+            _c.value,
+          ),
+          shape: RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.circular(widget.radius),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Vertical skeleton rows for chapter lists / search results.
+class SkeletonList extends StatelessWidget {
+  const SkeletonList({super.key, this.count = 6, this.hasCover = false});
+  final int count;
+  final bool hasCover;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListView.separated(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      itemCount: count,
+      separatorBuilder: (_, _) => const SizedBox(height: 10),
+      itemBuilder: (_, i) => Row(
+        children: [
+          if (hasCover) ...[
+            const SkeletonBox(width: 52, height: 74, radius: 10),
+            const SizedBox(width: 12),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SkeletonBox(width: i.isEven ? 180 : 140, height: 14, radius: 6),
+                const SizedBox(height: 8),
+                SkeletonBox(width: i.isEven ? 110 : 90, height: 11, radius: 6),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Grid skeleton for Discover / Library cover grids.
+class SkeletonGrid extends StatelessWidget {
+  const SkeletonGrid({super.key, this.count = 9});
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return GridView.builder(
+      shrinkWrap: true,
+      physics: const NeverScrollableScrollPhysics(),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 150,
+        childAspectRatio: 0.66,
+        mainAxisSpacing: 12,
+        crossAxisSpacing: 12,
+      ),
+      itemCount: count,
+      itemBuilder: (_, _) => const Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(child: SkeletonBox(radius: 14)),
+          SizedBox(height: 6),
+          SkeletonBox(height: 12, radius: 6),
+        ],
+      ),
+    );
+  }
+}
+
+/// Bar chart skeleton for Stats loading state.
+class SkeletonChart extends StatelessWidget {
+  const SkeletonChart({super.key, this.height = 180});
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    const heights = [0.35, 0.6, 0.45, 0.85, 0.5, 0.7, 0.4, 0.9, 0.55, 0.65];
+    return SizedBox(
+      height: height,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(children: [
+            SkeletonBox(width: 56, height: 22, radius: 6),
+            SizedBox(width: 24),
+            SkeletonBox(width: 56, height: 22, radius: 6),
+          ]),
+          const SizedBox(height: 16),
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (final f in heights) ...[
+                  Expanded(child: SkeletonBox(height: (height - 56) * f, radius: 6)),
+                  const SizedBox(width: 6),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

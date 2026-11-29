@@ -18,6 +18,7 @@ import '../services/mangadex.dart';
 import '../services/sources/mangadex_source.dart';
 import '../services/sources/reader_source.dart';
 import '../services/update_checker.dart';
+import '../utils/fuzzy.dart';
 import '../utils/import_merge.dart';
 import 'downloads.dart';
 import 'extensions.dart';
@@ -641,7 +642,8 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
   }
 
   /// Sets the chapter you're on. Reading anything of a To Read title moves
-  /// it into the library automatically.
+  /// it into the library automatically; resetting progress back to 0 from
+  /// a started title automatically marks a reread.
   Future<void> setChapter(Entry e, int next, {bool haptic = false}) async {
     if (next == e.chapter) return;
     if (haptic) unawaited(HapticFeedback.selectionClick());
@@ -650,6 +652,14 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     if (next > e.chapter && e.status == EntryStatus.toRead) {
       patch['status'] = EntryStatus.reading.label;
       optimistic = optimistic.copyWith(status: EntryStatus.reading);
+    } else if (next == 0 && e.chapter > 0) {
+      final nextReread = e.reread + 1;
+      patch['reread'] = nextReread;
+      optimistic = optimistic.copyWith(reread: nextReread);
+      if (e.status == EntryStatus.finished) {
+        patch['status'] = EntryStatus.reading.label;
+        optimistic = optimistic.copyWith(status: EntryStatus.reading);
+      }
     }
     await save(e, optimistic, patch);
   }
@@ -1301,8 +1311,12 @@ final visibleEntriesProvider =
     }
     if (q.type != null && e.type != q.type) return false;
     if (needle.isEmpty) return true;
-    return e.title.toLowerCase().contains(needle) ||
-        (e.author?.toLowerCase().contains(needle) ?? false);
+    return FuzzySearch.matchesAny(needle, [
+      e.title,
+      if (e.author != null) e.author!,
+      e.type.label,
+      e.status.label,
+    ]);
   }).toList();
 
   sortEntries(list, q.sort, reversed: q.reversed);

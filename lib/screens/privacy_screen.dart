@@ -169,7 +169,14 @@ class _IncognitoSources extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
-    final sources = ref.watch(readerSourcesProvider).primary;
+    final allSources = ref.watch(readerSourcesProvider).primary;
+    // Group APK extensions by package so toggling Incognito applies across
+    // all languages of that extension.
+    final seenPkgs = <String>{};
+    final sources = [
+      for (final s in allSources)
+        if (s is! ApkSource || seenPkgs.add(s.pkg)) s,
+    ];
     final marked = ref.watch(incognitoExtensionsProvider);
     final incognito = ref.watch(incognitoSourceIdsProvider);
     final notifier = ref.read(incognitoExtensionsProvider.notifier);
@@ -179,10 +186,8 @@ class _IncognitoSources extends ConsumerWidget {
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
           child: Text(
-            'Incognito sources are left out when you search, and reading '
-            'from them adds nothing to your history or Stats — only where '
-            'you stopped is kept, so you can pick up again. In Discover, '
-            '“Read privately” opens a series without adding it to your list.',
+            'Incognito extensions apply across all languages, stay hidden from '
+            'Discover, and save only inside the Incognito tab.',
             style: context.text.bodySmall?.copyWith(color: c.onSurfaceVariant),
           ),
         ),
@@ -192,18 +197,27 @@ class _IncognitoSources extends ConsumerWidget {
           for (final s in sources)
             SwitchListTile(
               title: Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-              subtitle: Text(s.lang.toUpperCase()),
+              subtitle: Text(
+                  s is ApkSource ? 'All languages' : s.lang.toUpperCase()),
               secondary: Icon(incognito.contains(s.id)
                   ? Icons.visibility_off_outlined
                   : Icons.visibility_outlined),
               value: incognito.contains(s.id),
               onChanged: (on) async {
-                // Marked by package (all of an extension's sites) or by id.
-                final pkg = s is ApkSource ? s.pkg : null;
-                if (!on && pkg != null && marked.contains(pkg)) {
-                  await notifier.set(pkg, false);
+                if (s is ApkSource) {
+                  await notifier.set(s.pkg, on);
+                  if (!on) {
+                    for (final other in allSources) {
+                      if (other is ApkSource &&
+                          other.pkg == s.pkg &&
+                          marked.contains(other.id)) {
+                        await notifier.set(other.id, false);
+                      }
+                    }
+                  }
+                } else {
+                  await notifier.set(s.id, on);
                 }
-                await notifier.set(s.id, on);
               },
             ),
       ]),

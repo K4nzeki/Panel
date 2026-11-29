@@ -296,15 +296,40 @@ const privateEntryPrefix = 'incognito:';
 String privateEntryId(String sourceId, String seriesKey) =>
     '$privateEntryPrefix${base64Url.encode(utf8.encode('$sourceId\n$seriesKey'))}';
 
-/// Series opened with "Read privately" (from an Incognito extension in
-/// Discover) during this run of the app. Never saved and never in your
-/// list, history or Stats; only their reading link (where you stopped) is
-/// kept, under [privateEntryId].
+/// Series opened with "Read privately" or saved inside the Incognito tab.
+/// Stored separately (`incognito_saved_v1`) so they never appear in your main
+/// library, history, or Stats.
 class PrivateEntriesNotifier extends Notifier<Map<String, Entry>> {
-  @override
-  Map<String, Entry> build() => const {};
+  static const _key = 'incognito_saved_v1';
 
-  /// The private stand-in for [series] on [source], linked to it.
+  @override
+  Map<String, Entry> build() {
+    final raw = ref.read(sharedPrefsProvider).getString(_key);
+    if (raw == null || raw.isEmpty) return const {};
+    try {
+      final list = jsonDecode(raw);
+      if (list is! List) return const {};
+      final map = <String, Entry>{};
+      for (final item in list) {
+        if (item is Map) {
+          final e = Entry.fromJson(Map<String, dynamic>.from(item));
+          map[e.id] = e;
+        }
+      }
+      return map;
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  void _persist(Map<String, Entry> map) {
+    unawaited(ref
+        .read(sharedPrefsProvider)
+        .setString(_key, jsonEncode([for (final e in map.values) e.toJson()])));
+  }
+
+  /// The private stand-in for [series] on [source], linked to it and saved
+  /// in the Incognito store.
   Entry open(ReaderSource source, SourceSeries series, EntryType type) {
     final id = privateEntryId(source.id, series.key);
     final entry = state[id] ??
@@ -316,13 +341,24 @@ class PrivateEntriesNotifier extends Notifier<Map<String, Entry>> {
           chapter: 0,
           position: 0,
           coverUrl: series.coverUrl,
+          author: series.subtitle,
+          createdAt: DateTime.now(),
         );
-    state = {...state, id: entry};
+    final next = {...state, id: entry};
+    state = next;
+    _persist(next);
     final link = ref.read(readingLinksProvider)[id];
     if (link == null || link.sourceId != source.id) {
       ref.read(readingLinksProvider.notifier).choose(id, source, series);
     }
     return entry;
+  }
+
+  void remove(String id) {
+    if (!state.containsKey(id)) return;
+    final next = {...state}..remove(id);
+    state = next;
+    _persist(next);
   }
 }
 
@@ -533,12 +569,17 @@ final readingModeProvider =
     Provider.family<ReadingMode, String>((ref, entryId) {
   final picked = ref.watch(readingModesProvider.select((m) => m[entryId]));
   if (picked != null) return picked;
-  final type = ref.watch(entriesProvider.select((s) => (s.value ?? const [])
-      .where((e) => e.id == entryId)
-      .firstOrNull
-      ?.type
-      .label));
-  return defaultReadingMode(type);
+  final Entry? entry = entryId.startsWith(privateEntryPrefix)
+      ? ref.watch(privateEntriesProvider.select((m) => m[entryId]))
+      : ref.watch(entriesProvider.select((s) => (s.value ?? const [])
+          .where((e) => e.id == entryId)
+          .firstOrNull));
+  final link = ref.watch(readingLinksProvider.select((m) => m[entryId]));
+  return defaultReadingMode(
+    entry?.type.label,
+    title: entry?.title,
+    sourceName: link?.sourceName,
+  );
 });
 
 // ---------------------------------------------------------------------------

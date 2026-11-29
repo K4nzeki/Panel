@@ -6,11 +6,14 @@ import android.content.Intent;
 import android.content.pm.FeatureInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
+import android.hardware.biometrics.BiometricManager;
+import android.hardware.biometrics.BiometricPrompt;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
+import android.os.CancellationSignal;
 import android.provider.Settings;
 
 import androidx.annotation.NonNull;
@@ -103,6 +106,15 @@ public class MainActivity extends FlutterFragmentActivity {
                                 result.success(km != null && km.isDeviceSecure());
                                 break;
                             }
+                            case "authenticateBiometric": {
+                                String title = call.argument("title");
+                                String subtitle = call.argument("subtitle");
+                                authenticateBiometric(
+                                        title != null ? title : "Unlock Incognito",
+                                        subtitle != null ? subtitle : "Verify your fingerprint or device lock",
+                                        result);
+                                break;
+                            }
                             case "installApk": {
                                 String path = call.argument("path");
                                 File apk = new File(path);
@@ -178,5 +190,100 @@ public class MainActivity extends FlutterFragmentActivity {
         }
         android.net.NetworkInfo info = cm.getActiveNetworkInfo();
         return info != null && info.isConnected() ? NET_UNVALIDATED : NET_NONE;
+    }
+
+    private static final int REQ_CREDENTIAL = 4401;
+    private MethodChannel.Result pendingAuthResult;
+
+    @SuppressWarnings("deprecation")
+    private void authenticateBiometric(String title, String subtitle, MethodChannel.Result result) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            BiometricPrompt.Builder builder = new BiometricPrompt.Builder(this)
+                    .setTitle(title)
+                    .setSubtitle(subtitle);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                builder.setAllowedAuthenticators(
+                        BiometricManager.Authenticators.BIOMETRIC_STRONG
+                                | BiometricManager.Authenticators.BIOMETRIC_WEAK
+                                | BiometricManager.Authenticators.DEVICE_CREDENTIAL);
+            } else {
+                builder.setNegativeButton("Cancel", getMainExecutor(), (dialog, which) -> {
+                    Map<String, Object> out = new HashMap<>();
+                    out.put("ok", false);
+                    out.put("error", "Authentication cancelled");
+                    result.success(out);
+                });
+            }
+            CancellationSignal signal = new CancellationSignal();
+            builder.build().authenticate(signal, getMainExecutor(),
+                    new BiometricPrompt.AuthenticationCallback() {
+                        @Override
+                        public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult authResult) {
+                            Map<String, Object> out = new HashMap<>();
+                            out.put("ok", true);
+                            result.success(out);
+                        }
+
+                        @Override
+                        public void onAuthenticationError(int errorCode, CharSequence errString) {
+                            // If biometrics are unavailable on API 28-29, try device credential.
+                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R &&
+                                    (errorCode == BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS ||
+                                     errorCode == BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT)) {
+                                launchDeviceCredential(title, subtitle, result);
+                                return;
+                            }
+                            Map<String, Object> out = new HashMap<>();
+                            out.put("ok", false);
+                            out.put("unavailable",
+                                    errorCode == BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS ||
+                                    errorCode == BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT);
+                            out.put("error", errString != null ? errString.toString() : "Authentication failed");
+                            result.success(out);
+                        }
+                    });
+            return;
+        }
+        launchDeviceCredential(title, subtitle, result);
+    }
+
+    @SuppressWarnings("deprecation")
+    private void launchDeviceCredential(String title, String subtitle, MethodChannel.Result result) {
+        KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        if (km == null || !km.isDeviceSecure()) {
+            Map<String, Object> out = new HashMap<>();
+            out.put("ok", false);
+            out.put("unavailable", true);
+            out.put("error", "No fingerprint or screen lock configured on this device");
+            result.success(out);
+            return;
+        }
+        Intent intent = km.createConfirmDeviceCredentialIntent(title, subtitle);
+        if (intent == null) {
+            Map<String, Object> out = new HashMap<>();
+            out.put("ok", false);
+            out.put("unavailable", true);
+            out.put("error", "Device authentication is unavailable");
+            result.success(out);
+            return;
+        }
+        pendingAuthResult = result;
+        startActivityForResult(intent, REQ_CREDENTIAL);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        if (requestCode == REQ_CREDENTIAL && pendingAuthResult != null) {
+            MethodChannel.Result res = pendingAuthResult;
+            pendingAuthResult = null;
+            Map<String, Object> out = new HashMap<>();
+            out.put("ok", resultCode == RESULT_OK);
+            if (resultCode != RESULT_OK) {
+                out.put("error", "Authentication cancelled");
+            }
+            res.success(out);
+            return;
+        }
+        super.onActivityResult(requestCode, resultCode, data);
     }
 }

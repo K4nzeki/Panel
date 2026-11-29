@@ -81,3 +81,59 @@ TapAction _sides(double x) {
   if (x > 0.7) return TapAction.right;
   return TapAction.menu;
 }
+
+/// High-level zone action used by the 3x3 Tapping Guide Overlay.
+enum ZoneAction {
+  next,
+  prev,
+  none,
+}
+
+/// Configuration for the 3x3 Tapping Guide Overlay.
+///
+/// Defaults to:
+/// - **Next (`ZoneAction.next`)**: Left column (top & middle) + Right column
+///   (top, middle & bottom).
+/// - **Prev (`ZoneAction.prev`)**: Center column, bottom cell.
+/// - **Neutral (`ZoneAction.none`)**: Center top & middle, bottom-left.
+/// Respects [isRtl] and [preset] when customized.
+class TapZoneGridConfig {
+  const TapZoneGridConfig({
+    this.preset = TapZones.auto,
+    this.isRtl = false,
+  });
+
+  final TapZones preset;
+  final bool isRtl;
+
+  /// Returns the [ZoneAction] for cell ([row], [col]) in a 3x3 grid
+  /// (`row` and `col` in `0..2`).
+  ZoneAction actionForCell(int row, int col) {
+    assert(row >= 0 && row < 3 && col >= 0 && col < 3);
+    switch (preset) {
+      case TapZones.off:
+        return ZoneAction.none;
+      case TapZones.topBottom:
+        if (row == 0) return ZoneAction.prev;
+        if (row == 2) return ZoneAction.next;
+        return ZoneAction.none;
+      case TapZones.sides:
+        if (col == 0) return isRtl ? ZoneAction.next : ZoneAction.prev;
+        if (col == 2) return isRtl ? ZoneAction.prev : ZoneAction.next;
+        return ZoneAction.none;
+      case TapZones.lShape:
+        if (row == 0 || (row == 1 && col == 0)) return ZoneAction.prev;
+        if (row == 2 || (row == 1 && col == 2)) return ZoneAction.next;
+        return ZoneAction.none;
+      case TapZones.auto:
+        // Default 3x3 layout:
+        // Next: Left (top & middle) + Right (top, middle & bottom)
+        // Prev: Center bottom
+        // Neutral: Center top & middle, bottom-left
+        if (col == 1 && row == 2) return ZoneAction.prev;
+        if (col == 2) return isRtl ? ZoneAction.prev : ZoneAction.next;
+        if (col == 0 && row < 2) return ZoneAction.next;
+        return ZoneAction.none;
+    }
+  }
+}

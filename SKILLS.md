@@ -1,11 +1,10 @@
 # DESIGNS
-```text
-/unslop 
-/frontend-design
-```
+/unslop /frontend-design
 
-# Reduced token consumption
-```text
-/caveman
+#Reduced token consumption
 /ponytail
-```
+/agentmemory-hooks
+/caveman
+/rtk-tdd
+/unslop
+

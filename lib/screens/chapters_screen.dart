@@ -413,9 +413,8 @@ class _ChaptersBody extends ConsumerWidget {
                 ),
               ),
             if (list.loading && list.chapters.isEmpty)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(child: CircularProgressIndicator()),
+              const SliverToBoxAdapter(
+                child: SkeletonList(count: 8),
               )
             else if (shown.isNotEmpty && visible.isEmpty)
               SliverFillRemaining(

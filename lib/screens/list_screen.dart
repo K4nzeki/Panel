@@ -24,9 +24,37 @@ class ListScreen extends ConsumerStatefulWidget {
 
 class _ListScreenState extends ConsumerState<ListScreen> {
   final _search = TextEditingController();
+  final _scroll = ScrollController();
+  static const _topButtonAfter = 600.0;
+  bool _showTop = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _scroll.addListener(_onScroll);
+  }
+
+  void _onScroll() {
+    if (!_scroll.hasClients) return;
+    final show = _scroll.position.pixels > _topButtonAfter;
+    if (show != _showTop) setState(() => _showTop = show);
+  }
+
+  void _toTop() {
+    if (!_scroll.hasClients) return;
+    final reduce = MediaQuery.disableAnimationsOf(context);
+    if (reduce) {
+      _scroll.jumpTo(0);
+    } else {
+      _scroll.animateTo(0,
+          duration: const Duration(milliseconds: 420),
+          curve: Curves.easeOutCubic);
+    }
+  }
 
   @override
   void dispose() {
+    _scroll.dispose();
     _search.dispose();
     super.dispose();
   }
@@ -50,12 +78,31 @@ class _ListScreenState extends ConsumerState<ListScreen> {
         : counts[EntryStatus.toRead] ?? 0;
 
     return Scaffold(
-      floatingActionButton: FloatingActionButton.extended(
-        heroTag: 'fab-${widget.tab.name}',
-        onPressed: () => showAddTitleSheet(context,
-            status: _isLibrary ? EntryStatus.reading : EntryStatus.toRead),
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('Add title'),
+      floatingActionButton: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          AnimatedScale(
+            scale: _showTop ? 1 : 0,
+            duration: const Duration(milliseconds: 180),
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: FloatingActionButton.small(
+                heroTag: 'list-top-${widget.tab.name}',
+                tooltip: 'Scroll to top',
+                onPressed: _showTop ? _toTop : null,
+                child: const Icon(Icons.vertical_align_top_rounded),
+              ),
+            ),
+          ),
+          FloatingActionButton.extended(
+            heroTag: 'fab-${widget.tab.name}',
+            onPressed: () => showAddTitleSheet(context,
+                status: _isLibrary ? EntryStatus.reading : EntryStatus.toRead),
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Add title'),
+          ),
+        ],
       ),
       body: RefreshIndicator(
         onRefresh: () async {
@@ -66,6 +113,7 @@ class _ListScreenState extends ConsumerState<ListScreen> {
           }
         },
         child: CustomScrollView(
+          controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             _Header(tab: widget.tab, query: query, total: totalInTab),
@@ -74,26 +122,31 @@ class _ListScreenState extends ConsumerState<ListScreen> {
             // plus a short toast when the connection drops. Reading /
             // Finished / Chapters totals live on the Stats tab.
             if (totalInTab > 0) ...[
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-                  child: TextField(
-                    controller: _search,
-                    onChanged: (v) => _query.setSearch(v),
-                    decoration: InputDecoration(
-                      hintText: _isLibrary
-                          ? 'Search your library'
-                          : 'Search your To Read pile',
-                      prefixIcon: const Icon(Icons.search_rounded),
-                      suffixIcon: query.search.isEmpty
-                          ? null
-                          : IconButton(
-                              icon: const Icon(Icons.close_rounded),
-                              onPressed: () {
-                                _search.clear();
-                                _query.setSearch('');
-                              },
-                            ),
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: _PinnedSearchHeader(
+                  child: Container(
+                    color: Theme.of(context).colorScheme.surface,
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                    alignment: Alignment.center,
+                    child: TextField(
+                      controller: _search,
+                      onChanged: (v) => _query.setSearch(v),
+                      decoration: InputDecoration(
+                        hintText: _isLibrary
+                            ? 'Search your library'
+                            : 'Search your To Read pile',
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        suffixIcon: query.search.isEmpty
+                            ? null
+                            : IconButton(
+                                icon: const Icon(Icons.close_rounded),
+                                onPressed: () {
+                                  _search.clear();
+                                  _query.setSearch('');
+                                },
+                              ),
+                      ),
                     ),
                   ),
                 ),
@@ -256,6 +309,25 @@ class _ListScreenState extends ConsumerState<ListScreen> {
       ),
     ];
   }
+}
+
+class _PinnedSearchHeader extends SliverPersistentHeaderDelegate {
+  const _PinnedSearchHeader({required this.child});
+  final Widget child;
+
+  @override
+  double get minExtent => 64;
+
+  @override
+  double get maxExtent => 64;
+
+  @override
+  Widget build(
+          BuildContext context, double shrinkOffset, bool overlapsContent) =>
+      child;
+
+  @override
+  bool shouldRebuild(covariant _PinnedSearchHeader oldDelegate) => true;
 }
 
 class _Header extends ConsumerWidget {
