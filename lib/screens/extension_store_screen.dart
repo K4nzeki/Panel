@@ -171,7 +171,7 @@ class _ExtensionStoreScreenState extends ConsumerState<ExtensionStoreScreen> {
                               : IconButton(
                                   icon: const Icon(Icons.close_rounded),
                                   onPressed: () =>
-                                      setState(() => _search.clear()),
+                                      setState(_search.clear),
                                 ),
                         ),
                       ),

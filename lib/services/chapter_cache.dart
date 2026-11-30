@@ -5,11 +5,17 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:path_provider/path_provider.dart';
 
 import '../models/reader.dart';
+import '../utils/dir_prune.dart';
 
 /// The last chapter list seen for each series, saved in the app's private
 /// storage so chapter lists, Resume and the scanlator filter work offline.
 class ChapterCache {
   static Directory? _dir;
+
+  /// One file per series ever opened (Discover too): the oldest saved go
+  /// once there are more than this, checked once per app run.
+  static const _maxFiles = 300;
+  static bool _pruned = false;
 
   static Future<Directory?> _folder() async {
     if (kIsWeb) return null;
@@ -72,6 +78,13 @@ class ChapterCache {
         'chapters': [for (final c in chapters) c.toJson()],
       }));
       await tmp.rename(f.path);
+      if (!_pruned) {
+        _pruned = true;
+        final d = await _folder();
+        if (d != null) {
+          await pruneDir(d, maxCount: _maxFiles, keep: (n) => !n.endsWith('.json'));
+        }
+      }
     } catch (_) {}
   }
 }

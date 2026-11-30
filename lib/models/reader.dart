@@ -100,6 +100,17 @@ class ChapterInfo {
     return n == n.roundToDouble() ? 'Ch ${n.toInt()}' : 'Ch $n';
   }
 
+  /// The paged reader's progress text, [page] being 1-based:
+  /// "Ch. 12 4/20 20%".
+  String progressLabel(int page, int total) {
+    final n = number;
+    final ch = n == null
+        ? name
+        : 'Ch. ${n == n.roundToDouble() ? n.toInt() : n}';
+    final pct = total <= 0 ? 0 : (page / total * 100).round();
+    return '$ch $page/$total $pct%';
+  }
+
   Map<String, dynamic> toJson() => {
         'key': key,
         'name': name,

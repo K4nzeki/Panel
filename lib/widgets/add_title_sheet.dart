@@ -249,6 +249,22 @@ class _AddTitleSheetState extends ConsumerState<_AddTitleSheet> {
 }
 
 /// A search result row with cover, metadata and an Add button.
+/// Incognito Quick Add: puts a copy of [e] in your list, as Reading. The
+/// Incognito one stays. Returns true if added.
+Future<bool> quickAddEntry(BuildContext context, WidgetRef ref, Entry e) =>
+    addResult(
+        context,
+        ref,
+        SearchResult(
+          id: e.id,
+          title: e.title,
+          type: e.type,
+          author: e.author,
+          coverUrl: e.coverUrl,
+          totalChapters: e.totalChapters,
+        ),
+        EntryStatus.reading);
+
 class ResultTile extends StatelessWidget {
   const ResultTile({
     super.key,

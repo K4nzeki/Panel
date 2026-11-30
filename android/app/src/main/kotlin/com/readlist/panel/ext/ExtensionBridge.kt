@@ -214,6 +214,11 @@ class ExtensionBridge(context: Context) : MethodChannel.MethodCallHandler {
                     if (page.imageUrl.isNullOrBlank()) page.imageUrl = source.getImageUrl(page)
                     source.getImage(page).use { response ->
                         val body = response.body
+                        // Reads at most MAX_IMAGE_BYTES + 1 into memory: a runaway
+                        // body fails here instead of running Panel out of memory.
+                        if (body.source().request(MAX_IMAGE_BYTES + 1)) {
+                            throw IllegalStateException("Image is larger than ${MAX_IMAGE_BYTES / (1024 * 1024)} MB")
+                        }
                         mapOf(
                             "bytes" to body.bytes(),
                             "contentType" to body.contentType()?.toString(),
@@ -424,6 +429,7 @@ class ExtensionBridge(context: Context) : MethodChannel.MethodCallHandler {
         private val EXTENSION_TIMEOUT = 60.seconds
         private const val MAX_CONCURRENT_GLOBAL = 4
         private const val MAX_CONCURRENT_PER_SOURCE = 2
+        private const val MAX_IMAGE_BYTES = 50L * 1024 * 1024
 
         private val globalSemaphore = Semaphore(MAX_CONCURRENT_GLOBAL)
         private val sourceSemaphores = ConcurrentHashMap<Long, Semaphore>()

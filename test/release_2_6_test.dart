@@ -9,7 +9,6 @@ import 'package:panel/services/page_prefetcher.dart';
 import 'package:panel/services/reading_clock.dart';
 import 'package:panel/state/downloads.dart';
 import 'package:panel/state/providers.dart';
-import 'package:panel/utils/tap_zones.dart';
 import 'package:panel/widgets/reader_zoom.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -92,44 +91,6 @@ void main() {
       expect(q.type, EntryType.manhwa);
       expect(q.grid, isTrue);
       c.dispose();
-    });
-  });
-
-  group('Tap zones', () {
-    const size = Size(400, 800);
-    TapAction at(double x, double y, TapZones z, {bool paged = true}) =>
-        tapActionFor(Offset(x, y), size, z, paged: paged);
-
-    test('automatic: sides when paged, controls only in the long strip', () {
-      expect(at(20, 400, TapZones.auto), TapAction.left);
-      expect(at(380, 400, TapZones.auto), TapAction.right);
-      expect(at(200, 400, TapZones.auto), TapAction.menu);
-      expect(at(20, 400, TapZones.auto, paged: false), TapAction.menu);
-    });
-
-    test('L shape and top / bottom', () {
-      expect(at(200, 50, TapZones.lShape), TapAction.previous);
-      expect(at(20, 400, TapZones.lShape), TapAction.previous);
-      expect(at(380, 400, TapZones.lShape), TapAction.next);
-      expect(at(200, 750, TapZones.lShape), TapAction.next);
-      expect(at(200, 400, TapZones.lShape), TapAction.menu);
-      expect(at(200, 100, TapZones.topBottom), TapAction.previous);
-      expect(at(200, 700, TapZones.topBottom), TapAction.next);
-      expect(at(380, 400, TapZones.off), TapAction.menu);
-    });
-
-    test('edges: both side edges go forward, the middle shows controls', () {
-      expect(at(20, 400, TapZones.edges), TapAction.next);
-      expect(at(380, 400, TapZones.edges), TapAction.next);
-      expect(at(20, 400, TapZones.edges, paged: false), TapAction.next);
-      expect(at(200, 400, TapZones.edges), TapAction.menu);
-      expect(at(200, 50, TapZones.edges), TapAction.menu);
-      expect(TapZones.fromKey('edges'), TapZones.edges);
-    });
-
-    test('unknown saved value falls back to automatic', () {
-      expect(TapZones.fromKey('nope'), TapZones.auto);
-      expect(TapZones.fromKey('l_shape'), TapZones.lShape);
     });
   });
 

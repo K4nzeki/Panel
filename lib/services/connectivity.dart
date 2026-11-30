@@ -117,7 +117,7 @@ class ConnectivityService {
   }
 }
 
-/// Android's view of the active network (see MainActivity.networkState).
+/// Android's view of the active network (see NetworkState.java).
 enum NativeNetwork { none, unvalidated, validated }
 
 @visibleForTesting

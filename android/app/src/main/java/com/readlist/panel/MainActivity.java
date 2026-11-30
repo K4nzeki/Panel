@@ -1,19 +1,11 @@
 package com.readlist.panel;
 
-import android.app.KeyguardManager;
-import android.content.Context;
 import android.content.Intent;
 import android.content.pm.FeatureInfo;
 import android.content.pm.PackageInfo;
 import android.content.pm.PackageManager;
-import android.hardware.biometrics.BiometricManager;
-import android.hardware.biometrics.BiometricPrompt;
-import android.net.ConnectivityManager;
-import android.net.Network;
-import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
-import android.os.CancellationSignal;
 import android.provider.Settings;
 
 import androidx.annotation.NonNull;
@@ -35,6 +27,8 @@ import io.flutter.plugin.common.MethodChannel;
 // from the app-lock days; it works the same as FlutterActivity without it.
 public class MainActivity extends FlutterFragmentActivity {
     private static final String CHANNEL = "com.readlist.panel/updater";
+
+    private final DeviceAuth deviceAuth = new DeviceAuth(this);
 
     @Override
     public void configureFlutterEngine(@NonNull FlutterEngine flutterEngine) {
@@ -94,22 +88,21 @@ public class MainActivity extends FlutterFragmentActivity {
                                 break;
                             }
                             case "hasInternet": {
-                                result.success(networkState() == NET_VALIDATED);
+                                result.success(NetworkState.of(this) == NetworkState.VALIDATED);
                                 break;
                             }
                             case "networkState": {
-                                result.success(networkState());
+                                result.success(NetworkState.of(this));
                                 break;
                             }
                             case "hasDeviceCredential": {
-                                KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
-                                result.success(km != null && km.isDeviceSecure());
+                                result.success(deviceAuth.hasCredential());
                                 break;
                             }
                             case "authenticateBiometric": {
                                 String title = call.argument("title");
                                 String subtitle = call.argument("subtitle");
-                                authenticateBiometric(
+                                deviceAuth.authenticate(
                                         title != null ? title : "Unlock Incognito",
                                         subtitle != null ? subtitle : "Verify your fingerprint or device lock",
                                         result);
@@ -164,126 +157,10 @@ public class MainActivity extends FlutterFragmentActivity {
         return out;
     }
 
-    /** No network at all: the only answer that is trusted as "offline". */
-    static final int NET_NONE = 0;
-    /** A network that says it has internet, but Android hasn't confirmed it
-     *  yet (or can't: private DNS, some carriers / Wi-Fi block its check).
-     *  Dart then checks for itself instead of calling it offline. */
-    static final int NET_UNVALIDATED = 1;
-    /** A network Android confirmed reaches the internet. */
-    static final int NET_VALIDATED = 2;
-
-    @SuppressWarnings("deprecation")
-    private int networkState() {
-        ConnectivityManager cm = (ConnectivityManager) getSystemService(Context.CONNECTIVITY_SERVICE);
-        if (cm == null) return NET_UNVALIDATED;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
-            Network active = cm.getActiveNetwork();
-            if (active == null) return NET_NONE;
-            NetworkCapabilities caps = cm.getNetworkCapabilities(active);
-            if (caps == null) return NET_UNVALIDATED;
-            if (!caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
-                return NET_NONE;
-            }
-            return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
-                    ? NET_VALIDATED : NET_UNVALIDATED;
-        }
-        android.net.NetworkInfo info = cm.getActiveNetworkInfo();
-        return info != null && info.isConnected() ? NET_UNVALIDATED : NET_NONE;
-    }
-
-    private static final int REQ_CREDENTIAL = 4401;
-    private MethodChannel.Result pendingAuthResult;
-
-    @SuppressWarnings("deprecation")
-    private void authenticateBiometric(String title, String subtitle, MethodChannel.Result result) {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            BiometricPrompt.Builder builder = new BiometricPrompt.Builder(this)
-                    .setTitle(title)
-                    .setSubtitle(subtitle);
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                builder.setAllowedAuthenticators(
-                        BiometricManager.Authenticators.BIOMETRIC_STRONG
-                                | BiometricManager.Authenticators.BIOMETRIC_WEAK
-                                | BiometricManager.Authenticators.DEVICE_CREDENTIAL);
-            } else {
-                builder.setNegativeButton("Cancel", getMainExecutor(), (dialog, which) -> {
-                    Map<String, Object> out = new HashMap<>();
-                    out.put("ok", false);
-                    out.put("error", "Authentication cancelled");
-                    result.success(out);
-                });
-            }
-            CancellationSignal signal = new CancellationSignal();
-            builder.build().authenticate(signal, getMainExecutor(),
-                    new BiometricPrompt.AuthenticationCallback() {
-                        @Override
-                        public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult authResult) {
-                            Map<String, Object> out = new HashMap<>();
-                            out.put("ok", true);
-                            result.success(out);
-                        }
-
-                        @Override
-                        public void onAuthenticationError(int errorCode, CharSequence errString) {
-                            // If biometrics are unavailable on API 28-29, try device credential.
-                            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R &&
-                                    (errorCode == BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS ||
-                                     errorCode == BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT)) {
-                                launchDeviceCredential(title, subtitle, result);
-                                return;
-                            }
-                            Map<String, Object> out = new HashMap<>();
-                            out.put("ok", false);
-                            out.put("unavailable",
-                                    errorCode == BiometricPrompt.BIOMETRIC_ERROR_NO_BIOMETRICS ||
-                                    errorCode == BiometricPrompt.BIOMETRIC_ERROR_HW_NOT_PRESENT);
-                            out.put("error", errString != null ? errString.toString() : "Authentication failed");
-                            result.success(out);
-                        }
-                    });
-            return;
-        }
-        launchDeviceCredential(title, subtitle, result);
-    }
-
-    @SuppressWarnings("deprecation")
-    private void launchDeviceCredential(String title, String subtitle, MethodChannel.Result result) {
-        KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
-        if (km == null || !km.isDeviceSecure()) {
-            Map<String, Object> out = new HashMap<>();
-            out.put("ok", false);
-            out.put("unavailable", true);
-            out.put("error", "No fingerprint or screen lock configured on this device");
-            result.success(out);
-            return;
-        }
-        Intent intent = km.createConfirmDeviceCredentialIntent(title, subtitle);
-        if (intent == null) {
-            Map<String, Object> out = new HashMap<>();
-            out.put("ok", false);
-            out.put("unavailable", true);
-            out.put("error", "Device authentication is unavailable");
-            result.success(out);
-            return;
-        }
-        pendingAuthResult = result;
-        startActivityForResult(intent, REQ_CREDENTIAL);
-    }
-
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        if (requestCode == REQ_CREDENTIAL && pendingAuthResult != null) {
-            MethodChannel.Result res = pendingAuthResult;
-            pendingAuthResult = null;
-            Map<String, Object> out = new HashMap<>();
-            out.put("ok", resultCode == RESULT_OK);
-            if (resultCode != RESULT_OK) {
-                out.put("error", "Authentication cancelled");
-            }
-            res.success(out);
-            return;
+        if (!deviceAuth.onActivityResult(requestCode, resultCode)) {
+            super.onActivityResult(requestCode, resultCode, data);
         }
-        super.onActivityResult(requestCode, resultCode, data);
     }
 }

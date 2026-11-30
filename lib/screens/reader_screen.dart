@@ -23,6 +23,7 @@ import '../state/downloads.dart';
 import '../state/providers.dart';
 import '../state/reader.dart';
 import '../theme.dart';
+import '../utils/dir_prune.dart';
 import '../utils/motion.dart';
 import '../utils/tap_zones.dart';
 import '../widgets/common.dart';
@@ -117,6 +118,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   /// its neighbours get a few edge pages, and decoded images more than one
   /// chapter away are freed ([_evictDecodedAway]).
   static const _maxStripChapters = 3;
+
+  /// [_startPage] meaning "the last page": [_load] clamps it.
+  static const _lastPage = 1 << 30;
 
   /// A strip this long (you kept reading chapter after chapter downwards,
   /// where nothing can be dropped) starts over on the chapter you're in.
@@ -349,8 +353,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     if (kIsWeb) return null;
     try {
       final base = await getTemporaryDirectory();
-      final d = Directory('${base.path}${Platform.pathSeparator}reader_pages'
-          '${Platform.pathSeparator}${DateTime.now().microsecondsSinceEpoch}');
+      final root = Directory('${base.path}${Platform.pathSeparator}reader_pages');
+      // A crash or kill skips PageCache.dispose: drop sessions left behind.
+      if (await root.exists()) await pruneDir(root, maxAge: const Duration(days: 1));
+      final d = Directory(
+          '${root.path}${Platform.pathSeparator}${DateTime.now().microsecondsSinceEpoch}');
       await d.create(recursive: true);
       return d;
     } catch (_) {
@@ -1118,14 +1125,6 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   void _onPageChanged(int i) {
     final pages = _pages;
     if (pages == null) return;
-    if (i >= pages.length && _hasNext) {
-      _activity();
-      _hideUi();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _go(1);
-      });
-      return;
-    }
     final p = i.clamp(0, pages.length - 1);
     _activity();
     // A new page opens at its normal size.
@@ -1147,21 +1146,22 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     if (i >= pages.length - 1) _markFinished();
   }
 
-  /// Turns [dir] pages in reading order (+1 next, -1 back). Past the
-  /// last page, automatically opens the next chapter.
+  /// Turns [dir] pages in reading order (+1 next, -1 back). The end-of-chapter
+  /// page comes after the last page; a step past it opens the next chapter,
+  /// and a step back from the first page opens the previous one at its end.
   void _step(int dir) {
     final pager = _pager, pages = _pages;
     if (pager == null || !pager.hasClients || pages == null) return;
     final current = pager.page?.round() ?? _page;
     final target = current + dir;
-    if (target >= pages.length) {
-      if (_hasNext) {
-        _go(1);
-        return;
-      }
-      if (target > pages.length) return;
+    if (target > pages.length) {
+      if (_hasNext) _go(1);
+      return;
     }
-    if (target < 0) return;
+    if (target < 0) {
+      if (_hasPrev) _go(-1, atEnd: true);
+      return;
+    }
     unawaited(pager.animateToPage(target,
         duration: const Duration(milliseconds: 220), curve: Curves.easeOut));
   }
@@ -1425,7 +1425,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     );
   }
 
-  void _go(int delta) {
+  /// Opens the chapter [delta] away. [atEnd]: on its last page (coming back
+  /// from the start of the next one) instead of the first.
+  void _go(int delta, {bool atEnd = false}) {
     final next = _index + delta;
     if (next < 0 || next >= widget.order.length) return;
     if (delta > 0) _markFinished();
@@ -1433,7 +1435,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     _save();
     setState(() {
       _index = next;
-      _startPage = 0;
+      _startPage = atEnd ? _lastPage : 0; // clamped to the real last page
       _startOffset = 0;
     });
     _load();
@@ -1731,7 +1733,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 right: 0,
                 child: IgnorePointer(
                   child: AnimatedOpacity(
-                    opacity: _scrubFeedback ? 1.0 : 0.0,
+                    opacity: _scrubFeedback ||
+                            (_mode.paged && ref.watch(readerProgressBarProvider))
+                        ? 1.0
+                        : 0.0,
                     duration: MediaQuery.disableAnimationsOf(context)
                         ? Duration.zero
                         : const Duration(milliseconds: 160),
@@ -1752,8 +1757,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Text(
-                              '${_chapter.shortLabel} · Page ${_page + 1} / ${pages.length} '
-                              '(${(((_page + 1) / pages.length) * 100).round()}%)',
+                              _mode.paged
+                                  ? _chapter.progressLabel(_page + 1, pages.length)
+                                  : '${_chapter.shortLabel} · Page ${_page + 1} / ${pages.length} '
+                                      '(${(((_page + 1) / pages.length) * 100).round()}%)',
                               style: const TextStyle(
                                 color: Colors.white,
                                 fontSize: 12,
@@ -1887,11 +1894,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final first = _strip.firstIndex ?? _index;
     final prev = first - 1 - _prevSkip;
     if (!_continuous || prev < 0) {
+      // One chapter at a time: tap to go back to the previous chapter.
+      final canGoBack = !_continuous && first > 0;
       return _EdgeNote(
-        icon: Icons.first_page_rounded,
-        text: prev < 0 && _continuous
-            ? 'This is the first chapter'
-            : 'Start of ${widget.order[first].name}',
+        icon: canGoBack ? Icons.skip_previous_rounded : Icons.first_page_rounded,
+        text: canGoBack
+            ? 'Previous: ${widget.order[first - 1].name}'
+            : first == 0
+                ? 'This is the first chapter'
+                : 'Start of ${widget.order[first].name}',
+        onTap: canGoBack ? () => _go(-1, atEnd: true) : null,
       );
     }
     if (_prevError != null) {
@@ -1967,6 +1979,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         Text('End of ${_chapter.name}',
             textAlign: TextAlign.center,
             style: context.text.titleMedium?.copyWith(color: Colors.white)),
+        if (_pages != null) ...[
+          const SizedBox(height: 4),
+          Text('${_chapter.shortLabel} finished · ${_pages!.length} pages',
+              style: context.text.bodySmall?.copyWith(color: Colors.white70)),
+        ],
         const SizedBox(height: 16),
         if (next != null)
           FilledButton.icon(
@@ -1978,6 +1995,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         else
           Text("You're caught up.",
               style: context.text.bodyMedium?.copyWith(color: Colors.white70)),
+        const SizedBox(height: 8),
+        // Greyed out on the first chapter: nothing before it.
+        OutlinedButton.icon(
+          onPressed: _hasPrev ? () => _go(-1) : null,
+          icon: const Icon(Icons.skip_previous_rounded),
+          label: Text(
+              _hasPrev ? 'Previous: ${widget.order[_index - 1].name}' : 'First chapter',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis),
+        ),
         const SizedBox(height: 8),
         TextButton(
           onPressed: () => Navigator.of(context).pop(),

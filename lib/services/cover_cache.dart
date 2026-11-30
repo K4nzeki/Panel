@@ -10,6 +10,7 @@ import 'package:flutter/painting.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+import '../utils/dir_prune.dart';
 import 'mangadex.dart';
 import 'sources/apk_source.dart' show ApkSource;
 import 'sources/reader_source.dart' show ImageFetcher, ReaderSource;
@@ -49,6 +50,9 @@ class CoverCache {
   /// Covers not in your list (search results, Discover) are dropped after
   /// this long unused; covers in your list are kept.
   static const _keepOthers = Duration(days: 30);
+
+  /// Covers not in your list also stop at this many bytes, oldest used first.
+  static const _maxOthersBytes = 150 * 1024 * 1024;
   static const _timeout = Duration(seconds: 20);
   static const _ua = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 '
       '(KHTML, like Gecko) Chrome/130.0 Mobile Safari/537.36';
@@ -559,6 +563,10 @@ class CoverCache {
           await f.delete();
         }
       }
+      final dropped = await pruneDir(d,
+          maxBytes: _maxOthersBytes,
+          keep: (n) => n == 'cover_index_v1.json' || keepNames.contains(n));
+      _known.removeAll(dropped);
     } catch (_) {}
   }
 }

@@ -4,10 +4,13 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -40,8 +43,10 @@ class JavaScriptEngine(context: Context) {
     private val main = Handler(Looper.getMainLooper())
 
     @Suppress("UNCHECKED_CAST")
-    suspend fun <T> evaluate(script: String): T = withTimeout(30.seconds) {
-        withContext(Dispatchers.Main) { evaluateOnMain(script) as T }
+    suspend fun <T> evaluate(script: String): T = gate.withPermit {
+        withTimeout(30.seconds) {
+            withContext(Dispatchers.Main) { evaluateOnMain(script) as T }
+        }
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -78,8 +83,20 @@ class JavaScriptEngine(context: Context) {
                     }
                 }
             }
+
+            override fun onRenderProcessGone(webView: WebView, detail: RenderProcessGoneDetail): Boolean {
+                // Not handling it kills the app; failing this script is enough.
+                webView.destroy()
+                if (cont.isActive) cont.resumeWithException(IllegalStateException("The JavaScript engine crashed"))
+                return true
+            }
         }
         view.loadDataWithBaseURL(null, "<html><body></body></html>", "text/html", "utf-8", null)
+    }
+
+    private companion object {
+        // Each script gets its own WebView (tens of MB): never more than two at once.
+        val gate = Semaphore(2)
     }
 
     /** evaluateJavascript gives a JSON literal of our JSON string: decode twice. */

@@ -4,11 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/entry.dart';
+import '../services/mangadex.dart' show normalizeTitle;
 import '../state/extensions.dart' show incognitoSourceIdsProvider;
 import '../state/privacy.dart';
+import '../state/providers.dart' show libraryKeysProvider;
 import '../state/reader.dart';
 import '../theme.dart';
 import '../utils/fuzzy.dart';
+import '../widgets/add_title_sheet.dart' show quickAddEntry;
 import '../widgets/common.dart';
 import 'chapters_screen.dart';
 import 'discover_source_browser.dart';
@@ -560,6 +563,7 @@ class _IncognitoGridCard extends ConsumerWidget {
                 ]),
               ),
             ),
+            Positioned(top: 2, right: 2, child: _QuickAdd(entry)),
             Positioned(
               left: 10,
               right: 10,
@@ -632,14 +636,46 @@ class _IncognitoEntryTile extends ConsumerWidget {
           ],
         ),
         onLongPress: () => copyTitle(context, entry.title),
-        trailing: IconButton(
-          tooltip: 'Remove from Incognito',
-          icon: Icon(Icons.close_rounded, color: c.onSurfaceVariant),
-          onPressed: () =>
-              ref.read(privateEntriesProvider.notifier).remove(entry.id),
-        ),
+        trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+          _QuickAdd(entry),
+          IconButton(
+            tooltip: 'Remove from Incognito',
+            icon: Icon(Icons.close_rounded, color: c.onSurfaceVariant),
+            onPressed: () =>
+                ref.read(privateEntriesProvider.notifier).remove(entry.id),
+          ),
+        ]),
         onTap: () => openChapters(context, entry.id),
       ),
+    );
+  }
+}
+
+/// Quick Add: a copy in your list without leaving Incognito. Turns into a
+/// check as soon as the title is in the list (also when it was added elsewhere).
+class _QuickAdd extends ConsumerWidget {
+  const _QuickAdd(this.entry);
+  final Entry entry;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final added = ref.watch(
+        libraryKeysProvider.select((s) => s.contains(normalizeTitle(entry.title))));
+    if (added) {
+      return Padding(
+        padding: const EdgeInsets.all(8),
+        child: Tooltip(
+          message: 'In your library',
+          child: Icon(Icons.check_circle_rounded,
+              color: context.colors.primary, size: 24),
+        ),
+      );
+    }
+    return IconButton.filledTonal(
+      tooltip: 'Add to library',
+      visualDensity: VisualDensity.compact,
+      icon: const Icon(Icons.add_rounded),
+      onPressed: () => quickAddEntry(context, ref, entry),
     );
   }
 }

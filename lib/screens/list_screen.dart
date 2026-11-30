@@ -401,7 +401,7 @@ class _Header extends ConsumerWidget {
           ),
           IconButton(
             tooltip: query.grid ? 'List view' : 'Grid view',
-            onPressed: () => controller.toggleGrid(),
+            onPressed: controller.toggleGrid,
             icon: AnimatedSwitcher(
               duration: const Duration(milliseconds: 200),
               child: Icon(
@@ -414,7 +414,7 @@ class _Header extends ConsumerWidget {
             tooltip: 'Sort: ${query.sort.labelFor(reversed: query.reversed)}',
             icon: const Icon(Icons.swap_vert_rounded),
             initialValue: query.sort,
-            onSelected: (s) => controller.setSort(s),
+            onSelected: controller.setSort,
             itemBuilder: (_) => [
               for (final s in SortOption.values)
                 PopupMenuItem(
