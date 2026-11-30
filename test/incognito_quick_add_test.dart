@@ -30,54 +30,55 @@ class _Library extends EntriesNotifier {
 
 void main() {
   testWidgets('Quick Add copies an Incognito title into the list and says so',
-      (tester) async {
-    SharedPreferences.setMockInitialValues({});
-    final prefs = await SharedPreferences.getInstance();
-    const incognito = Entry(
-      id: 'incognito:src:k',
-      title: 'Solo Leveling',
-      type: EntryType.manhwa,
-      status: EntryStatus.reading,
-    );
-    late WidgetRef ref0;
-    late bool? first, second;
-    await tester.pumpWidget(ProviderScope(
-      overrides: [
-        sharedPrefsProvider.overrideWithValue(prefs),
-        entriesProvider.overrideWith(_Library.new),
-      ],
-      child: MaterialApp(
-        home: Scaffold(
-          body: Consumer(builder: (context, ref, _) {
-            ref0 = ref;
-            return TextButton(
-              onPressed: () async {
-                first = await quickAddEntry(context, ref, incognito);
-                if (context.mounted) {
-                  second = await quickAddEntry(context, ref, incognito);
-                }
-              },
-              child: const Text('go'),
-            );
-          }),
-        ),
-      ),
-    ));
-    await ref0.read(entriesProvider.future);
+          (tester) async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+        const incognito = Entry(
+          id: 'incognito:src:k',
+          title: 'Solo Leveling',
+          type: EntryType.manhwa,
+          status: EntryStatus.reading,
+        );
+        late WidgetRef ref0;
+        late bool? first, second;
+        await tester.pumpWidget(ProviderScope(
+          overrides: [
+            sharedPrefsProvider.overrideWithValue(prefs),
+            entriesProvider.overrideWith(_Library.new),
+          ],
+          child: MaterialApp(
+            home: Scaffold(
+              body: Consumer(builder: (context, ref, _) {
+                ref0 = ref;
+                return TextButton(
+                  onPressed: () async {
+                    first = await quickAddEntry(context, ref, incognito);
+                    if (context.mounted) {
+                      second = await quickAddEntry(context, ref, incognito);
+                    }
+                  },
+                  child: const Text('go'),
+                );
+              }),
+            ),
+          ),
+        ));
+        await ref0.read(entriesProvider.future);
 
-    expect(ref0.read(libraryKeysProvider), isNot(contains('sololeveling')));
-    await tester.tap(find.text('go'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 300));
+        expect(ref0.read(libraryKeysProvider), isNot(contains('sololeveling')));
+        await tester.tap(find.text('go'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 300));
 
-    final list = ref0.read(entriesProvider).value!;
-    expect(first, isTrue);
-    expect(list.single.title, 'Solo Leveling');
-    expect(list.single.status, EntryStatus.reading);
-    expect(ref0.read(libraryKeysProvider), contains('sololeveling'));
-    // The second tap finds it in the list already: nothing doubled.
-    expect(second, isFalse);
-    expect(list, hasLength(1));
-    expect(find.textContaining('Added “Solo Leveling”'), findsOneWidget);
-  });
+        final list = ref0.read(entriesProvider).value!;
+        expect(first, isTrue);
+        expect(list.single.title, 'Solo Leveling');
+        expect(list.single.status, EntryStatus.reading);
+        expect(ref0.read(libraryKeysProvider), contains('sololeveling'));
+        // The second tap finds it in the list already: nothing doubled.
+        expect(second, isFalse);
+        expect(list, hasLength(1));
+        // The second call's snackbar replaced the first one.
+        expect(find.textContaining('already in your list'), findsOneWidget);
+      });
 }
