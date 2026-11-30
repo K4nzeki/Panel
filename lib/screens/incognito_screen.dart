@@ -50,7 +50,6 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
   bool _authenticating = false;
 
   // View options, like the main list: grid or list, sort, type.
-  bool _grid = false;
   _SavedSort _sort = _SavedSort.recent;
   EntryType? _type;
 
@@ -210,6 +209,7 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
         _SavedSort.recent => (b.lastReadAt ?? b.createdAt ?? DateTime(0))
             .compareTo(a.lastReadAt ?? a.createdAt ?? DateTime(0)),
       });
+    final grid = ref.watch(incognitoGridProvider);
     final saved = _view == _IncognitoView.saved;
 
     void openRandom() {
@@ -250,9 +250,11 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
           ),
           if (saved && savedMap.isNotEmpty) ...[
             IconButton(
-              tooltip: _grid ? 'List view' : 'Grid view',
-              onPressed: () => setState(() => _grid = !_grid),
-              icon: Icon(_grid
+              tooltip: grid ? 'List view' : 'Grid view',
+              onPressed: () => ref
+                  .read(incognitoGridProvider.notifier)
+                  .set(!grid),
+              icon: Icon(grid
                   ? Icons.view_agenda_outlined
                   : Icons.grid_view_rounded),
             ),
@@ -423,7 +425,7 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
                         ),
                 ),
               )
-            else if (_grid)
+            else if (grid)
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
                 sliver: CoverGrid(

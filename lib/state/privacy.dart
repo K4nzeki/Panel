@@ -134,6 +134,24 @@ final showIncognitoTabProvider =
     NotifierProvider<ShowIncognitoTabNotifier, bool>(
         ShowIncognitoTabNotifier.new);
 
+/// Incognito Saved layout: grid (true) or list (false). Only this layout
+/// flag is stored; no titles, searches or history.
+class IncognitoGridNotifier extends Notifier<bool> {
+  static const _key = 'incognito_grid_v1';
+
+  @override
+  bool build() => ref.read(sharedPrefsProvider).getBool(_key) ?? false;
+
+  Future<void> set(bool grid) async {
+    if (state == grid) return;
+    state = grid;
+    await ref.read(sharedPrefsProvider).setBool(_key, grid);
+  }
+}
+
+final incognitoGridProvider =
+    NotifierProvider<IncognitoGridNotifier, bool>(IncognitoGridNotifier.new);
+
 /// The "move your 18+ extensions to Incognito?" tip was dismissed.
 class NsfwTipDismissedNotifier extends Notifier<bool> {
   static const _key = 'nsfw_tip_dismissed_v1';

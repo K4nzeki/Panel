@@ -34,7 +34,7 @@ from it. The format is `MAJOR.MINOR.PATCH+BUILD`. Bump it in every release:
   Android refuses to install an update whose build number isn't higher than
   the installed one.
 
-Current: **2.9.0+20**. New: edge tap zones (tap either side edge for the next page), reading progress (chapter · page · %) shown at the bottom of the reader, moved Incognito from the bottom bar into Settings (no tab switch), and removed the PIN lock (Hide Lock) and the Finished per month stats.
+Current: **2.9.1+21**. New: Incognito remembers your grid or list choice across restarts. Previously (2.9.0): edge tap zones (tap either side edge for the next page), reading progress (chapter · page · %) shown at the bottom of the reader, moved Incognito from the bottom bar into Settings (no tab switch), and removed the PIN lock (Hide Lock) and the Finished per month stats.
 
 Previous: **2.8.0+19** — genre search with clear button and shorthand support, hide Incognito tab switch in Privacy settings, 18+ extension detection with "Move to Incognito" or "Dismiss" tips, 2:3 CoverGrid ratio across UI, refined Stats tiles and progress line status bars, duplicate entry prevention, move to Incognito from entry sheet, saved badges in Discover and saved views, quick-add button in preview sheet, pinned Saved/Discover switcher in app bar and Incognito scroll-to-top, chapter page count display, infinite scrolling and result counts in Incognito browser, Incognito layout controls (grid/list, sort, type filter, search), Open random dice button on all four views, long-press title copying, and reader progress bar option.
 
