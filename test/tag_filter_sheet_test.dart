@@ -40,6 +40,8 @@ void main() {
 
   testWidgets('a bad number shows its error live', (t) async {
     await open(t);
+    await t.drag(find.byType(ListView), const Offset(0, -400));
+    await t.pumpAndSettle();
     await t.enterText(find.widgetWithText(TextField, 'Pages'), 'abc');
     await t.pump();
     expect(find.text('Use a number, or > < >= <= = with one'), findsOneWidget);

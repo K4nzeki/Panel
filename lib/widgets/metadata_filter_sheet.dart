@@ -158,23 +158,25 @@ class _FilterSheetState extends State<_FilterSheet> {
   /// while typing, never the whole sheet.
   Widget _field(String label, TextEditingController c,
       {String? hint,
-      bool number = false,
+      String? error,
+      TextInputType? keyboard,
       ValueChanged<String>? onChanged}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
         controller: c,
+        keyboardType: keyboard,
         autocorrect: false,
         enableSuggestions: false,
         textInputAction: TextInputAction.next,
         onChanged: (v) {
           onChanged?.call(v);
-          if (number) setState(() {});
+          setState(() {});
         },
         decoration: InputDecoration(
           labelText: label,
           hintText: hint,
-          errorText: number ? _numberError(c) : null,
+          errorText: error,
           border: const OutlineInputBorder(),
         ),
       ),
@@ -279,10 +281,14 @@ class _FilterSheetState extends State<_FilterSheet> {
                 Text('Filter by year uploaded, for example: (>2024)',
                     style: hint),
                 const SizedBox(height: 8),
-                _field('Uploaded', _uploaded, number: true),
+                _field('Uploaded', _uploaded,
+                    error: _numberError(_uploaded),
+                    keyboard: TextInputType.text),
                 Text('Filter by pages, for example: (>20)', style: hint),
                 const SizedBox(height: 8),
-                _field('Pages', _pages, number: true),
+                _field('Pages', _pages,
+                    error: _numberError(_pages),
+                    keyboard: TextInputType.text),
               ],
             ),
           ),
