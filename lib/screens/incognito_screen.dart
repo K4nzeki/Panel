@@ -18,7 +18,6 @@ import '../utils/dates.dart';
 import '../utils/fuzzy.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_sheet.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'chapters_screen.dart';
 import 'discover_source_browser.dart';
 import 'extension_store_screen.dart' show langName;
@@ -167,7 +166,7 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
                   const SizedBox(height: 6),
                   Text(
                     'Verify with your fingerprint or screen lock to view saved series '
-                    'and browse Incognito extensions.',
+                        'and browse Incognito extensions.',
                     textAlign: TextAlign.center,
                     style: context.text.bodySmall
                         ?.copyWith(color: c.onSurfaceVariant),
@@ -178,7 +177,7 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
                       _authError!,
                       textAlign: TextAlign.center,
                       style:
-                          context.text.labelMedium?.copyWith(color: c.error),
+                      context.text.labelMedium?.copyWith(color: c.error),
                     ),
                   ],
                   const SizedBox(height: 20),
@@ -204,7 +203,7 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
             if (incognitoIds.contains(s.id)) s
         ],
         lang,
-        (s) => s.lang);
+            (s) => s.lang);
     final incognitoSources = split.shown;
     final selectedSource =
         incognitoSources.where((s) => s.id == _selectedSourceId).firstOrNull;
@@ -218,13 +217,13 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
                     savedQuery, [e.title, if (e.author != null) e.author!])))
           e,
     ]..sort((a, b) => switch (_sort) {
-        _SavedSort.title =>
+      _SavedSort.title =>
           a.title.toLowerCase().compareTo(b.title.toLowerCase()),
-        _SavedSort.added => (b.createdAt ?? DateTime(0))
-            .compareTo(a.createdAt ?? DateTime(0)),
-        _SavedSort.recent => (b.lastReadAt ?? b.createdAt ?? DateTime(0))
-            .compareTo(a.lastReadAt ?? a.createdAt ?? DateTime(0)),
-      });
+      _SavedSort.added => (b.createdAt ?? DateTime(0))
+          .compareTo(a.createdAt ?? DateTime(0)),
+      _SavedSort.recent => (b.lastReadAt ?? b.createdAt ?? DateTime(0))
+          .compareTo(a.lastReadAt ?? a.createdAt ?? DateTime(0)),
+    });
     final grid = ref.watch(incognitoGridProvider);
     final saved = _view == _IncognitoView.saved;
 
@@ -253,7 +252,7 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
           children: [
             Text(saved ? '${savedMap.length} saved privately' : 'Private browsing',
                 style:
-                    context.text.labelLarge?.copyWith(color: c.onSurfaceVariant)),
+                context.text.labelLarge?.copyWith(color: c.onSurfaceVariant)),
             const SizedBox(height: 2),
             Text('Incognito', style: context.text.headlineSmall),
           ],
@@ -368,12 +367,12 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
                       suffixIcon: _savedSearch.text.isEmpty
                           ? null
                           : IconButton(
-                              icon: const Icon(Icons.close_rounded),
-                              onPressed: () {
-                                _savedSearch.clear();
-                                setState(() {});
-                              },
-                            ),
+                        icon: const Icon(Icons.close_rounded),
+                        onPressed: () {
+                          _savedSearch.clear();
+                          setState(() {});
+                        },
+                      ),
                     ),
                   ),
                 ),
@@ -423,22 +422,22 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
                       : 'No matches',
                   message: savedMap.isEmpty
                       ? 'Browse Incognito Discover to save and read series '
-                          'without adding them to your main library.'
+                      'without adding them to your main library.'
                       : 'Nothing fits these filters.',
                   action: savedMap.isEmpty
                       ? FilledButton.icon(
-                          onPressed: () =>
-                              setState(() => _view = _IncognitoView.discover),
-                          icon: const Icon(Icons.explore_rounded),
-                          label: const Text('Open Incognito Discover'),
-                        )
+                    onPressed: () =>
+                        setState(() => _view = _IncognitoView.discover),
+                    icon: const Icon(Icons.explore_rounded),
+                    label: const Text('Open Incognito Discover'),
+                  )
                       : OutlinedButton(
-                          onPressed: () => setState(() {
-                            _savedSearch.clear();
-                            _type = null;
-                          }),
-                          child: const Text('Clear filters'),
-                        ),
+                    onPressed: () => setState(() {
+                      _savedSearch.clear();
+                      _type = null;
+                    }),
+                    child: const Text('Clear filters'),
+                  ),
                 ),
               )
             else if (grid)
@@ -544,10 +543,10 @@ class _IncognitoGridCard extends ConsumerWidget {
     final link = ref.watch(readingLinksProvider.select((m) => m[entry.id]));
     final last = link?.lastChapterNumber;
     return GestureDetector(
-      // Tap or long-press: the series menu. Grid view can't remove.
-      onTap: () => showIncognitoSeriesMenu(context, entry, allowRemove: false),
+      // Tap or long-press: the series menu.
+      onTap: () => showIncognitoSeriesMenu(context, entry),
       onLongPress: () =>
-          showIncognitoSeriesMenu(context, entry, allowRemove: false),
+          showIncognitoSeriesMenu(context, entry),
       child: ClipRSuperellipse(
         borderRadius: BorderRadius.circular(18),
         child: AspectRatio(
@@ -662,7 +661,7 @@ class _IncognitoEntryTile extends ConsumerWidget {
           ],
         ),
         onLongPress: () =>
-            showIncognitoSeriesMenu(context, entry, allowRemove: true),
+            showIncognitoSeriesMenu(context, entry),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
           IconButton(
             tooltip: 'Remove from Incognito',
@@ -671,7 +670,7 @@ class _IncognitoEntryTile extends ConsumerWidget {
                 ref.read(privateEntriesProvider.notifier).remove(entry.id),
           ),
         ]),
-        onTap: () => showIncognitoSeriesMenu(context, entry, allowRemove: true),
+        onTap: () => showIncognitoSeriesMenu(context, entry),
       ),
     );
   }
@@ -679,8 +678,7 @@ class _IncognitoEntryTile extends ConsumerWidget {
 
 /// The detail bottom sheet for an Incognito series, matching the main entry sheet
 /// layout (without status and type selectors).
-Future<void> showIncognitoSeriesMenu(BuildContext context, Entry entry,
-    {required bool allowRemove}) {
+Future<void> showIncognitoSeriesMenu(BuildContext context, Entry entry) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -692,7 +690,7 @@ Future<void> showIncognitoSeriesMenu(BuildContext context, Entry entry,
       minChildSize: 0.5,
       maxChildSize: 0.95,
       builder: (context, controller) => _IncognitoSeriesMenu(
-          entryId: entry.id, controller: controller, allowRemove: allowRemove),
+          entryId: entry.id, controller: controller),
     ),
   );
 }
@@ -700,13 +698,10 @@ Future<void> showIncognitoSeriesMenu(BuildContext context, Entry entry,
 class _IncognitoSeriesMenu extends ConsumerWidget {
   const _IncognitoSeriesMenu(
       {required this.entryId,
-      required this.controller,
-      required this.allowRemove});
+        required this.controller});
 
   final String entryId;
   final ScrollController controller;
-  final bool allowRemove;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final entry = findEntry(ref, entryId, watch: true);
@@ -783,7 +778,7 @@ class _IncognitoSeriesMenu extends ConsumerWidget {
                   if (e.createdAt != null)
                     Text(
                       'Added ${relativeTime(e.createdAt!)}'
-                      '${e.lastReadAt != null ? ' · read ${relativeTime(e.lastReadAt!)}' : ''}',
+                          '${e.lastReadAt != null ? ' · read ${relativeTime(e.lastReadAt!)}' : ''}',
                       style: context.text.labelSmall
                           ?.copyWith(color: c.onSurfaceVariant),
                     ),
@@ -892,7 +887,7 @@ class _IncognitoSeriesMenu extends ConsumerWidget {
               small: true,
               onTap: e.reread > 0
                   ? () => run(() => notifier.save(
-                      e, e.copyWith(reread: e.reread - 1)))
+                  e, e.copyWith(reread: e.reread - 1)))
                   : null,
             ),
             SizedBox(
@@ -929,39 +924,27 @@ class _IncognitoSeriesMenu extends ConsumerWidget {
             ref.watch(readingLinksProvider.select((m) => m.containsKey(e.id))))
           AutoDownloadRow(entryId: e.id),
 
-        // ---- Where you read it ----
-        const SectionLabel('Where you read it'),
-        _IncognitoReadOnRow(entry: e, run: run),
-
-        // ---- Remove from Incognito ----
-        if (allowRemove) ...[
-          const SizedBox(height: 16),
-          OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(
-              foregroundColor: c.error,
-              side: BorderSide(color: c.error.withValues(alpha: 0.4)),
-            ),
-            onPressed: () async {
-              final ok = await confirm(context,
-                  title: 'Remove “${e.title}” from Incognito?',
-                  message: 'This removes the series and its reading history.',
-                  action: 'Remove',
-                  destructive: true);
-              if (ok != true || !context.mounted) return;
-              Navigator.of(context).pop();
-              ref.read(privateEntriesProvider.notifier).remove(e.id);
-            },
-            icon: const Icon(Icons.delete_outline_rounded),
-            label: const Text('Remove from Incognito'),
+        // ---- Remove from list (Incognito only) ----
+        const SizedBox(height: 16),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(
+            foregroundColor: c.error,
+            side: BorderSide(color: c.error.withValues(alpha: 0.4)),
           ),
-        ] else ...[
-          const SizedBox(height: 16),
-          Text(
-            'Switch to list view to remove',
-            textAlign: TextAlign.center,
-            style: context.text.bodySmall?.copyWith(color: c.onSurfaceVariant),
-          ),
-        ],
+          onPressed: () async {
+            final ok = await confirm(context,
+                title: 'Remove “${e.title}” from your list?',
+                message: 'This removes the series and its reading history '
+                    'from Incognito. Your main list is not touched.',
+                action: 'Remove',
+                destructive: true);
+            if (ok != true || !context.mounted) return;
+            Navigator.of(context).pop();
+            ref.read(privateEntriesProvider.notifier).remove(e.id);
+          },
+          icon: const Icon(Icons.delete_outline_rounded),
+          label: const Text('Remove from list'),
+        ),
       ],
     );
   }
@@ -977,11 +960,11 @@ class _IncognitoSourceRow extends ConsumerWidget {
     final c = context.colors;
     final notifier = ref.read(privateEntriesProvider.notifier);
     Future<void> pick() => run(() async {
-          final m = await showSourcePicker(context, entry.title);
-          if (m == null) return;
-          await notifier.linkSource(entry, m);
-          if (context.mounted) showSnack(context, 'Linked to “${m.title}”');
-        });
+      final m = await showSourcePicker(context, entry.title);
+      if (m == null) return;
+      await notifier.linkSource(entry, m);
+      if (context.mounted) showSnack(context, 'Linked to “${m.title}”');
+    });
 
     if (!entry.isLinked) {
       return OutlinedButton.icon(
@@ -1005,8 +988,8 @@ class _IncognitoSourceRow extends ConsumerWidget {
         title: Text(latest == null
             ? 'MangaDex · no English chapters yet'
             : unread > 0
-                ? 'Chapter $latest is out · $unread new'
-                : 'Up to date · latest is Ch $latest'),
+            ? 'Chapter $latest is out · $unread new'
+            : 'Up to date · latest is Ch $latest'),
         subtitle: Text(checked == null
             ? 'Checked every 5 hours'
             : 'Checked ${relativeTime(checked)} · every 5 hours'),
@@ -1024,56 +1007,5 @@ class _IncognitoSourceRow extends ConsumerWidget {
         ),
       ),
     );
-  }
-}
-
-class _IncognitoReadOnRow extends StatelessWidget {
-  const _IncognitoReadOnRow({required this.entry, required this.run});
-  final Entry entry;
-  final Future<void> Function(Future<void> Function()) run;
-
-  @override
-  Widget build(BuildContext context) {
-    final url = entry.readOnUrl;
-    final c = context.colors;
-    return Consumer(builder: (context, ref, _) {
-      final notifier = ref.read(privateEntriesProvider.notifier);
-      Future<void> edit() => run(() async {
-            final v = await promptText(context,
-                title: 'Where do you read this?',
-                hint: 'https://…',
-                initial: url ?? '',
-                keyboard: TextInputType.url);
-            if (v == null) return;
-            var next = v.trim();
-            if (next.isNotEmpty && !next.contains('://')) next = 'https://$next';
-            final value = next.isEmpty ? null : next;
-            if (value == url) return;
-            await notifier.save(entry, entry.copyWith(readOnUrl: Nullable(value)));
-          });
-
-      if (url == null || url.isEmpty) {
-        return OutlinedButton.icon(
-          onPressed: edit,
-          icon: const Icon(Icons.add_link_rounded),
-          label: const Text('Add a reading link'),
-        );
-      }
-      final host = Uri.tryParse(url)?.host ?? url;
-      return Card(
-        child: ListTile(
-          leading: Icon(Icons.link_rounded, color: c.primary),
-          title: Text(host, maxLines: 1, overflow: TextOverflow.ellipsis),
-          subtitle: const Text('Tap to open'),
-          onTap: () => launchUrl(Uri.parse(url),
-              mode: LaunchMode.externalApplication),
-          trailing: IconButton(
-            tooltip: 'Edit link',
-            icon: const Icon(Icons.edit_outlined),
-            onPressed: edit,
-          ),
-        ),
-      );
-    });
   }
 }

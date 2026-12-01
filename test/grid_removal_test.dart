@@ -28,15 +28,23 @@ void main() {
   });
 
   test('Incognito: tap and long-press open the series menu', () {
-    expect('showIncognitoSeriesMenu(context, entry, allowRemove: false)'.allMatches(incognito).length,
-        2); // grid card: tap + long-press
-    expect('showIncognitoSeriesMenu(context, entry, allowRemove: true)'.allMatches(incognito).length,
-        2); // list row: tap + long-press
+    expect('showIncognitoSeriesMenu(context, entry)'.allMatches(incognito).length,
+        4); // grid card + list row, tap + long-press each
   });
 
-  test('Incognito menu removes only when allowed and closes on lock', () {
-    expect(incognito, contains('if (allowRemove)'));
-    expect(incognito, contains('Switch to list view to remove'));
+  test('Incognito menu always offers Remove from list, no reading link', () {
+    expect(incognito, isNot(contains('allowRemove')));
+    expect(incognito, isNot(contains('Switch to list view to remove')));
+    expect(incognito, isNot(contains('Where you read it')));
+    expect(incognito, isNot(contains('Add a reading link')));
+    expect(incognito, isNot(contains('_IncognitoReadOnRow')));
+    expect(incognito, contains("label: const Text('Remove from list')"));
+    expect(incognito,
+        contains('ref.read(privateEntriesProvider.notifier).remove(e.id)'));
     expect(incognito, contains('ref.listen<bool>(incognitoUnlockedProvider'));
+  });
+
+  test('main entry sheet still has its reading link row', () {
+    expect(sheet, contains("SectionLabel('Where you read it')"));
   });
 }
