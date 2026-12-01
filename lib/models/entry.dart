@@ -348,7 +348,7 @@ List<DateTime> _toDates(Object? v) {
   if (v is! List) return const [];
   final out = <DateTime>[
     for (final x in v)
-      if (x is num) DateTime.fromMillisecondsSinceEpoch(x.toInt()),
+      if (x is num) DateTime.fromMillisecondsSinceEpoch(x.toInt(), isUtc: true),
   ]..sort((a, b) => a.compareTo(b));
   return out.length > maxReleaseDates
       ? out.sublist(out.length - maxReleaseDates)

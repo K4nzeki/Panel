@@ -224,7 +224,7 @@ void main() {
     });
 
     test('progress still uses the fetched count and the newest chapter', () {
-      final e = Entry(
+      const e = Entry(
         id: '1',
         title: 'T',
         type: EntryType.manga,

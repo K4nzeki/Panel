@@ -1,5 +1,3 @@
-import 'dart:collection';
-
 import 'sources/reader_source.dart' show BrowsePage;
 
 /// Recent Discover pages kept in memory, so going back to a list, sort or
@@ -19,7 +17,7 @@ class BrowseCache {
 
   final int capacity;
   final Duration ttl;
-  final _items = LinkedHashMap<String, (DateTime, BrowsePage)>();
+  final _items = <String, (DateTime, BrowsePage)>{};
   final _inFlight = <String, Future<BrowsePage>>{};
 
   static String key(String sourceId, String sort, String query, String? genre,

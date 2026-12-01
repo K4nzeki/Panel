@@ -158,7 +158,7 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
       await Future.wait([
         for (final src in sources)
           if (src is GenreSource)
-            src
+            (src as GenreSource)
                 .genres()
                 .timeout(const Duration(seconds: 12))
                 .then(all.addAll, onError: (Object _) {}),

@@ -25,7 +25,8 @@ Entry _entry(int chapter) => Entry(
 
 // Newest first, like a source returns them.
 final _chapters = [
-  for (var i = 20; i >= 1; i--) ChapterInfo(key: 'c$i', name: 'Chapter $i', number: i.toDouble()),
+  for (var i = 20; i >= 1; i--)
+    ChapterInfo(key: 'c$i', name: 'Chapter $i', number: i.toDouble(), scanlator: 'Group'),
 ];
 
 void main() {

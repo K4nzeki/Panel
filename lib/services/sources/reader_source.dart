@@ -146,7 +146,8 @@ Future<BrowsePage> browseFiltered(ReaderSource s,
     required MetadataFilter filter,
     required int page}) async {
   if (s is FilterableSource) {
-    return s.browseWith(sort: sort, query: query, filter: filter, page: page);
+    return (s as FilterableSource)
+        .browseWith(sort: sort, query: query, filter: filter, page: page);
   }
   final browsable = s as BrowsableSource;
   final first = filter.tags.isEmpty ? null : filter.tags.first;
