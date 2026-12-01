@@ -228,6 +228,7 @@ class MangaDexService {
   }
 
   Map<String, String>? _tagIds;
+  List<String>? _tagNames;
 
   /// MangaDex's genre / theme tags: [normalizeTag]ged English name → id.
   /// Loaded once per session.
@@ -236,14 +237,25 @@ class MangaDexService {
     if (cached != null) return cached;
     final json = await _get('/manga/tag', const {});
     final out = <String, String>{};
+    final names0 = <String>[];
     for (final t in (json['data'] as List?) ?? const []) {
       if (t is! Map) continue;
       final id = t['id'];
       final names = (t['attributes'] as Map?)?['name'];
       final en = names is Map ? names['en'] : null;
-      if (id is String && en is String) out[normalizeTag(en)] = id;
+      if (id is String && en is String) {
+        out[normalizeTag(en)] = id;
+        names0.add(en);
+      }
     }
+    _tagNames = names0;
     return _tagIds = out;
+  }
+
+  /// Every MangaDex tag's English name, as shown on the site.
+  Future<List<String>> tagNames() async {
+    await tagIds();
+    return _tagNames ?? const [];
   }
 
   /// "Slice of Life" → "sliceoflife", to match tags and genre names.
@@ -259,6 +271,8 @@ class MangaDexService {
     required String order,
     String query = '',
     List<String> tagIds = const [],
+    List<String> excludedTagIds = const [],
+    List<String> originalLanguages = const [],
     DateTime? createdSince,
     int offset = 0,
     int limit = 30,
@@ -276,6 +290,8 @@ class MangaDexService {
       'hasAvailableChapters': 'true',
       'order[$order]': 'desc',
       if (tagIds.isNotEmpty) 'includedTags[]': tagIds,
+      if (excludedTagIds.isNotEmpty) 'excludedTags[]': excludedTagIds,
+      if (originalLanguages.isNotEmpty) 'originalLanguage[]': originalLanguages,
       if (createdSince != null) 'createdAtSince': stamp(createdSince),
     });
     final data = (json['data'] as List?) ?? const [];

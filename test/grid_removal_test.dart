@@ -1,0 +1,42 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+
+/// Grid views can't remove titles; list view can. Read from the source,
+/// like version_test.dart, because the screens need a lot of app state.
+void main() {
+  final sheet = File('lib/widgets/entry_sheet.dart').readAsStringSync();
+  final card = File('lib/widgets/entry_card.dart').readAsStringSync();
+  final list = File('lib/screens/list_screen.dart').readAsStringSync();
+  final incognito = File('lib/screens/incognito_screen.dart').readAsStringSync();
+
+  test('the title sheet only has Delete when removal is allowed', () {
+    expect(sheet, contains('{bool allowRemove = true}'));
+    final at = sheet.indexOf("label: const Text('Delete from list')");
+    expect(at, greaterThan(0));
+    expect(sheet.lastIndexOf('if (allowRemove) ...[', at), greaterThan(0));
+  });
+
+  test('grid card and the list screen\'s random pick pass allowRemove off', () {
+    expect(card, contains('showEntrySheet(context, entry.id, allowRemove: false)'));
+    expect(list, contains('allowRemove: !query.grid'));
+  });
+
+  test('list rows still swipe to delete and open the full sheet', () {
+    expect(card, contains('onDismissed: (_) => deleteWithUndo(context, ref, entry)'));
+    expect(card, contains('onTap: () => showEntrySheet(context, entry.id),'));
+  });
+
+  test('Incognito: tap and long-press open the series menu', () {
+    expect('showIncognitoSeriesMenu(context, entry, allowRemove: false)'.allMatches(incognito).length,
+        2); // grid card: tap + long-press
+    expect('showIncognitoSeriesMenu(context, entry, allowRemove: true)'.allMatches(incognito).length,
+        2); // list row: tap + long-press
+  });
+
+  test('Incognito menu removes only when allowed and closes on lock', () {
+    expect(incognito, contains('if (allowRemove)'));
+    expect(incognito, contains('Switch to list view to remove'));
+    expect(incognito, contains('ref.listen<bool>(incognitoUnlockedProvider'));
+  });
+}

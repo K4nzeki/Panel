@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show SynchronousFuture;
 import 'package:flutter/painting.dart';
 
 import '../../models/reader.dart';
+import '../../utils/metadata_filter.dart';
 
 /// Somewhere Panel can read chapters from.
 ///
@@ -69,10 +70,37 @@ const browseGenres = [
 /// "Slice of Life" == "slice-of-life" == "Slice of life".
 String genreKey(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
 
+/// Merges [extra] genre / tag names after [base], dropping repeats (same
+/// [genreKey]) and blanks. [extra] is sorted A–Z; [base] keeps its order.
+List<String> mergeGenres(Iterable<String> base, Iterable<String> extra) {
+  final seen = <String>{};
+  final out = <String>[];
+  for (final g in base) {
+    if (seen.add(genreKey(g))) out.add(g);
+  }
+  final more = <String>[];
+  for (final g in extra) {
+    final t = g.trim();
+    if (t.isEmpty || !seen.add(genreKey(t))) continue;
+    more.add(t);
+  }
+  more.sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+  return out..addAll(more);
+}
+
+/// A source that can name the genres / tags it can filter by (including
+/// adult ones its extension offers), so Discover isn't limited to
+/// [browseGenres].
+abstract interface class GenreSource {
+  Future<List<String>> genres();
+}
+
 /// One page of a Discover list.
 class BrowsePage {
   const BrowsePage(this.series,
-      {this.hasNextPage = false, this.genreApplied = true});
+      {this.hasNextPage = false,
+      this.genreApplied = true,
+      this.unsupported = const {}});
 
   final List<SourceSeries> series;
   final bool hasNextPage;
@@ -80,6 +108,10 @@ class BrowsePage {
   /// False when a genre was asked for but this source has no way to filter
   /// by it (the list is then unfiltered, and Discover leaves it out).
   final bool genreApplied;
+
+  /// Filter-sheet fields (`Tags`, `Artists`, `Uploaded`…) this source has
+  /// no way to apply; the list ignores them. Empty for a plain browse.
+  final Set<String> unsupported;
 }
 
 /// A source Discover can list: [BrowseSort] lists, search, and a genre
@@ -92,6 +124,56 @@ abstract interface class BrowsableSource {
     int page = 1,
   });
 }
+
+/// A source that can apply the filter sheet's fields itself (tags with
+/// exclusions, artists…, as far as it has a way to). What it can't apply
+/// comes back in [BrowsePage.unsupported].
+abstract interface class FilterableSource {
+  Future<BrowsePage> browseWith({
+    BrowseSort sort = BrowseSort.latest,
+    String query = '',
+    required MetadataFilter filter,
+    int page = 1,
+  });
+}
+
+/// Browses [s] with [filter]: through [FilterableSource] when it can,
+/// otherwise a plain [BrowsableSource] list narrowed by the first included
+/// tag (its genre filter) and every other field reported unsupported.
+Future<BrowsePage> browseFiltered(ReaderSource s,
+    {required BrowseSort sort,
+    required String query,
+    required MetadataFilter filter,
+    required int page}) async {
+  if (s is FilterableSource) {
+    return s.browseWith(sort: sort, query: query, filter: filter, page: page);
+  }
+  final browsable = s as BrowsableSource;
+  final first = filter.tags.isEmpty ? null : filter.tags.first;
+  final p = await browsable.browse(
+      sort: sort, query: query, genre: first, page: page);
+  return BrowsePage(p.series,
+      hasNextPage: p.hasNextPage,
+      genreApplied: p.genreApplied,
+      unsupported: unsupportedFields(filter, appliedFirstTag: first != null && p.genreApplied));
+}
+
+/// Names of the filter-sheet fields in use that a source with only a
+/// genre filter can't apply.
+Set<String> unsupportedFields(MetadataFilter f, {bool appliedFirstTag = false}) => {
+      if (f.excludeTags.isNotEmpty ||
+          f.tags.length > (appliedFirstTag ? 1 : 0))
+        'Tags',
+      if (f.artists.isNotEmpty) 'Artists',
+      if (f.circles.isNotEmpty) 'Circles',
+      if (f.characters.isNotEmpty) 'Characters',
+      if (f.collections.isNotEmpty) 'Collections',
+      if (f.scanlators.isNotEmpty) 'Scanlators',
+      if (f.conventions.isNotEmpty) 'Conventions',
+      if (f.uploaded != null) 'Uploaded',
+      if (f.pages != null) 'Pages',
+      if (f.types.isNotEmpty) 'Types',
+    };
 
 /// A source that can tell the cover of one of its series.
 abstract interface class CoverSource {

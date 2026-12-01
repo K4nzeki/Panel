@@ -239,6 +239,32 @@ class ReadingLink {
         lastReadAt: lastReadAt ?? this.lastReadAt,
       );
 
+  /// The reader's bookmark sits past [chapter] (chapters read): Continue
+  /// Reading would still open the higher chapter. A chapter you're partway
+  /// through ([lastFinished] false) is only "past" when it's more than one
+  /// beyond [chapter]; a finished one when it's beyond [chapter] at all.
+  /// Decimal chapters count by their whole part (12.5 = 12).
+  bool bookmarkAheadOf(int chapter) {
+    final n = lastChapterNumber;
+    if (n == null) return lastChapterKey != null && chapter <= 0 && lastFinished;
+    final whole = n.floor();
+    return lastFinished ? whole > chapter : whole > chapter + 1;
+  }
+
+  /// Same title, no bookmark: Continue Reading then follows the chapter
+  /// count. Source, scanlator filter and preferred scanlator stay.
+  ReadingLink withoutBookmark() => ReadingLink(
+        sourceId: sourceId,
+        sourceName: sourceName,
+        sourceLang: sourceLang,
+        sourceBaseUrl: sourceBaseUrl,
+        seriesKey: seriesKey,
+        seriesTitle: seriesTitle,
+        seriesUrl: seriesUrl,
+        scanlators: scanlators,
+        lastScanlator: lastScanlator,
+      );
+
   /// Same title on another source: keeps the chapter number you were on
   /// (chapter ids differ between sources) and drops the rest.
   ReadingLink movedTo({

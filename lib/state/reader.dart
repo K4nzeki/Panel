@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/legacy.dart';
 
 import '../models/entry.dart';
 import '../models/reader.dart';
+import '../models/release_prediction.dart' show mergeReleaseDates;
 import '../services/chapter_cache.dart';
 import '../services/connectivity.dart';
 import '../services/downloads.dart' show DownloadStore;
@@ -226,6 +227,16 @@ class ReadingLinksNotifier extends Notifier<Map<String, ReadingLink>> {
     _put(entryId, link);
   }
 
+  /// The chapter count of [entryId] went down to [chapter] (quick decrease,
+  /// chapter list): a bookmark further on is dropped so Continue Reading
+  /// follows the new count instead of the old, higher chapter. A bookmark
+  /// at or just past [chapter] stays (your page in it is still right).
+  void syncToChapter(String entryId, int chapter) {
+    final l = state[entryId];
+    if (l == null || !l.bookmarkAheadOf(chapter)) return;
+    _put(entryId, l.withoutBookmark());
+  }
+
   void setScanlators(String entryId, Set<String> scanlators) {
     final l = state[entryId];
     if (l != null) _put(entryId, l.copyWith(scanlators: scanlators));
@@ -387,6 +398,31 @@ class PrivateEntriesNotifier extends Notifier<Map<String, Entry>> {
     _persist(next);
     ref.read(readingLinksProvider.notifier).move(entry.id, id);
     return moved;
+  }
+
+  /// A check of an Incognito title's chapter list finished: remembers when
+  /// chapters came out (for [Entry.nextRelease]), the newest chapter number
+  /// and when it was checked. Stays in the Incognito store.
+  void noteReleases(String id, List<ChapterInfo> chapters, {int? latest}) {
+    final e = state[id];
+    if (e == null) return;
+    final now = DateTime.now();
+    final next = {
+      ...state,
+      id: e.copyWith(
+        releaseDates: mergeReleaseDates(
+          e.releaseDates,
+          [for (final c in chapters) if (c.uploadedAt != null) c.uploadedAt!],
+          latest: latest,
+          previousLatest: e.latestChapter,
+          now: now,
+        ),
+        latestChapter: latest == null ? null : Nullable(latest),
+        latestCheckedAt: Nullable(now),
+      ),
+    };
+    state = next;
+    _persist(next);
   }
 
   void remove(String id) {
@@ -795,10 +831,21 @@ class ChaptersNotifier extends Notifier<ChapterList> {
         final n = c.number;
         if (n != null && (newest == null || n > newest)) newest = n;
       }
-      if (newest != null) {
+      if (newest != null && !entryId.startsWith(privateEntryPrefix)) {
         unawaited(ref
             .read(entriesProvider.notifier)
             .noteLatestFromReader(entryId, newest.floor()));
+      }
+      // Release dates feed the next-chapter guess, for any title (no extra
+      // request: the list was loaded anyway).
+      if (entryId.startsWith(privateEntryPrefix)) {
+        ref
+            .read(privateEntriesProvider.notifier)
+            .noteReleases(entryId, list, latest: newest?.floor());
+      } else {
+        unawaited(ref
+            .read(entriesProvider.notifier)
+            .noteReleaseDates(entryId, list));
       }
     } catch (e) {
       if (!_live(gen)) return;

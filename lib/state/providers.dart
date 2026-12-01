@@ -8,7 +8,8 @@ import 'package:flutter_riverpod/legacy.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/entry.dart';
-import '../models/reader.dart' show ReadingLink;
+import '../models/reader.dart' show ChapterInfo, ReadingLink;
+import '../models/release_prediction.dart' show mergeReleaseDates;
 import '../services/anilist.dart';
 import '../services/background.dart';
 import '../services/connectivity.dart';
@@ -557,6 +558,22 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     });
   }
 
+  /// A chapter list of a main-list title loaded: keeps when its chapters
+  /// came out, for the next-chapter guess. No request of its own.
+  Future<void> noteReleaseDates(String entryId, List<ChapterInfo> chapters) async {
+    final e = _current.where((x) => x.id == entryId).firstOrNull;
+    if (e == null) return;
+    final merged = mergeReleaseDates(e.releaseDates,
+        [for (final c in chapters) if (c.uploadedAt != null) c.uploadedAt!]);
+    if (merged.length == e.releaseDates.length &&
+        (merged.isEmpty || merged.last == e.releaseDates.last)) {
+      return;
+    }
+    await _patch(e.id, {
+      'release_dates': [for (final d in merged) d.millisecondsSinceEpoch],
+    });
+  }
+
   // ---- changes ----
 
   int _topPosition() {
@@ -676,6 +693,10 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
       }
     }
     await save(e, optimistic, patch);
+    // Going back: Continue Reading must not stay on the higher chapter.
+    if (next < e.chapter) {
+      ref.read(readingLinksProvider.notifier).syncToChapter(e.id, next);
+    }
   }
 
   bool _isEntrySourceIncognito(String entryId) {

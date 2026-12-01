@@ -10,6 +10,9 @@ import '../models/reader.dart';
 import '../services/cover_cache.dart';
 import '../services/mangadex.dart';
 import '../services/sources/mangadex_source.dart';
+import '../services/browse_cache.dart';
+import '../utils/metadata_filter.dart';
+import '../widgets/metadata_filter_sheet.dart';
 import '../services/sources/reader_source.dart';
 import '../state/extensions.dart' show incognitoSourceIdsProvider;
 import '../state/providers.dart';
@@ -98,7 +101,20 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
 
   BrowseSort _sort = BrowseSort.latest;
   String? _genre;
+
+  /// The filter sheet's fields. Held only here (never saved), so Incognito
+  /// and normal Discover don't share or keep them.
+  MetadataFilter _filter = MetadataFilter.empty;
+
+  /// Fields a source couldn't apply, by source name (shown as a note).
+  final Map<String, Set<String>> _partial = {};
   String? _matchedTagQuery;
+
+  /// Genres / tags the sources themselves offer (extension filters,
+  /// MangaDex tags), on top of the built-in list. Loaded once per set of
+  /// sources.
+  List<String> _sourceGenres = const [];
+  Future<List<String>>? _sourceGenresLoad;
 
   /// What the list shows now: '' = the [_sort] list.
   String _shownQuery = '';
@@ -111,6 +127,7 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
   @override
   void initState() {
     super.initState();
+    _loadSourceGenres();
     _run('');
   }
 
@@ -119,6 +136,9 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
     super.didUpdateWidget(oldWidget);
     if (_signature(oldWidget.sources) != _signature(widget.sources)) {
       _query.clear();
+      _sourceGenres = const [];
+      _sourceGenresLoad = null;
+      _loadSourceGenres();
       _run('');
     }
   }
@@ -129,18 +149,41 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
     super.dispose();
   }
 
+  /// Asks every source that can (see [GenreSource]) for its tags. A source
+  /// that fails or is slow just adds none.
+  Future<List<String>> _loadSourceGenres() {
+    final sources = List<ReaderSource>.of(_sources);
+    return _sourceGenresLoad ??= () async {
+      final all = <String>[];
+      await Future.wait([
+        for (final src in sources)
+          if (src is GenreSource)
+            src
+                .genres()
+                .timeout(const Duration(seconds: 12))
+                .then(all.addAll, onError: (Object _) {}),
+      ]);
+      final merged = mergeGenres(const [], all);
+      if (mounted && _signature(sources) == _signature(_sources)) {
+        _sourceGenres = merged;
+      }
+      return merged;
+    }();
+  }
+
   void _run(String q) {
     _requestId++;
     _shownQuery = q.trim();
     _matchedTagQuery =
         _shownQuery.isNotEmpty && _genre == null
-            ? FuzzySearch.matchGenreTag(_shownQuery)
+            ? FuzzySearch.matchGenreTag(_shownQuery, extra: _sourceGenres)
             : null;
     _results.clear();
     _seen.clear();
     _done.clear();
     _failed.clear();
     _noGenre.clear();
+    _partial.clear();
     _page = 0;
     _error = null;
     _loading = false;
@@ -158,13 +201,41 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
       final effectiveGenre = _genre ?? _matchedTagQuery;
       final effectiveQuery =
           _genre == null && _matchedTagQuery != null ? '' : q;
-      final p = await (s as BrowsableSource)
-          .browse(
-              sort: _sort,
-              query: effectiveQuery,
-              genre: effectiveGenre,
-              page: page)
-          .timeout(_timeout);
+      final cache =
+          widget.incognitoMode ? BrowseCache.incognito : BrowseCache.standard;
+      // The filter sheet in use (a picked genre counts as an included tag).
+      final mf = _filter.isEmpty || _genre == null
+          ? _filter
+          : _filter.withTag(_genre!);
+      if (mf.isNotEmpty) {
+        final fkey = BrowseCache.key(s.id, _sort.name, q, null, page,
+            'F${mf.signature}');
+        final fp = cache.peek(fkey) ??
+            await cache
+                .dedupe(
+                    fkey,
+                    () => browseFiltered(s,
+                        sort: _sort, query: q, filter: mf, page: page))
+                .timeout(_timeout);
+        cache.put(fkey, fp);
+        CoverCache.useReaderSource(s, [for (final x in fp.series) x.coverUrl]);
+        return (s, fp, null);
+      }
+      final key = BrowseCache.key(
+          s.id, _sort.name, effectiveQuery, effectiveGenre, page);
+      // A page seen a moment ago shows at once (the request still runs
+      // below only if there's none), and a repeat request is shared.
+      final p = cache.peek(key) ??
+          await cache
+              .dedupe(
+                  key,
+                  () => (s as BrowsableSource).browse(
+                      sort: _sort,
+                      query: effectiveQuery,
+                      genre: effectiveGenre,
+                      page: page))
+              .timeout(_timeout);
+      cache.put(key, p);
       // Covers from this source load with its headers (Referer…).
       CoverCache.useReaderSource(s, [for (final x in p.series) x.coverUrl]);
       return (s, p, null);
@@ -214,7 +285,18 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
         if (widget.allSources) _failed.add(source.name);
         continue;
       }
-      if (_genre != null && !result.genreApplied) {
+      if (_filter.isNotEmpty) {
+        final wantsTags =
+            _filter.tags.isNotEmpty || _filter.excludeTags.isNotEmpty || _genre != null;
+        if (wantsTags && result.unsupported.contains('Tags')) {
+          _done.add(source.id);
+          _noGenre.add(source.name);
+          continue;
+        }
+        final rest = result.unsupported.difference({'Tags'});
+        if (rest.isNotEmpty) _partial[source.name] = rest;
+      }
+      if (_filter.isEmpty && _genre != null && !result.genreApplied) {
         _done.add(source.id);
         _noGenre.add(source.name);
         continue;
@@ -242,6 +324,15 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
     if (found.isEmpty && _hasMore && _error == null) unawaited(loadMore());
   }
 
+  Future<void> _openFilters() async {
+    final r = await showMetadataFilterSheet(context,
+        filter: _filter, sort: _sort);
+    if (r == null || !mounted) return;
+    _filter = r.filter;
+    _sort = r.sort;
+    _run(_shownQuery);
+  }
+
   Future<void> _pickGenre() async {
     final picked = await showModalBottomSheet<String>(
       context: context,
@@ -249,6 +340,7 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
       isScrollControlled: true,
       builder: (ctx) => _GenreSheet(
         selected: _genre,
+        extra: _loadSourceGenres(),
         note: widget.allSources
             ? 'Sources that can’t filter by genre are left out.'
             : 'Not every source can filter by every genre.',
@@ -311,6 +403,8 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
     final notes = [
       if (_noGenre.isNotEmpty)
         'Can’t filter by genre, left out: ${_noGenre.join(', ')}.',
+      for (final e in _partial.entries)
+        '${e.key} can’t filter by ${e.value.join(', ')}.',
       if (_failed.isNotEmpty) 'Couldn’t load: ${_failed.join(', ')}.',
     ];
 
@@ -384,6 +478,22 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
                     ? null
                     : () {
                         _genre = null;
+                        _run(_shownQuery);
+                      },
+              ),
+              const SizedBox(width: 8),
+              FilterChip(
+                avatar: const Icon(Icons.filter_list_rounded, size: 18),
+                label: Text(_filter.isEmpty
+                    ? 'Filters'
+                    : 'Filters · ${_filter.activeCount}'),
+                selected: _filter.isNotEmpty,
+                showCheckmark: false,
+                onSelected: (_) => _openFilters(),
+                onDeleted: _filter.isEmpty
+                    ? null
+                    : () {
+                        _filter = MetadataFilter.empty;
                         _run(_shownQuery);
                       },
               ),
@@ -579,8 +689,10 @@ class _SavedPill extends StatelessWidget {
 /// Genre / tag picker with a search box: matches names and tags, ignoring
 /// case and punctuation. Pops with the genre, or '' for "Any genre".
 class _GenreSheet extends StatefulWidget {
-  const _GenreSheet({required this.selected, required this.note});
+  const _GenreSheet(
+      {required this.selected, required this.note, required this.extra});
   final String? selected;
+  final Future<List<String>> extra;
   final String note;
 
   @override
@@ -589,6 +701,16 @@ class _GenreSheet extends StatefulWidget {
 
 class _GenreSheetState extends State<_GenreSheet> {
   final _q = TextEditingController();
+  List<String> _extra = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    // The built-in genres show at once; the sources' own tags join them.
+    widget.extra.then((tags) {
+      if (mounted) setState(() => _extra = tags);
+    }, onError: (Object _) {});
+  }
 
   @override
   void dispose() {
@@ -596,7 +718,7 @@ class _GenreSheetState extends State<_GenreSheet> {
     super.dispose();
   }
 
-  List<String> get _shown => filterGenres(_q.text);
+  List<String> get _shown => filterGenres(_q.text, extra: _extra);
 
   @override
   Widget build(BuildContext context) {
@@ -667,13 +789,15 @@ class _GenreSheetState extends State<_GenreSheet> {
 /// Genres and tags that match [query]: by name (case and punctuation don't
 /// matter) or as a typo / shorthand of one ("sci fi", "shonen"). Everything
 /// when [query] is empty. Public for tests.
-List<String> filterGenres(String query) {
+/// [extra]: tags the sources offer on top of the built-in ones.
+List<String> filterGenres(String query, {Iterable<String> extra = const []}) {
   final q = query.trim().toLowerCase();
-  if (q.isEmpty) return List.of(FuzzySearch.knownTags);
+  final all = mergeGenres(FuzzySearch.knownTags, extra);
+  if (q.isEmpty) return all;
   final k = genreKey(q);
-  final alias = FuzzySearch.matchGenreTag(query);
+  final alias = FuzzySearch.matchGenreTag(query, extra: extra);
   return [
-    for (final g in FuzzySearch.knownTags)
+    for (final g in all)
       if (g.toLowerCase().contains(q) ||
           (k.isNotEmpty && genreKey(g).contains(k)) ||
           g == alias)
@@ -972,14 +1096,17 @@ Future<void> showSourceSeriesPreview(
                   label: const Text('To Read'),
                 ),
               ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: FilledButton.tonalIcon(
-                  onPressed: () => add(EntryStatus.reading),
-                  icon: const Icon(Icons.add_rounded),
-                  label: const Text('Quick add'),
+              // No Quick add for Incognito extensions' titles.
+              if (!incognito) ...[
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton.tonalIcon(
+                    onPressed: () => add(EntryStatus.reading),
+                    icon: const Icon(Icons.add_rounded),
+                    label: const Text('Quick add'),
+                  ),
                 ),
-              ),
+              ],
             ]),
             const SizedBox(height: 8),
             FilledButton.icon(

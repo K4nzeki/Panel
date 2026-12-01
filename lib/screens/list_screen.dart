@@ -396,7 +396,8 @@ class _Header extends ConsumerWidget {
                 return;
               }
               showEntrySheet(
-                  context, visible[math.Random().nextInt(visible.length)].id);
+                  context, visible[math.Random().nextInt(visible.length)].id,
+                  allowRemove: !query.grid);
             },
           ),
           IconButton(

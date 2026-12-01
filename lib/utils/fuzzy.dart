@@ -183,12 +183,17 @@ class FuzzySearch {
 
   /// Resolves [query] to a known genre or tag (even with typos or shorthand),
   /// or returns null if [query] does not look like a genre/tag.
-  static String? matchGenreTag(String query) {
+  /// [extra]: tags a source offers on top of [knownTags]; matched exactly
+  /// only (no typo tolerance: "milk" must not become "milf").
+  static String? matchGenreTag(String query, {Iterable<String> extra = const []}) {
     final q = normalize(query);
     if (q.isEmpty) return null;
     final comp = compact(query);
     final alias = _genreAliases[comp];
     if (alias != null) return alias;
+    for (final tag in extra) {
+      if (compact(tag) == comp) return tag;
+    }
 
     String? bestTag;
     var bestScore = 0.0;

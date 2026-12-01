@@ -1,17 +1,17 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../models/entry.dart';
-import '../services/mangadex.dart' show normalizeTitle;
+import '../models/release_prediction.dart' show nextChapterLabel;
 import '../state/extensions.dart' show incognitoSourceIdsProvider;
 import '../state/privacy.dart';
-import '../state/providers.dart' show libraryKeysProvider;
 import '../state/reader.dart';
+import '../state/smart_updates.dart';
 import '../theme.dart';
 import '../utils/fuzzy.dart';
-import '../widgets/add_title_sheet.dart' show quickAddEntry;
 import '../widgets/common.dart';
 import 'chapters_screen.dart';
 import 'discover_source_browser.dart';
@@ -61,6 +61,11 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
     super.initState();
     _scroll.addListener(_onScroll);
     _openIfNoLock();
+    // Smart Update: once Incognito is open, check the Reading titles that
+    // are due on their predicted schedule.
+    ref.listenManual<bool>(incognitoUnlockedProvider, (_, open) {
+      if (open) unawaited(ref.read(smartUpdateRunnerProvider)());
+    }, fireImmediately: true);
   }
 
   /// No screen lock (or no platform auth): nothing to verify, so open.
@@ -527,8 +532,10 @@ class _IncognitoGridCard extends ConsumerWidget {
     final link = ref.watch(readingLinksProvider.select((m) => m[entry.id]));
     final last = link?.lastChapterNumber;
     return GestureDetector(
-      onTap: () => openChapters(context, entry.id),
-      onLongPress: () => copyTitle(context, entry.title),
+      // Tap or long-press: the series menu. Grid view can't remove.
+      onTap: () => showIncognitoSeriesMenu(context, entry, allowRemove: false),
+      onLongPress: () =>
+          showIncognitoSeriesMenu(context, entry, allowRemove: false),
       child: ClipRSuperellipse(
         borderRadius: BorderRadius.circular(18),
         child: AspectRatio(
@@ -565,7 +572,6 @@ class _IncognitoGridCard extends ConsumerWidget {
                 ]),
               ),
             ),
-            Positioned(top: 2, right: 2, child: _QuickAdd(entry)),
             Positioned(
               left: 10,
               right: 10,
@@ -635,11 +641,17 @@ class _IncognitoEntryTile extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                   style: context.text.labelSmall
                       ?.copyWith(color: c.onSurfaceVariant)),
+            // Smart Update guess, Reading titles only.
+            if (entry.status == EntryStatus.reading &&
+                nextChapterLabel(entry.nextRelease()) != null)
+              Text(nextChapterLabel(entry.nextRelease())!,
+                  style: context.text.labelSmall
+                      ?.copyWith(color: c.onSurfaceVariant)),
           ],
         ),
-        onLongPress: () => copyTitle(context, entry.title),
+        onLongPress: () =>
+            showIncognitoSeriesMenu(context, entry, allowRemove: true),
         trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-          _QuickAdd(entry),
           IconButton(
             tooltip: 'Remove from Incognito',
             icon: Icon(Icons.close_rounded, color: c.onSurfaceVariant),
@@ -647,37 +659,79 @@ class _IncognitoEntryTile extends ConsumerWidget {
                 ref.read(privateEntriesProvider.notifier).remove(entry.id),
           ),
         ]),
-        onTap: () => openChapters(context, entry.id),
+        onTap: () => showIncognitoSeriesMenu(context, entry, allowRemove: true),
       ),
     );
   }
 }
 
-/// Quick Add: a copy in your list without leaving Incognito. Turns into a
-/// check as soon as the title is in the list (also when it was added elsewhere).
-class _QuickAdd extends ConsumerWidget {
-  const _QuickAdd(this.entry);
+/// The menu a tap or long-press on an Incognito series opens, in grid and
+/// list view alike. [allowRemove] is false in grid view: removal is only
+/// offered from list view (shown disabled here so it's clear why). The
+/// menu closes itself if Incognito locks, so nothing stays on screen.
+Future<void> showIncognitoSeriesMenu(BuildContext context, Entry entry,
+    {required bool allowRemove}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (_) => _IncognitoSeriesMenu(entry: entry, allowRemove: allowRemove),
+  );
+}
+
+class _IncognitoSeriesMenu extends ConsumerWidget {
+  const _IncognitoSeriesMenu({required this.entry, required this.allowRemove});
   final Entry entry;
+  final bool allowRemove;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final added = ref.watch(
-        libraryKeysProvider.select((s) => s.contains(normalizeTitle(entry.title))));
-    if (added) {
-      return Padding(
-        padding: const EdgeInsets.all(8),
-        child: Tooltip(
-          message: 'In your library',
-          child: Icon(Icons.check_circle_rounded,
-              color: context.colors.primary, size: 24),
+    final c = context.colors;
+    ref.listen<bool>(incognitoUnlockedProvider, (_, open) {
+      if (!open && context.mounted) Navigator.of(context).maybePop();
+    });
+    return SafeArea(
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
+          child: Text(entry.title,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.text.titleMedium),
         ),
-      );
-    }
-    return IconButton.filledTonal(
-      tooltip: 'Add to library',
-      visualDensity: VisualDensity.compact,
-      icon: const Icon(Icons.add_rounded),
-      onPressed: () => quickAddEntry(context, ref, entry),
+        ListTile(
+          leading: const Icon(Icons.menu_book_rounded),
+          title: const Text('Open chapters'),
+          onTap: () {
+            Navigator.pop(context);
+            openChapters(context, entry.id);
+          },
+        ),
+        ListTile(
+          leading: const Icon(Icons.copy_rounded),
+          title: const Text('Copy title'),
+          onTap: () {
+            Navigator.pop(context);
+            copyTitle(context, entry.title);
+          },
+        ),
+        if (allowRemove)
+          ListTile(
+            leading: Icon(Icons.delete_outline_rounded, color: c.error),
+            title: Text('Remove from Incognito',
+                style: TextStyle(color: c.error)),
+            onTap: () {
+              Navigator.pop(context);
+              ref.read(privateEntriesProvider.notifier).remove(entry.id);
+            },
+          )
+        else
+          const ListTile(
+            enabled: false,
+            leading: Icon(Icons.delete_outline_rounded),
+            title: Text('Remove from Incognito'),
+            subtitle: Text('Switch to list view to remove'),
+          ),
+      ]),
     );
   }
 }

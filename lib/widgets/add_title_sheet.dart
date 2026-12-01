@@ -249,22 +249,6 @@ class _AddTitleSheetState extends ConsumerState<_AddTitleSheet> {
 }
 
 /// A search result row with cover, metadata and an Add button.
-/// Incognito Quick Add: puts a copy of [e] in your list, as Reading. The
-/// Incognito one stays. Returns true if added.
-Future<bool> quickAddEntry(BuildContext context, WidgetRef ref, Entry e) =>
-    addResult(
-        context,
-        ref,
-        SearchResult(
-          id: e.id,
-          title: e.title,
-          type: e.type,
-          author: e.author,
-          coverUrl: e.coverUrl,
-          totalChapters: e.totalChapters,
-        ),
-        EntryStatus.reading);
-
 class ResultTile extends StatelessWidget {
   const ResultTile({
     super.key,
@@ -359,14 +343,13 @@ class _ManualFormState extends ConsumerState<_ManualForm> {
   late final _title = TextEditingController(text: widget.initialTitle);
   final _author = TextEditingController();
   final _chapter = TextEditingController();
-  final _total = TextEditingController();
   final _link = TextEditingController();
   EntryType _type = EntryType.manga;
   bool _saving = false;
 
   @override
   void dispose() {
-    for (final c in [_title, _author, _chapter, _total, _link]) {
+    for (final c in [_title, _author, _chapter, _link]) {
       c.dispose();
     }
     super.dispose();
@@ -394,7 +377,6 @@ class _ManualFormState extends ConsumerState<_ManualForm> {
         type: _type,
         status: widget.status,
         chapter: int.tryParse(_chapter.text.trim()) ?? 0,
-        totalChapters: int.tryParse(_total.text.trim()),
         author: _author.text.trim().isEmpty ? null : _author.text.trim(),
         readOnUrl: link.isEmpty ? null : link,
       );
@@ -444,25 +426,12 @@ class _ManualFormState extends ConsumerState<_ManualForm> {
             onSelectionChanged: (s) => setState(() => _type = s.first),
           ),
           gap,
-          Row(children: [
-            Expanded(
-              child: TextFormField(
-                controller: _chapter,
-                keyboardType: TextInputType.number,
-                inputFormatters: digits,
-                decoration: const InputDecoration(labelText: 'Current chapter'),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: TextFormField(
-                controller: _total,
-                keyboardType: TextInputType.number,
-                inputFormatters: digits,
-                decoration: const InputDecoration(labelText: 'Total (optional)'),
-              ),
-            ),
-          ]),
+          TextFormField(
+            controller: _chapter,
+            keyboardType: TextInputType.number,
+            inputFormatters: digits,
+            decoration: const InputDecoration(labelText: 'Current chapter'),
+          ),
           gap,
           TextFormField(
             controller: _link,

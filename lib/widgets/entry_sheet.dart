@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../models/entry.dart';
+import '../models/release_prediction.dart' show nextChapterLabel;
 import '../models/reader.dart';
 import '../screens/chapters_screen.dart';
 import '../services/downloads.dart' show DownloadStore;
@@ -16,7 +17,11 @@ import '../utils/dates.dart';
 import 'common.dart';
 import 'entry_card.dart';
 
-Future<void> showEntrySheet(BuildContext context, String entryId) {
+/// The title's sheet. [allowRemove] false hides "Delete from list": the
+/// grid views pass it, so a title can't be removed from the cover grid
+/// (list view, and the sheet from there, still can).
+Future<void> showEntrySheet(BuildContext context, String entryId,
+    {bool allowRemove = true}) {
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
@@ -27,14 +32,21 @@ Future<void> showEntrySheet(BuildContext context, String entryId) {
       minChildSize: 0.5,
       maxChildSize: 0.95,
       builder: (context, controller) =>
-          _EntrySheet(entryId: entryId, controller: controller),
+          _EntrySheet(
+              entryId: entryId,
+              controller: controller,
+              allowRemove: allowRemove),
     ),
   );
 }
 
 class _EntrySheet extends ConsumerWidget {
-  const _EntrySheet({required this.entryId, required this.controller});
+  const _EntrySheet(
+      {required this.entryId,
+      required this.controller,
+      required this.allowRemove});
 
+  final bool allowRemove;
   final String entryId;
   final ScrollController controller;
 
@@ -213,24 +225,20 @@ class _EntrySheet extends ConsumerWidget {
                     icon: const Icon(Icons.fast_forward_rounded, size: 18),
                     label: const Text('+5'),
                   ),
-                  TextButton.icon(
-                    onPressed: () => run(() async {
-                      final v = await promptNumber(context,
-                          title: 'Total chapters',
-                          initial: e.totalChapters,
-                          allowEmpty: true);
-                      if (v == e.totalChapters) return;
-                      await notifier.save(
-                        e,
-                        e.copyWith(totalChapters: Nullable(v)),
-                        {'total_chapters': v},
-                      );
-                    }),
-                    icon: const Icon(Icons.flag_outlined, size: 18),
-                    label: const Text('Set total'),
-                  ),
                 ],
               ),
+              // Smart Update: when the next chapter is likely (Reading only).
+              if (e.status == EntryStatus.reading &&
+                  nextChapterLabel(e.nextRelease()) != null) ...[
+                const SizedBox(height: 6),
+                Center(
+                  child: Text(
+                    nextChapterLabel(e.nextRelease())!,
+                    style: context.text.labelMedium
+                        ?.copyWith(color: context.colors.onSurfaceVariant),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -313,7 +321,8 @@ class _EntrySheet extends ConsumerWidget {
         const SectionLabel('Where you read it'),
         _ReadOnRow(entry: e, run: run),
 
-        // ---- Danger ----
+        // ---- Danger ---- (not from the grid views)
+        if (allowRemove) ...[
         const SizedBox(height: 12),
         OutlinedButton.icon(
           style: OutlinedButton.styleFrom(
@@ -333,6 +342,7 @@ class _EntrySheet extends ConsumerWidget {
           icon: const Icon(Icons.delete_outline_rounded),
           label: const Text('Delete from list'),
         ),
+        ],
       ],
     );
   }

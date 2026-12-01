@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/entry.dart';
+import '../models/release_prediction.dart' show nextChapterLabel;
 import '../screens/chapters_screen.dart';
 import '../state/downloads.dart';
 import '../state/providers.dart';
@@ -106,6 +107,18 @@ class EntryTile extends ConsumerWidget {
                             ),
                         ],
                       ),
+                      // Smart Update: only for Reading titles with nothing
+                      // new waiting.
+                      if (entry.status == EntryStatus.reading &&
+                          !entry.hasNewChapters &&
+                          nextChapterLabel(entry.nextRelease()) != null) ...[
+                        const SizedBox(height: 4),
+                        Text(
+                          nextChapterLabel(entry.nextRelease())!,
+                          style: context.text.labelSmall
+                              ?.copyWith(color: c.onSurfaceVariant),
+                        ),
+                      ],
                       const SizedBox(height: 8),
                       Row(
                         children: [
@@ -266,7 +279,8 @@ class EntryGridCard extends ConsumerWidget {
      pressedScale: 0.96,
      pressedOpacity: 1.0,
      child: GestureDetector(
-      onTap: () => showEntrySheet(context, entry.id),
+      // Grid: the sheet has no Delete (list view does).
+      onTap: () => showEntrySheet(context, entry.id, allowRemove: false),
       onLongPress: () => copyTitle(context, entry.title),
       child: ClipRSuperellipse(
         borderRadius: BorderRadius.circular(18),

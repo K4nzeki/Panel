@@ -128,11 +128,16 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   /// Pages of the next / previous chapter loaded ahead of time — only once
   /// you're near that end of the chapter ([_nearEnd]).
-  static const _edgePages = 3;
+  static const _edgePages = 1;
 
   /// Pages after the one you're on kept downloaded ahead (the rest of the
   /// chapter loads as you get to it, not all at once).
-  static const _prefetchAhead = 6;
+  ///
+  /// Kept small on purpose: on a ~200 KB/s connection a page takes seconds,
+  /// and a long queue only slows the page you're reading. Prefetch also
+  /// loads one page at a time and waits while the page on screen loads
+  /// ([PageCache.idle]).
+  static const _prefetchAhead = 2;
 
   late int _index = widget.index.clamp(0, widget.order.length - 1);
   late int _startPage = widget.startPage;
@@ -371,7 +376,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     if (fetcher != null) return (await fetcher.fetchImage(url)).bytes;
     final res = await _http
         .get(Uri.parse(url), headers: _headers)
-        .timeout(const Duration(seconds: 30));
+        
+        // A big page takes a while at ~200 KB/s; 30 s cut those off.
+        .timeout(const Duration(seconds: 90));
     if (res.statusCode < 200 || res.statusCode >= 300) {
       throw SourceException('Page image failed (${res.statusCode}).');
     }
@@ -418,6 +425,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       count: pages.length,
       start: start,
       window: _prefetchAhead,
+      concurrency: 1,
+      beforeEach: _pageCache.idle,
       load: (i) async {
         final url = pages[i].url;
         if (url != null) await _pageCache.get(url, _loadPageBytes);
@@ -608,7 +617,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         if (_edgePrefetch.containsKey(i)) return;
         final p = PagePrefetcher(
           count: urls.length,
-          concurrency: 2,
+          concurrency: 1,
+          beforeEach: _pageCache.idle,
           order: PagePrefetcher.edgeOrder(urls.length,
               fromEnd: fromEnd, limit: _edgePages),
           load: (k) => _pageCache.get(urls[k], _loadPageBytes),

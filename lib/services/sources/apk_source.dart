@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../../models/reader.dart';
 import '../mangadex.dart' show normalizeTitle;
+import '../../utils/metadata_filter.dart';
 import 'reader_source.dart';
 
 /// A source from a Mihon / Tachiyomi extension installed on the phone, run
@@ -16,7 +17,14 @@ import 'reader_source.dart';
 /// A series' key is the extension's own manga url and a chapter's key its
 /// chapter url (relative to the site, as Mihon stores them). Page "urls" are
 /// tokens for [fetchImage], which loads them with the extension's own client.
-class ApkSource implements ReaderSource, ImageFetcher, BrowsableSource, CoverSource {
+class ApkSource
+    implements
+        ReaderSource,
+        ImageFetcher,
+        BrowsableSource,
+        CoverSource,
+        GenreSource,
+        FilterableSource {
   ApkSource({
     required this.sourceId,
     required this.name,
@@ -144,6 +152,79 @@ class ApkSource implements ReaderSource, ImageFetcher, BrowsableSource, CoverSou
   }
 
   @override
+  Future<List<String>> genres() async {
+    try {
+      return genreNames(await _cachedFilters());
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  static final _tagSelect = RegExp(r'genre|tag|theme|categor');
+  static final _notGenreGroup =
+      RegExp(r'status|sort|order|lang|year|rating|score|chapter|publication|translat');
+
+  /// Every genre / tag a source's [filters] can pick: checkbox and tristate
+  /// children of groups (nested too, bar status / sort-like groups), and the
+  /// options of genre / tag / theme selects. Nothing is capped or dropped
+  /// here. Public for tests.
+  static List<String> genreNames(List<Map<Object?, Object?>> filters) {
+    final out = <String>[];
+    void walk(List children, {required bool inGroup}) {
+      for (final c in children) {
+        if (c is! Map) continue;
+        final type = c['type'];
+        final name = '${c['name'] ?? ''}';
+        final key = genreKey(name);
+        if (type == 'group') {
+          if (_notGenreGroup.hasMatch(key)) continue;
+          walk((c['filters'] as List?) ?? const [], inGroup: true);
+        } else if ((type == 'checkbox' || type == 'tristate') && inGroup) {
+          if (key.isNotEmpty) out.add(name.trim());
+        } else if (type == 'select' && _tagSelect.hasMatch(key)) {
+          for (final v in (c['values'] as List?) ?? const []) {
+            final k = genreKey('$v');
+            if (k.isEmpty || k == 'any' || k == 'all' || k == 'none') continue;
+            out.add('$v'.trim());
+          }
+        }
+      }
+    }
+
+    walk(filters, inGroup: false);
+    return mergeGenres(const [], out);
+  }
+
+  /// The state list that ticks the child of [children] named [want] (a
+  /// [genreKey]), looking in nested groups too; null if there is none.
+  static List<Object?>? _groupState(List children, String want) {
+    for (var j = 0; j < children.length; j++) {
+      final c = children[j];
+      if (c is! Map) continue;
+      final type = c['type'];
+      if ((type == 'checkbox' || type == 'tristate') &&
+          genreKey('${c['name'] ?? ''}') == want) {
+        final st = List<Object?>.filled(children.length, null);
+        // Checkbox on, or tristate "include" (1).
+        st[j] = type == 'checkbox' ? true : 1;
+        return st;
+      }
+    }
+    for (var j = 0; j < children.length; j++) {
+      final c = children[j];
+      if (c is Map && c['type'] == 'group') {
+        final inner = _groupState((c['filters'] as List?) ?? const [], want);
+        if (inner != null) {
+          final st = List<Object?>.filled(children.length, null);
+          st[j] = inner;
+          return st;
+        }
+      }
+    }
+    return null;
+  }
+
+  @override
   Future<BrowsePage> browse({
     BrowseSort sort = BrowseSort.latest,
     String query = '',
@@ -175,6 +256,173 @@ class ApkSource implements ReaderSource, ImageFetcher, BrowsableSource, CoverSou
         genreApplied: genre == null || st.genre);
   }
 
+  @override
+  Future<BrowsePage> browseWith({
+    BrowseSort sort = BrowseSort.latest,
+    String query = '',
+    required MetadataFilter filter,
+    int page = 1,
+  }) async {
+    final q = query.trim();
+    final r = metadataStates(await _cachedFilters(), filter, sort: sort);
+    if (!r.applied && q.isEmpty) {
+      // Nothing of the filter could be set: the plain popular list.
+      final p = await popular(page: page);
+      return BrowsePage(p.series,
+          hasNextPage: p.hasNextPage && p.series.isNotEmpty,
+          unsupported: r.unsupported);
+    }
+    final p = await searchPage(q,
+        page: page, filters: r.applied || r.sortApplied ? r.states : null);
+    return BrowsePage(p.series,
+        hasNextPage: p.hasNextPage && p.series.isNotEmpty,
+        unsupported: r.unsupported);
+  }
+
+  /// Filter states that apply the filter sheet's [f] (and the order for
+  /// [sort]) to a source's [filters]:
+  ///
+  /// - Tags: checkbox / tristate children of groups (nested too): included
+  ///   ones on (tristate "include"), excluded ones as tristate "exclude";
+  ///   a checkbox can't exclude, so that tag is unsupported. A tag select
+  ///   takes the first included tag it has.
+  /// - Types: a "type" select's option or checkbox children named for it.
+  /// - Artists… Conventions, Uploaded, Pages: a text filter whose name fits
+  ///   (artist / author, circle, character, collection / parody, scanlator /
+  ///   group, convention / event, uploaded / year, page); the names are
+  ///   joined with ", ".
+  /// - Anything with no matching control is in [unsupported].
+  ///
+  /// [applied] says some field was set; [sortApplied] that the order was.
+  /// Public for tests.
+  static ({
+    List<Object?> states,
+    Set<String> unsupported,
+    bool applied,
+    bool sortApplied,
+  }) metadataStates(List<Map<Object?, Object?>> filters, MetadataFilter f,
+      {BrowseSort? sort}) {
+    final base = filterStates(filters, sort: sort);
+    final states = List<Object?>.of(base.states);
+    final want = <String, int>{
+      for (final t in f.tags) genreKey(t): 1,
+      for (final t in f.excludeTags) genreKey(t): 2,
+    };
+    final typeWant = {for (final t in f.types) genreKey(t)};
+    final done = <String>{};
+    final doneTypes = <String>{};
+    var applied = false;
+
+    // Text-field criteria: label -> (name pattern, text to type, used).
+    final texts = <(String, RegExp, String)>[
+      if (f.artists.isNotEmpty)
+        ('Artists', RegExp(r'artist|author|mangaka'), f.artists.join(', ')),
+      if (f.circles.isNotEmpty)
+        ('Circles', RegExp(r'circle|studio'), f.circles.join(', ')),
+      if (f.characters.isNotEmpty)
+        ('Characters', RegExp(r'character'), f.characters.join(', ')),
+      if (f.collections.isNotEmpty)
+        ('Collections', RegExp(r'collection|parody|series'), f.collections.join(', ')),
+      if (f.scanlators.isNotEmpty)
+        ('Scanlators', RegExp(r'scanlat|group|translat'), f.scanlators.join(', ')),
+      if (f.conventions.isNotEmpty)
+        ('Conventions', RegExp(r'convention|event'), f.conventions.join(', ')),
+      if (f.uploaded != null)
+        ('Uploaded', RegExp(r'upload|year|date'), f.uploaded!.text),
+      if (f.pages != null) ('Pages', RegExp(r'page'), f.pages!.text),
+    ];
+    final textDone = <String>{};
+
+    for (var i = 0; i < filters.length; i++) {
+      final fl = filters[i];
+      final type = fl['type'];
+      final name = genreKey('${fl['name'] ?? ''}');
+      if (type == 'group' && !_notGenreGroup.hasMatch(name)) {
+        final st = _tickGroup((fl['filters'] as List?) ?? const [], want,
+            typeWant, done, doneTypes);
+        if (st != null) {
+          states[i] = st;
+          applied = true;
+        }
+      } else if (type == 'select') {
+        final vs = [for (final v in (fl['values'] as List?) ?? const []) '$v'];
+        if (typeWant.isNotEmpty && name.contains('type')) {
+          final j = vs.indexWhere((v) => typeWant.contains(genreKey(v)));
+          if (j >= 0) {
+            states[i] = j;
+            doneTypes.add(genreKey(vs[j]));
+            applied = true;
+            continue;
+          }
+        }
+        if (_tagSelect.hasMatch(name)) {
+          for (final t in f.tags) {
+            final j = vs.indexWhere((v) => genreKey(v) == genreKey(t));
+            if (j >= 0 && !done.contains(genreKey(t))) {
+              states[i] = j;
+              done.add(genreKey(t));
+              applied = true;
+              break;
+            }
+          }
+        }
+      } else if (type == 'text') {
+        for (final (label, pattern, text) in texts) {
+          if (textDone.contains(label) || !pattern.hasMatch(name)) continue;
+          states[i] = text;
+          textDone.add(label);
+          applied = true;
+          break;
+        }
+      }
+    }
+
+    final unsupported = <String>{
+      if (f.tags.any((t) => !done.contains(genreKey(t))) ||
+          f.excludeTags.any((t) => !done.contains(genreKey(t))))
+        'Tags',
+      if (typeWant.isNotEmpty && doneTypes.isEmpty) 'Types',
+      for (final (label, _, _) in texts)
+        if (!textDone.contains(label)) label,
+    };
+    return (
+      states: states,
+      unsupported: unsupported,
+      applied: applied,
+      sortApplied: base.sort,
+    );
+  }
+
+  /// [_groupState] for many tags at once: ticks every child of [children]
+  /// (nested groups too) that is in [want] (genre key -> 1 include, 2
+  /// exclude) or [types]; keys found go into [done] / [doneTypes].
+  static List<Object?>? _tickGroup(List children, Map<String, int> want,
+      Set<String> types, Set<String> done, Set<String> doneTypes) {
+    List<Object?>? st;
+    List<Object?> make() => st ??= List<Object?>.filled(children.length, null);
+    for (var j = 0; j < children.length; j++) {
+      final c = children[j];
+      if (c is! Map) continue;
+      final t = c['type'];
+      final k = genreKey('${c['name'] ?? ''}');
+      if (t == 'checkbox' || t == 'tristate') {
+        final mode = want[k];
+        if (mode != null && !(t == 'checkbox' && mode == 2)) {
+          make()[j] = t == 'checkbox' ? true : mode;
+          done.add(k);
+        } else if (types.contains(k)) {
+          make()[j] = t == 'checkbox' ? true : 1;
+          doneTypes.add(k);
+        }
+      } else if (t == 'group') {
+        final inner = _tickGroup(
+            (c['filters'] as List?) ?? const [], want, types, done, doneTypes);
+        if (inner != null) make()[j] = inner;
+      }
+    }
+    return st;
+  }
+
   /// Filter states (see [searchPage]) that pick [genre] and the order for
   /// [sort], from a source's [filters]. [genre] / [sort] in the result say
   /// whether a filter for them was found. Public for tests.
@@ -193,21 +441,14 @@ class ApkSource implements ReaderSource, ImageFetcher, BrowsableSource, CoverSou
       final type = f['type'];
       final name = genreKey('${f['name'] ?? ''}');
       if (type == 'group' && !genreDone) {
-        final children = (f['filters'] as List?) ?? const [];
-        final j = children.indexWhere((c) =>
-            c is Map &&
-            (c['type'] == 'checkbox' || c['type'] == 'tristate') &&
-            genreKey('${c['name'] ?? ''}') == want);
-        if (j >= 0) {
-          final child = List<Object?>.filled(children.length, null);
-          // Checkbox on, or tristate "include" (1).
-          child[j] = (children[j] as Map)['type'] == 'checkbox' ? true : 1;
+        final child = _groupState((f['filters'] as List?) ?? const [], want!);
+        if (child != null) {
           states[i] = child;
           genreDone = true;
         }
       } else if (type == 'select') {
         final vs = values(f);
-        if (!genreDone && name.contains('genre')) {
+        if (!genreDone && _tagSelect.hasMatch(name)) {
           final j = vs.indexWhere((v) => genreKey(v) == want);
           if (j >= 0) {
             states[i] = j;

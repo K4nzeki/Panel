@@ -28,6 +28,7 @@ class PagePrefetcher {
     this.concurrency = 3,
     List<int>? order,
     this.window,
+    this.beforeEach,
   })  : assert(concurrency > 0),
         assert(window == null || window >= 0),
         _load = load,
@@ -42,6 +43,13 @@ class PagePrefetcher {
 
   final int count;
   final int concurrency;
+
+  /// Awaited before each page starts loading: the reader passes the page
+  /// cache's `idle`, so prefetching waits while the page on screen loads
+  /// and doesn't share a slow connection with it.
+  final Future<void> Function()? beforeEach;
+
+  int _focus = 0;
 
   /// Pages ahead of the current one to keep loaded, or null for all.
   final int? window;
@@ -104,6 +112,7 @@ class PagePrefetcher {
   void start() {
     if (_started || _cancelled) return;
     _started = true;
+    _focus = count <= 0 ? 0 : _queue.isEmpty ? 0 : _queue.first;
     if (_queue.isEmpty && window == null) {
       _finish();
       return;
@@ -131,6 +140,7 @@ class PagePrefetcher {
   /// waiting, the new ones are queued.
   void focus(int index) {
     if (_cancelled || index < 0 || index >= count) return;
+    _focus = index;
     final w = window;
     if (w != null) {
       _queue
@@ -166,6 +176,13 @@ class PagePrefetcher {
         if (done.contains(i) || _running.contains(i)) continue;
         _running.add(i);
         try {
+          if (beforeEach != null) await beforeEach!();
+          // Waited while the window moved on: not wanted any more.
+          final w = window;
+          if (_cancelled ||
+              (w != null && !windowOrder(count, _focus, w).contains(i))) {
+            continue;
+          }
           await _load(i);
           if (!_cancelled) done.add(i);
         } catch (_) {

@@ -1,9 +1,16 @@
 import '../../models/reader.dart';
+import '../../utils/metadata_filter.dart';
 import '../mangadex.dart';
 import 'reader_source.dart';
 
 /// MangaDex: official API, English chapters, real scanlation group names.
-class MangaDexSource implements ReaderSource, BrowsableSource, CoverSource {
+class MangaDexSource
+    implements
+        ReaderSource,
+        BrowsableSource,
+        CoverSource,
+        GenreSource,
+        FilterableSource {
   MangaDexSource(this._api);
 
   final MangaDexService _api;
@@ -61,6 +68,15 @@ class MangaDexSource implements ReaderSource, BrowsableSource, CoverSource {
   static const _pageSize = 30;
 
   @override
+  Future<List<String>> genres() async {
+    try {
+      return await _api.tagNames();
+    } catch (_) {
+      return const []; // the built-in list still works
+    }
+  }
+
+  @override
   Future<BrowsePage> browse({
     BrowseSort sort = BrowseSort.latest,
     String query = '',
@@ -107,6 +123,87 @@ class MangaDexSource implements ReaderSource, BrowsableSource, CoverSource {
       throw _wrap(e);
     }
   }
+
+  /// The filter sheet on MangaDex: tags (included and excluded, by their
+  /// MangaDex names) and Types (by original language: Manga ja, Manhwa ko,
+  /// Manhua zh, Comic en). MangaDex can't filter by the other fields.
+  @override
+  Future<BrowsePage> browseWith({
+    BrowseSort sort = BrowseSort.latest,
+    String query = '',
+    required MetadataFilter filter,
+    int page = 1,
+  }) async {
+    try {
+      final searching = query.trim().isNotEmpty;
+      final ids = await _api.tagIds();
+      final include = <String>[], exclude = <String>[];
+      var tagsOk = true;
+      for (final t in filter.tags) {
+        final id = ids[MangaDexService.normalizeTag(t)];
+        if (id == null) {
+          tagsOk = false;
+        } else {
+          include.add(id);
+        }
+      }
+      for (final t in filter.excludeTags) {
+        final id = ids[MangaDexService.normalizeTag(t)];
+        if (id == null) {
+          tagsOk = false;
+        } else {
+          exclude.add(id);
+        }
+      }
+      const langs = {
+        'manga': ['ja'],
+        'manhwa': ['ko'],
+        'manhua': ['zh', 'zh-hk'],
+        'comic': ['en'],
+      };
+      final languages = [
+        for (final t in filter.types) ...?langs[MangaDexService.normalizeTag(t)],
+      ];
+      final res = await _api.browse(
+        order: _order(sort, searching),
+        query: query,
+        tagIds: include,
+        excludedTagIds: exclude,
+        originalLanguages: languages,
+        createdSince: sort == BrowseSort.trending && !searching
+            ? DateTime.now().subtract(const Duration(days: 182))
+            : null,
+        offset: (page - 1) * _pageSize,
+        limit: _pageSize,
+      );
+      return BrowsePage(
+        [for (final m in res.manga) _series(m)],
+        hasNextPage: res.hasMore,
+        unsupported: {
+          if (!tagsOk) 'Tags',
+          if (filter.types.isNotEmpty && languages.isEmpty) 'Types',
+          if (filter.artists.isNotEmpty) 'Artists',
+          if (filter.circles.isNotEmpty) 'Circles',
+          if (filter.characters.isNotEmpty) 'Characters',
+          if (filter.collections.isNotEmpty) 'Collections',
+          if (filter.scanlators.isNotEmpty) 'Scanlators',
+          if (filter.conventions.isNotEmpty) 'Conventions',
+          if (filter.uploaded != null) 'Uploaded',
+          if (filter.pages != null) 'Pages',
+        },
+      );
+    } catch (e) {
+      throw _wrap(e);
+    }
+  }
+
+  static String _order(BrowseSort sort, bool searching) => switch (sort) {
+        BrowseSort.latest when searching => 'relevance',
+        BrowseSort.latest => 'latestUploadedChapter',
+        BrowseSort.trending when searching => 'relevance',
+        BrowseSort.trending || BrowseSort.popular => 'followedCount',
+        BrowseSort.top => 'rating',
+      };
 
   @override
   Future<String?> seriesCover(String seriesKey, {String? title}) async {

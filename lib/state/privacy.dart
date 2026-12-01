@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../services/browse_cache.dart';
 import 'providers.dart';
 
 // ---------------------------------------------------------------------------
@@ -105,6 +106,8 @@ class IncognitoLockNotifier extends Notifier<bool> {
   void unlock() => state = true;
 
   void lock() {
+    // What was browsed in Incognito doesn't outlive the unlock.
+    BrowseCache.incognito.clear();
     if (state) state = false;
   }
 }

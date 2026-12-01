@@ -1,3 +1,5 @@
+import 'release_prediction.dart';
+
 /// Kinds of titles the app tracks. Saved as their [label].
 enum EntryType {
   manga('Manga'),
@@ -78,6 +80,7 @@ class Entry {
     this.sourceId,
     this.latestChapter,
     this.latestCheckedAt,
+    this.releaseDates = const [],
   });
 
   final String id;
@@ -112,6 +115,22 @@ class Entry {
   final int? latestChapter;
   final DateTime? latestCheckedAt;
 
+  /// When recent chapters came out (oldest first, at most
+  /// [maxReleaseDates]); what [nextRelease] is worked out from. Filled from
+  /// the chapter list when it loads. Older saved entries just have none.
+  final List<DateTime> releaseDates;
+
+  /// Titles read privately (Incognito) have ids starting `incognito:`
+  /// (see `privateEntryPrefix` in state/reader.dart).
+  bool get isPrivate => id.startsWith('incognito:');
+
+  /// Guess at the next chapter's release, null when there's too little to
+  /// go on or the series looks on hiatus. Worked out for any title; only
+  /// Reading titles show it, and only Reading Incognito titles are checked
+  /// on its schedule (see services/smart_update.dart).
+  ReleasePrediction? nextRelease({DateTime? now}) =>
+      predictNextRelease(releaseDates, now: now);
+
   bool get isLinked => sourceId != null && sourceId != noSourceFound;
 
   /// Chapters this title adds to Stats: this read-through plus earlier ones
@@ -133,8 +152,9 @@ class Entry {
   bool get hasNewChapters =>
       status == EntryStatus.reading && unreadChapters > 0;
 
-  /// How many chapters the series has, as far as we know: the total you or
-  /// AniList set, or the newest chapter the source has if that's higher
+  /// How many chapters the series has, as far as we know: the total found
+  /// by AniList (never typed in by hand), or the newest chapter the source
+  /// has if that's higher
   /// (ongoing series keep adding chapters past an old total). Null when
   /// neither is known.
   ///
@@ -178,6 +198,7 @@ class Entry {
         sourceId: j['source_id'] as String?,
         latestChapter: _toInt(j['latest_chapter']),
         latestCheckedAt: _toDate(j['latest_checked_at']),
+        releaseDates: _toDates(j['release_dates']),
       );
 
   Map<String, dynamic> toJson() => {
@@ -199,6 +220,7 @@ class Entry {
         'source_id': sourceId,
         'latest_chapter': latestChapter,
         'latest_checked_at': latestCheckedAt?.toIso8601String(),
+        'release_dates': [for (final d in releaseDates) d.millisecondsSinceEpoch],
       };
 
   Entry copyWith({
@@ -219,6 +241,7 @@ class Entry {
     Nullable<String>? sourceId,
     Nullable<int>? latestChapter,
     Nullable<DateTime>? latestCheckedAt,
+    List<DateTime>? releaseDates,
   }) =>
       Entry(
         id: id,
@@ -243,6 +266,7 @@ class Entry {
         latestCheckedAt: latestCheckedAt != null
             ? latestCheckedAt.value
             : this.latestCheckedAt,
+        releaseDates: releaseDates ?? this.releaseDates,
       );
 }
 
@@ -316,4 +340,17 @@ int? _toInt(Object? v) {
 DateTime? _toDate(Object? v) {
   if (v == null) return null;
   return DateTime.tryParse(v.toString())?.toLocal();
+}
+
+/// Release dates saved as epoch milliseconds; anything else is skipped, so
+/// entries saved before this existed (or hand-edited) still load.
+List<DateTime> _toDates(Object? v) {
+  if (v is! List) return const [];
+  final out = <DateTime>[
+    for (final x in v)
+      if (x is num) DateTime.fromMillisecondsSinceEpoch(x.toInt()),
+  ]..sort((a, b) => a.compareTo(b));
+  return out.length > maxReleaseDates
+      ? out.sublist(out.length - maxReleaseDates)
+      : out;
 }

@@ -41,19 +41,48 @@ class PageCache {
   /// The bytes of [url]: saved ones straight away, otherwise loaded with
   /// [load] (once, however many callers ask at the same time). A failed
   /// load isn't remembered, so asking again tries again.
-  Future<Uint8List> get(String url, PageBytesLoader load) {
+  ///
+  /// [priority] marks the page on screen (not a prefetch): while one is
+  /// still loading, [idle] doesn't complete, so prefetching can wait and
+  /// the page you're looking at gets the whole connection.
+  Future<Uint8List> get(String url, PageBytesLoader load,
+      {bool priority = false}) {
     final mem = _memory.remove(url);
     if (mem != null) {
       _memory[url] = mem; // most recently used
       return SynchronousFuture(mem);
     }
-    final running = _inFlight[url];
-    if (running != null) return running;
-    final f = _fetch(url, load);
-    _inFlight[url] = f;
-    f.whenComplete(() => _inFlight.remove(url)).ignore();
+    var f = _inFlight[url];
+    if (f == null) {
+      f = _fetch(url, load);
+      _inFlight[url] = f;
+      final started = f;
+      started.whenComplete(() => _inFlight.remove(url)).ignore();
+    }
+    if (priority) _markPriority(url, f);
     return f;
   }
+
+  final _priority = <String>{};
+  Completer<void>? _idle;
+
+  void _markPriority(String url, Future<Uint8List> f) {
+    if (!_priority.add(url)) return;
+    f.whenComplete(() {
+      _priority.remove(url);
+      if (_priority.isEmpty) {
+        _idle?.complete();
+        _idle = null;
+      }
+    }).ignore();
+  }
+
+  /// A page on screen is still downloading.
+  bool get busyWithPriority => _priority.isNotEmpty;
+
+  /// Completes once no priority page is loading (straight away if none is).
+  Future<void> idle() =>
+      _priority.isEmpty ? SynchronousFuture(null) : (_idle ??= Completer<void>()).future;
 
   Future<Uint8List> _fetch(String url, PageBytesLoader load) async {
     final file = _files[url];
@@ -165,7 +194,7 @@ class CachedPageImage extends ImageProvider<CachedPageImage> {
       );
 
   Future<ui.Codec> _decode(ImageDecoderCallback decode) async {
-    final bytes = await cache.get(url, load);
+    final bytes = await cache.get(url, load, priority: true);
     return decode(await ui.ImmutableBuffer.fromUint8List(bytes));
   }
 
