@@ -97,6 +97,21 @@ List<String> splitTokens(String raw) {
   return out;
 }
 
+/// The tag being typed in the Tags field: after the last comma, trimmed,
+/// without its leading `-`.
+String activeTagToken(String text) {
+  final t = text.substring(text.lastIndexOf(',') + 1).trim();
+  return t.startsWith('-') ? t.substring(1).trim() : t;
+}
+
+/// [text] with the tag being typed replaced by [tag] (a leading `-` is
+/// kept), ready for the next one: `action, -ec` + `Ecchi` -> `action, -Ecchi, `.
+String completeTagToken(String text, String tag) {
+  final i = text.lastIndexOf(',') + 1;
+  final minus = text.substring(i).trimLeft().startsWith('-') ? '-' : '';
+  return '${text.substring(0, i)}${i > 0 ? ' ' : ''}$minus$tag, ';
+}
+
 /// The criteria from the filter sheet.
 ///
 /// - **Tags**: comma-separated. A token starting with `-` excludes it

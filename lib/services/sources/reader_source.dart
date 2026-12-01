@@ -68,7 +68,8 @@ const browseGenres = [
 ];
 
 /// "Slice of Life" == "slice-of-life" == "Slice of life".
-String genreKey(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+String genreKey(String s) => s.toLowerCase().replaceAll(_genreKeyChars, '');
+final _genreKeyChars = RegExp(r'[^a-z0-9]');
 
 /// Merges [extra] genre / tag names after [base], dropping repeats (same
 /// [genreKey]) and blanks. [extra] is sorted A–Z; [base] keeps its order.

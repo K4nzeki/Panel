@@ -170,4 +170,22 @@ void main() {
       ]);
     });
   });
+
+  group('Tags field typing helpers', () {
+    test('activeTagToken is the tag after the last comma, dash dropped', () {
+      expect(activeTagToken(''), '');
+      expect(activeTagToken('act'), 'act');
+      expect(activeTagToken('action, -ec'), 'ec');
+      expect(activeTagToken('action, '), '');
+    });
+
+    test('completeTagToken replaces it, keeps the dash, ends ready for more', () {
+      expect(completeTagToken('act', 'Action'), 'Action, ');
+      expect(completeTagToken('Action, ro', 'Romance'), 'Action, Romance, ');
+      expect(completeTagToken('action, -ec', 'Ecchi'), 'action, -Ecchi, ');
+      final f = MetadataFilter.parse(tags: completeTagToken('action, -ec', 'Ecchi'));
+      expect(f.tags, ['action']);
+      expect(f.excludeTags, ['Ecchi']);
+    });
+  });
 }

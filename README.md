@@ -34,7 +34,9 @@ from it. The format is `MAJOR.MINOR.PATCH+BUILD`. Bump it in every release:
   Android refuses to install an update whose build number isn't higher than
   the installed one.
 
-Current: **3.0.0+22**. New: metadata filtering (tags, exclusions, numeric range filter sheet), smart release predictions & Smart Updates for Incognito series, native biometric auth/network refactoring, extension memory limits & JS engine safety, directory auto-pruning utility, reader performance & caching optimizations (`BrowseCache`, active page priority), continue-reading sync improvements, and updated legal/privacy terms & contact email (`kanzeki69@gmail.com`).
+Current: **3.1.0+23**. New: redesigned Incognito series detail bottom sheet with full entry management capabilities (cover display, inline title renaming, chapter stepper, rereads counter, new chapters tracking, auto-download, and reading links, fully isolated in Incognito mode).
+
+Previous: **3.0.0+22**. New: metadata filtering (tags, exclusions, numeric range filter sheet), smart release predictions & Smart Updates for Incognito series, native biometric auth/network refactoring, extension memory limits & JS engine safety, directory auto-pruning utility, reader performance & caching optimizations (`BrowseCache`, active page priority), continue-reading sync improvements, and updated legal/privacy terms & contact email (`kanzeki69@gmail.com`).
 
 Previous: **2.9.1+21**. New: Incognito remembers your grid or list choice across restarts. Previously (2.9.0): edge tap zones (tap either side edge for the next page), reading progress (chapter · page · %) shown at the bottom of the reader, moved Incognito from the bottom bar into Settings (no tab switch), and removed the PIN lock (Hide Lock) and the Finished per month stats.
 

@@ -1,10 +1,13 @@
-// ignore_for_file: deprecated_member_use
+// ignore_for_file: deprecated_member_use, unnecessary_underscores
+
+import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
 import '../models/entry.dart';
 import '../services/sources/reader_source.dart' show BrowseSort;
 import '../theme.dart';
+import '../utils/genre_index.dart';
 import '../utils/metadata_filter.dart';
 
 /// What the filter sheet hands back when Filter is pressed.
@@ -22,19 +25,23 @@ Future<FilterSheetResult?> showMetadataFilterSheet(
   BuildContext context, {
   required MetadataFilter filter,
   required BrowseSort sort,
+  Future<List<String>>? tags,
 }) =>
     showModalBottomSheet<FilterSheetResult>(
       context: context,
       isScrollControlled: true,
       showDragHandle: true,
       useSafeArea: true,
-      builder: (_) => _FilterSheet(filter: filter, sort: sort),
+      builder: (_) => _FilterSheet(filter: filter, sort: sort, tags: tags),
     );
 
 class _FilterSheet extends StatefulWidget {
-  const _FilterSheet({required this.filter, required this.sort});
+  const _FilterSheet({required this.filter, required this.sort, this.tags});
   final MetadataFilter filter;
   final BrowseSort sort;
+
+  /// Tags the sources offer, on top of the built-in ones (may arrive late).
+  final Future<List<String>>? tags;
 
   @override
   State<_FilterSheet> createState() => _FilterSheetState();
@@ -61,6 +68,32 @@ class _FilterSheetState extends State<_FilterSheet> {
   late BrowseSort _sort = widget.sort;
   late final Set<String> _types = {...widget.filter.types};
 
+  GenreIndex _index = GenreIndex();
+  final _suggest = ValueNotifier<List<String>>(const []);
+  Timer? _debounce;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.tags?.then((t) {
+      if (!mounted) return;
+      _index = GenreIndex(t);
+      _suggestNow();
+    }, onError: (Object _) {});
+  }
+
+  // Suggestions follow the tag being typed, 120 ms after the last key, and
+  // only that strip rebuilds.
+  void _suggestNow() {
+    final t = activeTagToken(_tags.text);
+    _suggest.value = t.isEmpty ? const [] : _index.search(t).take(12).toList();
+  }
+
+  void _onTagsChanged(String _) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 120), _suggestNow);
+  }
+
   List<TextEditingController> get _all => [
         _tags,
         _artists,
@@ -75,6 +108,8 @@ class _FilterSheetState extends State<_FilterSheet> {
 
   @override
   void dispose() {
+    _debounce?.cancel();
+    _suggest.dispose();
     for (final c in _all) {
       c.dispose();
     }
@@ -87,6 +122,7 @@ class _FilterSheetState extends State<_FilterSheet> {
         }
         _types.clear();
         _sort = BrowseSort.latest;
+        _suggest.value = const [];
       });
 
   String? _numberError(TextEditingController c) {
@@ -100,10 +136,7 @@ class _FilterSheetState extends State<_FilterSheet> {
       _numberError(_uploaded) == null && _numberError(_pages) == null;
 
   void _apply() {
-    if (!_valid) {
-      setState(() {}); // shows the errors
-      return;
-    }
+    if (!_valid) return; // the number fields already show their error
     Navigator.of(context).pop(FilterSheetResult(
       MetadataFilter.parse(
         tags: _tags.text,
@@ -121,26 +154,56 @@ class _FilterSheetState extends State<_FilterSheet> {
     ));
   }
 
+  /// [number]: checked live as a number filter. Only that field rebuilds
+  /// while typing, never the whole sheet.
   Widget _field(String label, TextEditingController c,
-      {String? hint, String? error, TextInputType? keyboard}) {
+      {String? hint,
+      bool number = false,
+      ValueChanged<String>? onChanged}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
         controller: c,
-        keyboardType: keyboard,
         autocorrect: false,
         enableSuggestions: false,
         textInputAction: TextInputAction.next,
-        onChanged: (_) => setState(() {}),
+        onChanged: (v) {
+          onChanged?.call(v);
+          if (number) setState(() {});
+        },
         decoration: InputDecoration(
           labelText: label,
           hintText: hint,
-          errorText: error,
+          errorText: number ? _numberError(c) : null,
           border: const OutlineInputBorder(),
         ),
       ),
     );
   }
+
+  Widget _suggestions() => ValueListenableBuilder<List<String>>(
+        valueListenable: _suggest,
+        builder: (_, tags, __) => tags.isEmpty
+            ? const SizedBox.shrink()
+            : SizedBox(
+                height: 44,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: tags.length,
+                  separatorBuilder: (_, __) => const SizedBox(width: 8),
+                  itemBuilder: (_, i) => ActionChip(
+                    label: Text(tags[i]),
+                    onPressed: () {
+                      final t = completeTagToken(_tags.text, tags[i]);
+                      _tags.value = TextEditingValue(
+                          text: t,
+                          selection: TextSelection.collapsed(offset: t.length));
+                      _suggest.value = const [];
+                    },
+                  ),
+                ),
+              ),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -204,7 +267,9 @@ class _FilterSheetState extends State<_FilterSheet> {
                 Text("Prepend with dash (-) to exclude [ Only for 'Tags' ]",
                     style: hint),
                 const SizedBox(height: 12),
-                _field('Tags', _tags, hint: 'action, -ecchi'),
+                _field('Tags', _tags,
+                    hint: 'action, -ecchi', onChanged: _onTagsChanged),
+                _suggestions(),
                 _field('Artists', _artists),
                 _field('Circles', _circles),
                 _field('Characters', _characters),
@@ -214,13 +279,10 @@ class _FilterSheetState extends State<_FilterSheet> {
                 Text('Filter by year uploaded, for example: (>2024)',
                     style: hint),
                 const SizedBox(height: 8),
-                _field('Uploaded', _uploaded,
-                    error: _numberError(_uploaded),
-                    keyboard: TextInputType.text),
+                _field('Uploaded', _uploaded, number: true),
                 Text('Filter by pages, for example: (>20)', style: hint),
                 const SizedBox(height: 8),
-                _field('Pages', _pages,
-                    error: _numberError(_pages), keyboard: TextInputType.text),
+                _field('Pages', _pages, number: true),
               ],
             ),
           ),

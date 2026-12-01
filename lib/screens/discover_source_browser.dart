@@ -1,3 +1,5 @@
+// ignore_for_file: unnecessary_underscores
+
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -19,6 +21,7 @@ import '../state/providers.dart';
 import '../state/reader.dart';
 import '../theme.dart';
 import '../utils/fuzzy.dart';
+import '../utils/genre_index.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_card.dart' show confirmRemoveFromList, deleteWithUndo;
 import '../widgets/entry_sheet.dart' show confirm;
@@ -326,7 +329,9 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
 
   Future<void> _openFilters() async {
     final r = await showMetadataFilterSheet(context,
-        filter: _filter, sort: _sort);
+        filter: _filter,
+        sort: _sort,
+        tags: _loadSourceGenres());
     if (r == null || !mounted) return;
     _filter = r.filter;
     _sort = r.sort;
@@ -416,24 +421,28 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
             color: c.surface,
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
             alignment: Alignment.center,
-            child: TextField(
-              controller: _query,
-              textInputAction: TextInputAction.search,
-              onSubmitted: _run,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                hintText: 'Search $name or genre/tag',
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: _query.text.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: 'Clear',
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () {
-                          _query.clear();
-                          _run('');
-                        },
-                      ),
+            // Only the field follows the text; typing must not rebuild the
+            // results grid below.
+            child: ValueListenableBuilder<TextEditingValue>(
+              valueListenable: _query,
+              builder: (_, v, __) => TextField(
+                controller: _query,
+                textInputAction: TextInputAction.search,
+                onSubmitted: _run,
+                decoration: InputDecoration(
+                  hintText: 'Search $name or genre/tag',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: v.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Clear',
+                          icon: const Icon(Icons.close_rounded),
+                          onPressed: () {
+                            _query.clear();
+                            _run('');
+                          },
+                        ),
+                ),
               ),
             ),
           ),
@@ -686,8 +695,10 @@ class _SavedPill extends StatelessWidget {
       );
 }
 
-/// Genre / tag picker with a search box: matches names and tags, ignoring
-/// case and punctuation. Pops with the genre, or '' for "Any genre".
+/// Genre / tag picker with a search box. Rows are built lazily and the
+/// search runs 120 ms after the last keystroke, so a few thousand source
+/// tags stay smooth. Pops with the genre, or '' for "Any genre". Typing a
+/// name that isn't listed offers it as it is.
 class _GenreSheet extends StatefulWidget {
   const _GenreSheet(
       {required this.selected, required this.note, required this.extra});
@@ -701,109 +712,137 @@ class _GenreSheet extends StatefulWidget {
 
 class _GenreSheetState extends State<_GenreSheet> {
   final _q = TextEditingController();
-  List<String> _extra = const [];
+  GenreIndex _index = GenreIndex();
+  late final _shown = ValueNotifier<List<String>>(_index.names);
+  Timer? _debounce;
 
   @override
   void initState() {
     super.initState();
     // The built-in genres show at once; the sources' own tags join them.
     widget.extra.then((tags) {
-      if (mounted) setState(() => _extra = tags);
+      if (!mounted) return;
+      _index = GenreIndex(tags);
+      _search();
     }, onError: (Object _) {});
   }
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _q.dispose();
+    _shown.dispose();
     super.dispose();
   }
 
-  List<String> get _shown => filterGenres(_q.text, extra: _extra);
+  void _search() => _shown.value = _index.search(_q.text);
+
+  void _onChanged(String _) {
+    _debounce?.cancel();
+    _debounce = Timer(const Duration(milliseconds: 120), _search);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final shown = _shown;
-    final query = _q.text.trim();
+    final c = context.colors;
+    final h = MediaQuery.sizeOf(context).height;
+    final inset = MediaQuery.viewInsetsOf(context).bottom;
     return SafeArea(
       child: Padding(
-        padding: EdgeInsets.fromLTRB(
-            16, 0, 16, 16 + MediaQuery.viewInsetsOf(context).bottom),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text('Genre', style: context.text.titleMedium),
-            const SizedBox(height: 4),
-            Text(widget.note,
-                style: context.text.bodySmall
-                    ?.copyWith(color: context.colors.onSurfaceVariant)),
-            const SizedBox(height: 12),
-            TextField(
-              controller: _q,
-              onChanged: (_) => setState(() {}),
-              decoration: InputDecoration(
-                hintText: 'Search genres and tags',
-                prefixIcon: const Icon(Icons.search_rounded),
-                suffixIcon: query.isEmpty
-                    ? null
-                    : IconButton(
-                        tooltip: 'Clear',
-                        icon: const Icon(Icons.close_rounded),
-                        onPressed: () => setState(_q.clear),
-                      ),
-              ),
-            ),
-            const SizedBox(height: 12),
-            Flexible(
-              child: SingleChildScrollView(
-                child: shown.isEmpty && query.isNotEmpty
-                    ? Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        child: Text('No genre or tag matches “$query”.',
-                            style: context.text.bodyMedium?.copyWith(
-                                color: context.colors.onSurfaceVariant)),
-                      )
-                    : Wrap(spacing: 8, runSpacing: 8, children: [
-                        if (query.isEmpty)
-                          ChoiceChip(
-                            label: const Text('Any genre'),
-                            selected: widget.selected == null,
-                            onSelected: (_) => Navigator.pop(context, ''),
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + inset),
+        // The list needs a fixed height to build rows lazily; shrink it
+        // when the keyboard is up.
+        child: SizedBox(
+          height: math.min(h * 0.6, h - inset - 160),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Genre', style: context.text.titleMedium),
+              const SizedBox(height: 4),
+              Text(widget.note,
+                  style: context.text.bodySmall
+                      ?.copyWith(color: c.onSurfaceVariant)),
+              const SizedBox(height: 12),
+              ValueListenableBuilder<TextEditingValue>(
+                valueListenable: _q,
+                builder: (_, v, __) => TextField(
+                  controller: _q,
+                  onChanged: _onChanged,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  decoration: InputDecoration(
+                    hintText: 'Search genres and tags',
+                    prefixIcon: const Icon(Icons.search_rounded),
+                    suffixIcon: v.text.isEmpty
+                        ? null
+                        : IconButton(
+                            tooltip: 'Clear',
+                            icon: const Icon(Icons.close_rounded),
+                            onPressed: () {
+                              _q.clear();
+                              _search();
+                            },
                           ),
-                        for (final g in shown)
-                          ChoiceChip(
-                            label: Text(g),
-                            selected: widget.selected == g,
-                            onSelected: (_) => Navigator.pop(context, g),
-                          ),
-                      ]),
+                  ),
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 8),
+              Expanded(
+                child: ValueListenableBuilder<List<String>>(
+                  valueListenable: _shown,
+                  builder: (_, shown, __) {
+                    final query = _q.text.trim();
+                    final any = query.isEmpty;
+                    final custom = !any && !_index.has(query);
+                    final lead = any || custom ? 1 : 0;
+                    return ListView.builder(
+                      itemExtent: 48,
+                      itemCount: shown.length + lead,
+                      itemBuilder: (_, i) {
+                        if (lead == 1 && i == 0) {
+                          return any
+                              ? ListTile(
+                                  dense: true,
+                                  title: const Text('Any genre'),
+                                  trailing: widget.selected == null
+                                      ? const Icon(Icons.check_rounded)
+                                      : null,
+                                  onTap: () => Navigator.pop(context, ''),
+                                )
+                              : ListTile(
+                                  dense: true,
+                                  leading: const Icon(Icons.add_rounded),
+                                  title: Text('Use “$query”'),
+                                  onTap: () => Navigator.pop(context, query),
+                                );
+                        }
+                        final g = shown[i - lead];
+                        return ListTile(
+                          dense: true,
+                          title: Text(g),
+                          trailing: widget.selected == g
+                              ? const Icon(Icons.check_rounded)
+                              : null,
+                          onTap: () => Navigator.pop(context, g),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// Genres and tags that match [query]: by name (case and punctuation don't
-/// matter) or as a typo / shorthand of one ("sci fi", "shonen"). Everything
-/// when [query] is empty. Public for tests.
+/// Genres and tags that match [query], A–Z (see [GenreIndex.search]).
+/// Everything when [query] is empty. Public for tests.
 /// [extra]: tags the sources offer on top of the built-in ones.
-List<String> filterGenres(String query, {Iterable<String> extra = const []}) {
-  final q = query.trim().toLowerCase();
-  final all = mergeGenres(FuzzySearch.knownTags, extra);
-  if (q.isEmpty) return all;
-  final k = genreKey(q);
-  final alias = FuzzySearch.matchGenreTag(query, extra: extra);
-  return [
-    for (final g in all)
-      if (g.toLowerCase().contains(q) ||
-          (k.isNotEmpty && genreKey(g).contains(k)) ||
-          g == alias)
-        g,
-  ];
-}
+List<String> filterGenres(String query, {Iterable<String> extra = const []}) =>
+    GenreIndex(extra).search(query);
 
 class _PinnedDiscoverSearchHeader extends SliverPersistentHeaderDelegate {
   const _PinnedDiscoverSearchHeader({required this.child});
