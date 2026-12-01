@@ -11,6 +11,7 @@ import '../services/chapter_cache.dart';
 import '../services/connectivity.dart';
 import '../services/downloads.dart' show DownloadStore;
 import '../services/extension_repo.dart' show Extension;
+import '../services/mangadex.dart';
 import '../services/sources/apk_source.dart';
 import '../services/sources/mangadex_source.dart';
 import '../services/sources/reader_source.dart';
@@ -430,6 +431,76 @@ class PrivateEntriesNotifier extends Notifier<Map<String, Entry>> {
     final next = {...state}..remove(id);
     state = next;
     _persist(next);
+  }
+
+  Future<void> save(Entry oldEntry, Entry newEntry) async {
+    if (!state.containsKey(oldEntry.id)) return;
+    final next = {...state, oldEntry.id: newEntry};
+    state = next;
+    _persist(next);
+  }
+
+  Future<void> bumpChapter(Entry e, int by) async {
+    final raw = e.chapter + by;
+    await setChapter(e, raw < 0 ? 0 : raw);
+  }
+
+  Future<void> setChapter(Entry e, int next) async {
+    if (next == e.chapter) return;
+    var optimistic = e.copyWith(chapter: next, lastReadAt: DateTime.now());
+    if (next == 0 && e.chapter > 0) {
+      optimistic = optimistic.copyWith(reread: e.reread + 1);
+    }
+    await save(e, optimistic);
+    if (next < e.chapter) {
+      ref.read(readingLinksProvider.notifier).syncToChapter(e.id, next);
+    }
+  }
+
+  Future<void> linkSource(Entry e, SourceManga m) async {
+    int? latest;
+    try {
+      latest = await ref.read(mangaDexProvider).latestChapter(m.id);
+    } catch (_) {}
+    if (!ref.mounted) return;
+    final cur = state[e.id];
+    if (cur == null) return;
+    final cover = m.coverUrl?.trim() ?? '';
+    final now = DateTime.now();
+    await save(
+      cur,
+      cur.copyWith(
+        sourceId: Nullable(m.sourceId),
+        latestChapter: Nullable(latest),
+        latestCheckedAt: Nullable(now),
+        coverUrl: cover.isNotEmpty ? Nullable(cover) : null,
+      ),
+    );
+  }
+
+  Future<void> unlinkSource(Entry e) => save(
+        e,
+        e.copyWith(
+          sourceId: const Nullable(noSourceFound),
+          latestChapter: const Nullable(null),
+        ),
+      );
+
+  Future<void> refreshLatest(Entry e) async {
+    final id = MangaDexService.idFrom(e.sourceId);
+    if (id == null) return;
+    final latest = await ref.read(mangaDexProvider).latestChapter(id);
+    if (!ref.mounted) return;
+    final cur = state[e.id];
+    if (cur == null) return;
+    final now = DateTime.now();
+    await save(
+      cur,
+      cur.copyWith(
+        latestChapter: latest == null ? const Nullable(null) : Nullable(latest),
+        latestCheckedAt: Nullable(now),
+      ),
+    );
   }
 }
 

@@ -8,11 +8,16 @@ import '../models/entry.dart';
 import '../models/release_prediction.dart' show nextChapterLabel;
 import '../state/extensions.dart' show incognitoSourceIdsProvider;
 import '../state/privacy.dart';
+import '../state/providers.dart';
 import '../state/reader.dart';
 import '../state/smart_updates.dart';
 import '../theme.dart';
+import '../services/downloads.dart' show DownloadStore;
+import '../utils/dates.dart';
 import '../utils/fuzzy.dart';
 import '../widgets/common.dart';
+import '../widgets/entry_sheet.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'chapters_screen.dart';
 import 'discover_source_browser.dart';
 import 'extension_store_screen.dart' show langName;
@@ -665,73 +670,403 @@ class _IncognitoEntryTile extends ConsumerWidget {
   }
 }
 
-/// The menu a tap or long-press on an Incognito series opens, in grid and
-/// list view alike. [allowRemove] is false in grid view: removal is only
-/// offered from list view (shown disabled here so it's clear why). The
-/// menu closes itself if Incognito locks, so nothing stays on screen.
+/// The detail bottom sheet for an Incognito series, matching the main entry sheet
+/// layout (without status and type selectors).
 Future<void> showIncognitoSeriesMenu(BuildContext context, Entry entry,
     {required bool allowRemove}) {
   return showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     showDragHandle: true,
-    builder: (_) => _IncognitoSeriesMenu(entry: entry, allowRemove: allowRemove),
+    builder: (_) => DraggableScrollableSheet(
+      expand: false,
+      initialChildSize: 0.82,
+      minChildSize: 0.5,
+      maxChildSize: 0.95,
+      builder: (context, controller) => _IncognitoSeriesMenu(
+          entryId: entry.id, controller: controller, allowRemove: allowRemove),
+    ),
   );
 }
 
 class _IncognitoSeriesMenu extends ConsumerWidget {
-  const _IncognitoSeriesMenu({required this.entry, required this.allowRemove});
-  final Entry entry;
+  const _IncognitoSeriesMenu(
+      {required this.entryId,
+      required this.controller,
+      required this.allowRemove});
+
+  final String entryId;
+  final ScrollController controller;
   final bool allowRemove;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final entry = findEntry(ref, entryId, watch: true);
+    if (entry == null) return const SizedBox(height: 200);
+    final e = entry;
     final c = context.colors;
+    final notifier = ref.read(privateEntriesProvider.notifier);
+
     ref.listen<bool>(incognitoUnlockedProvider, (_, open) {
       if (!open && context.mounted) Navigator.of(context).maybePop();
     });
-    return SafeArea(
-      child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-          child: Text(entry.title,
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-              style: context.text.titleMedium),
+
+    Future<void> run(Future<void> Function() op) async {
+      try {
+        await op();
+      } catch (err) {
+        if (context.mounted) showSnack(context, friendlyError(err), error: true);
+      }
+    }
+
+    return ListView(
+      controller: controller,
+      padding: EdgeInsets.fromLTRB(
+          20, 0, 20, 24 + MediaQuery.viewInsetsOf(context).bottom),
+      children: [
+        // ---- Header ----
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            CoverImage(
+                url: e.coverUrl,
+                title: e.title,
+                entryId: e.id,
+                width: 96,
+                height: 144),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onLongPress: () => copyTitle(context, e.title),
+                    onTap: () => run(() async {
+                      final t = await promptText(context,
+                          title: 'Rename title', initial: e.title);
+                      if (t == null || t.trim().isEmpty || t.trim() == e.title) {
+                        return;
+                      }
+                      await notifier.save(e, e.copyWith(title: t.trim()));
+                    }),
+                    child: Text.rich(
+                      TextSpan(children: [
+                        TextSpan(text: e.title),
+                        WidgetSpan(
+                          alignment: PlaceholderAlignment.middle,
+                          child: Padding(
+                            padding: const EdgeInsets.only(left: 6),
+                            child: Icon(Icons.edit_rounded,
+                                size: 16, color: c.onSurfaceVariant),
+                          ),
+                        ),
+                      ]),
+                      style: context.text.titleLarge?.copyWith(height: 1.2),
+                    ),
+                  ),
+                  if (e.author != null && e.author!.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(e.author!,
+                        style: context.text.bodyMedium
+                            ?.copyWith(color: c.onSurfaceVariant)),
+                  ],
+                  const SizedBox(height: 14),
+                  if (e.createdAt != null)
+                    Text(
+                      'Added ${relativeTime(e.createdAt!)}'
+                      '${e.lastReadAt != null ? ' · read ${relativeTime(e.lastReadAt!)}' : ''}',
+                      style: context.text.labelSmall
+                          ?.copyWith(color: c.onSurfaceVariant),
+                    ),
+                ],
+              ),
+            ),
+          ],
         ),
-        ListTile(
-          leading: const Icon(Icons.menu_book_rounded),
-          title: const Text('Open chapters'),
-          onTap: () {
-            Navigator.pop(context);
-            openChapters(context, entry.id);
-          },
-        ),
-        ListTile(
-          leading: const Icon(Icons.copy_rounded),
-          title: const Text('Copy title'),
-          onTap: () {
-            Navigator.pop(context);
-            copyTitle(context, entry.title);
-          },
-        ),
-        if (allowRemove)
-          ListTile(
-            leading: Icon(Icons.delete_outline_rounded, color: c.error),
-            title: Text('Remove from Incognito',
-                style: TextStyle(color: c.error)),
-            onTap: () {
-              Navigator.pop(context);
-              ref.read(privateEntriesProvider.notifier).remove(entry.id);
-            },
-          )
-        else
-          const ListTile(
-            enabled: false,
-            leading: Icon(Icons.delete_outline_rounded),
-            title: Text('Remove from Incognito'),
-            subtitle: Text('Switch to list view to remove'),
+
+        // ---- Read ----
+        const SizedBox(height: 20),
+        ReadRow(entry: e),
+
+        // ---- Chapter stepper ----
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: c.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: c.outlineVariant.withValues(alpha: 0.6)),
           ),
-      ]),
+          child: Column(
+            children: [
+              Row(
+                children: [
+                  RoundIconButton(
+                    icon: Icons.remove_rounded,
+                    onTap: e.chapter > 0
+                        ? () => run(() => notifier.bumpChapter(e, -1))
+                        : null,
+                  ),
+                  Expanded(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(12),
+                      onTap: () => run(() async {
+                        final v = await promptNumber(context,
+                            title: 'Current chapter', initial: e.chapter);
+                        if (v == null || v == e.chapter) return;
+                        await notifier.bumpChapter(e, (v - e.chapter).toInt());
+                      }),
+                      child: Column(
+                        children: [
+                          Text('CHAPTER',
+                              style: context.text.labelSmall?.copyWith(
+                                  color: c.onSurfaceVariant,
+                                  letterSpacing: 1.2)),
+                          AnimatedSwitcher(
+                            duration: const Duration(milliseconds: 180),
+                            transitionBuilder: (child, anim) => ScaleTransition(
+                                scale: anim, child: child),
+                            child: Text(
+                              '${e.chapter}',
+                              key: ValueKey(e.chapter),
+                              style: context.text.displaySmall?.copyWith(
+                                fontWeight: FontWeight.w800,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures()
+                                ],
+                              ),
+                            ),
+                          ),
+                          Text(
+                            e.knownChapters != null
+                                ? 'of ${e.knownChapters}'
+                                : 'tap to set',
+                            style: context.text.labelMedium
+                                ?.copyWith(color: c.onSurfaceVariant),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  RoundIconButton(
+                    icon: Icons.add_rounded,
+                    onTap: () => run(() => notifier.bumpChapter(e, 1)),
+                  ),
+                ],
+              ),
+              if (e.progress != null) ...[
+                const SizedBox(height: 14),
+                ThinProgress(
+                    value: e.progress, color: context.statusColors.of(e.status)),
+              ],
+              const SizedBox(height: 10),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => run(() => notifier.bumpChapter(e, 5)),
+                    icon: const Icon(Icons.fast_forward_rounded, size: 18),
+                    label: const Text('+5'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+
+        // ---- Rereads ----
+        const SectionLabel('Rereads'),
+        Row(
+          children: [
+            RoundIconButton(
+              icon: Icons.remove_rounded,
+              small: true,
+              onTap: e.reread > 0
+                  ? () => run(() => notifier.save(
+                      e, e.copyWith(reread: e.reread - 1)))
+                  : null,
+            ),
+            SizedBox(
+              width: 56,
+              child: Text('${e.reread}',
+                  textAlign: TextAlign.center,
+                  style: context.text.titleLarge),
+            ),
+            RoundIconButton(
+              icon: Icons.add_rounded,
+              small: true,
+              onTap: () => run(() => notifier.save(
+                  e, e.copyWith(reread: e.reread + 1))),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                'Each reread counts as another finish in your stats.',
+                style: context.text.bodySmall
+                    ?.copyWith(color: c.onSurfaceVariant),
+              ),
+            ),
+          ],
+        ),
+
+        // ---- New chapters ----
+        if (e.type != EntryType.comic) ...[
+          const SectionLabel('New chapters'),
+          _IncognitoSourceRow(entry: e, run: run),
+        ],
+
+        // ---- Auto-download ----
+        if (DownloadStore.supported &&
+            ref.watch(readingLinksProvider.select((m) => m.containsKey(e.id))))
+          AutoDownloadRow(entryId: e.id),
+
+        // ---- Where you read it ----
+        const SectionLabel('Where you read it'),
+        _IncognitoReadOnRow(entry: e, run: run),
+
+        // ---- Remove from Incognito ----
+        if (allowRemove) ...[
+          const SizedBox(height: 16),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: c.error,
+              side: BorderSide(color: c.error.withValues(alpha: 0.4)),
+            ),
+            onPressed: () async {
+              final ok = await confirm(context,
+                  title: 'Remove “${e.title}” from Incognito?',
+                  message: 'This removes the series and its reading history.',
+                  action: 'Remove',
+                  destructive: true);
+              if (ok != true || !context.mounted) return;
+              Navigator.of(context).pop();
+              ref.read(privateEntriesProvider.notifier).remove(e.id);
+            },
+            icon: const Icon(Icons.delete_outline_rounded),
+            label: const Text('Remove from Incognito'),
+          ),
+        ] else ...[
+          const SizedBox(height: 16),
+          Text(
+            'Switch to list view to remove',
+            textAlign: TextAlign.center,
+            style: context.text.bodySmall?.copyWith(color: c.onSurfaceVariant),
+          ),
+        ],
+      ],
     );
+  }
+}
+
+class _IncognitoSourceRow extends ConsumerWidget {
+  const _IncognitoSourceRow({required this.entry, required this.run});
+  final Entry entry;
+  final Future<void> Function(Future<void> Function()) run;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.colors;
+    final notifier = ref.read(privateEntriesProvider.notifier);
+    Future<void> pick() => run(() async {
+          final m = await showSourcePicker(context, entry.title);
+          if (m == null) return;
+          await notifier.linkSource(entry, m);
+          if (context.mounted) showSnack(context, 'Linked to “${m.title}”');
+        });
+
+    if (!entry.isLinked) {
+      return OutlinedButton.icon(
+        onPressed: pick,
+        icon: const Icon(Icons.travel_explore_rounded),
+        label: Text(entry.sourceId == noSourceFound
+            ? 'No match found — pick the series'
+            : 'Find series (cover + new chapters)'),
+      );
+    }
+
+    final latest = entry.latestChapter;
+    final checked = entry.latestCheckedAt;
+    final unread = entry.unreadChapters;
+    return Card(
+      child: ListTile(
+        leading: Icon(
+          unread > 0 ? Icons.fiber_new_rounded : Icons.notifications_active_outlined,
+          color: unread > 0 ? c.tertiary : c.primary,
+        ),
+        title: Text(latest == null
+            ? 'MangaDex · no English chapters yet'
+            : unread > 0
+                ? 'Chapter $latest is out · $unread new'
+                : 'Up to date · latest is Ch $latest'),
+        subtitle: Text(checked == null
+            ? 'Checked every 5 hours'
+            : 'Checked ${relativeTime(checked)} · every 5 hours'),
+        trailing: PopupMenuButton<String>(
+          onSelected: (v) => switch (v) {
+            'refresh' => run(() => notifier.refreshLatest(entry)),
+            'change' => pick(),
+            _ => run(() => notifier.unlinkSource(entry)),
+          },
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'refresh', child: Text('Check now')),
+            PopupMenuItem(value: 'change', child: Text('Change series / cover')),
+            PopupMenuItem(value: 'unlink', child: Text('Stop checking')),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _IncognitoReadOnRow extends StatelessWidget {
+  const _IncognitoReadOnRow({required this.entry, required this.run});
+  final Entry entry;
+  final Future<void> Function(Future<void> Function()) run;
+
+  @override
+  Widget build(BuildContext context) {
+    final url = entry.readOnUrl;
+    final c = context.colors;
+    return Consumer(builder: (context, ref, _) {
+      final notifier = ref.read(privateEntriesProvider.notifier);
+      Future<void> edit() => run(() async {
+            final v = await promptText(context,
+                title: 'Where do you read this?',
+                hint: 'https://…',
+                initial: url ?? '',
+                keyboard: TextInputType.url);
+            if (v == null) return;
+            var next = v.trim();
+            if (next.isNotEmpty && !next.contains('://')) next = 'https://$next';
+            final value = next.isEmpty ? null : next;
+            if (value == url) return;
+            await notifier.save(entry, entry.copyWith(readOnUrl: Nullable(value)));
+          });
+
+      if (url == null || url.isEmpty) {
+        return OutlinedButton.icon(
+          onPressed: edit,
+          icon: const Icon(Icons.add_link_rounded),
+          label: const Text('Add a reading link'),
+        );
+      }
+      final host = Uri.tryParse(url)?.host ?? url;
+      return Card(
+        child: ListTile(
+          leading: Icon(Icons.link_rounded, color: c.primary),
+          title: Text(host, maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: const Text('Tap to open'),
+          onTap: () => launchUrl(Uri.parse(url),
+              mode: LaunchMode.externalApplication),
+          trailing: IconButton(
+            tooltip: 'Edit link',
+            icon: const Icon(Icons.edit_outlined),
+            onPressed: edit,
+          ),
+        ),
+      );
+    });
   }
 }

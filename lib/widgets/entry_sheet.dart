@@ -143,7 +143,7 @@ class _EntrySheet extends ConsumerWidget {
 
         // ---- Read ----
         const SizedBox(height: 20),
-        _ReadRow(entry: e),
+        ReadRow(entry: e),
 
         // ---- Chapter stepper (set progress by hand) ----
         const SizedBox(height: 16),
@@ -158,7 +158,7 @@ class _EntrySheet extends ConsumerWidget {
             children: [
               Row(
                 children: [
-                  _RoundIconButton(
+                  RoundIconButton(
                     icon: Icons.remove_rounded,
                     onTap: e.chapter > 0
                         ? () => run(() => notifier.bumpChapter(e, -1))
@@ -205,7 +205,7 @@ class _EntrySheet extends ConsumerWidget {
                       ),
                     ),
                   ),
-                  _RoundIconButton(
+                  RoundIconButton(
                     icon: Icons.add_rounded,
                     onTap: () => run(() => notifier.bumpChapter(e, 1)),
                   ),
@@ -275,7 +275,7 @@ class _EntrySheet extends ConsumerWidget {
         const SectionLabel('Rereads'),
         Row(
           children: [
-            _RoundIconButton(
+            RoundIconButton(
               icon: Icons.remove_rounded,
               small: true,
               onTap: e.reread > 0
@@ -289,7 +289,7 @@ class _EntrySheet extends ConsumerWidget {
                   textAlign: TextAlign.center,
                   style: context.text.titleLarge),
             ),
-            _RoundIconButton(
+            RoundIconButton(
               icon: Icons.add_rounded,
               small: true,
               onTap: () => run(() => notifier.save(e,
@@ -309,13 +309,13 @@ class _EntrySheet extends ConsumerWidget {
         // ---- Source (covers + new chapters) ----
         if (e.type != EntryType.comic) ...[
           const SectionLabel('New chapters'),
-          _SourceRow(entry: e, run: run),
+          SourceRow(entry: e, run: run),
         ],
 
         // ---- Auto-download (titles read in Panel) ----
         if (DownloadStore.supported &&
             ref.watch(readingLinksProvider.select((m) => m.containsKey(e.id))))
-          _AutoDownloadRow(entryId: e.id),
+          AutoDownloadRow(entryId: e.id),
 
         // ---- Read on ----
         const SectionLabel('Where you read it'),
@@ -349,8 +349,8 @@ class _EntrySheet extends ConsumerWidget {
 }
 
 /// Resume (opens the reader where you stopped) and the chapter list.
-class _ReadRow extends ConsumerWidget {
-  const _ReadRow({required this.entry});
+class ReadRow extends ConsumerWidget {
+  const ReadRow({super.key, required this.entry});
   final Entry entry;
 
   @override
@@ -479,8 +479,8 @@ class _ReadOnRow extends StatelessWidget {
   }
 }
 
-class _SourceRow extends ConsumerWidget {
-  const _SourceRow({required this.entry, required this.run});
+class SourceRow extends ConsumerWidget {
+  const SourceRow({super.key, required this.entry, required this.run});
   final Entry entry;
   final Future<void> Function(Future<void> Function()) run;
 
@@ -716,8 +716,8 @@ class _StatusChoice extends StatelessWidget {
   }
 }
 
-class _RoundIconButton extends StatelessWidget {
-  const _RoundIconButton({
+class RoundIconButton extends StatelessWidget {
+  const RoundIconButton({super.key,
     required this.icon,
     required this.onTap,
     this.small = false,
@@ -864,8 +864,8 @@ Future<bool?> confirm(
 }
 
 /// "Download new chapters automatically" for one series.
-class _AutoDownloadRow extends ConsumerWidget {
-  const _AutoDownloadRow({required this.entryId});
+class AutoDownloadRow extends ConsumerWidget {
+  const AutoDownloadRow({super.key, required this.entryId});
   final String entryId;
 
   @override
