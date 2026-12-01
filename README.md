@@ -34,7 +34,9 @@ from it. The format is `MAJOR.MINOR.PATCH+BUILD`. Bump it in every release:
   Android refuses to install an update whose build number isn't higher than
   the installed one.
 
-Current: **2.9.1+21**. New: Incognito remembers your grid or list choice across restarts. Previously (2.9.0): edge tap zones (tap either side edge for the next page), reading progress (chapter · page · %) shown at the bottom of the reader, moved Incognito from the bottom bar into Settings (no tab switch), and removed the PIN lock (Hide Lock) and the Finished per month stats.
+Current: **3.0.0+22**. New: metadata filtering (tags, exclusions, numeric range filter sheet), smart release predictions & Smart Updates for Incognito series, native biometric auth/network refactoring, extension memory limits & JS engine safety, directory auto-pruning utility, reader performance & caching optimizations (`BrowseCache`, active page priority), continue-reading sync improvements, and updated legal/privacy terms & contact email (`kanzeki69@gmail.com`).
+
+Previous: **2.9.1+21**. New: Incognito remembers your grid or list choice across restarts. Previously (2.9.0): edge tap zones (tap either side edge for the next page), reading progress (chapter · page · %) shown at the bottom of the reader, moved Incognito from the bottom bar into Settings (no tab switch), and removed the PIN lock (Hide Lock) and the Finished per month stats.
 
 Previous: **2.8.0+19** — genre search with clear button and shorthand support, hide Incognito tab switch in Privacy settings, 18+ extension detection with "Move to Incognito" or "Dismiss" tips, 2:3 CoverGrid ratio across UI, refined Stats tiles and progress line status bars, duplicate entry prevention, move to Incognito from entry sheet, saved badges in Discover and saved views, quick-add button in preview sheet, pinned Saved/Discover switcher in app bar and Incognito scroll-to-top, chapter page count display, infinite scrolling and result counts in Incognito browser, Incognito layout controls (grid/list, sort, type filter, search), Open random dice button on all four views, long-press title copying, and reader progress bar option.
 
@@ -228,4 +230,12 @@ to save battery) and also when the app is opened if 5 hours have passed.
   skips sites behind Cloudflare checks.
 
 No database changes. Run `flutter pub get` once (adds the `html` package).
+
+## Support, Contact & Legal Notices
+
+- **Contact & Support Email:** `kanzeki69@gmail.com` ([mailto:kanzeki69@gmail.com](mailto:kanzeki69@gmail.com))
+- **Attribution & Third-Party Code:** Ported extension loader and bridge interfaces (`eu.kanade.tachiyomi`, `mihon.core`) derived from [Mihon](https://github.com/mihonapp/mihon) (Copyright Mihon Open Source Project, Apache License 2.0).
+- **Third-Party Services:** Content in Discover and reader chapters are provided directly by user-configured third-party sources and services (MangaDex, AniList, extension repositories).
+- **Privacy & Disclaimer:** Panel operates strictly on-device with no remote servers or telemetry. Content legality, accuracy, and compliance remain the sole responsibility of user-selected sources.
+
 

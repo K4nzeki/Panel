@@ -22,7 +22,44 @@ class PrivacyScreen extends ConsumerWidget {
           const SectionLabel('Incognito sources'),
           const AdultExtensionsTip(),
           const _IncognitoSources(),
+          const SizedBox(height: 20),
+          const SectionLabel('Data Privacy & Protection'),
+          const _PrivacyPolicyCard(),
         ],
+      ),
+    );
+  }
+}
+
+/// Information card detailing local-only storage, zero telemetry, and privacy policies.
+class _PrivacyPolicyCard extends StatelessWidget {
+  const _PrivacyPolicyCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Privacy Policy Overview', style: context.text.titleMedium),
+            const SizedBox(height: 2),
+            Text(
+              'Last updated: November 2026',
+              style: context.text.bodySmall?.copyWith(color: c.onSurfaceVariant),
+            ),
+            const SizedBox(height: 10),
+            Text(
+              '• On-device storage: Your library, reading history, and app preferences are stored exclusively on this device.\n'
+              '• Zero tracking: Panel has no user accounts, tracking analytics, telemetries, or external advertisement services.\n'
+              '• Incognito mode: Browsing sessions and series saved in Incognito are isolated, kept out of standard Discover history, and cleared from memory upon locking.\n'
+              '• Support & privacy inquiries: kanzeki69@gmail.com',
+              style: context.text.bodyMedium?.copyWith(height: 1.5),
+            ),
+          ],
+        ),
       ),
     );
   }

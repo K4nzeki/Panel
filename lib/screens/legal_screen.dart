@@ -6,7 +6,7 @@ import '../theme.dart';
 
 /// Bump when the terms change in a way people should see again: the
 /// first-run notice then shows once more.
-const legalTermsVersion = 1;
+const legalTermsVersion = 2;
 const _ackKey = 'legal_terms_ack_v';
 
 /// The sections of Panel's legal terms. Shared by [LegalScreen] and the
@@ -17,16 +17,30 @@ const legalSections = <(String, String)>[
     'Panel is a personal reading tracker and reader. It does not host, '
         'upload, own, sell or distribute any manga, manhwa, manhua, comics '
         'or other content. Everything you track is saved on this device '
-        'only.',
+        'only with no external servers or user tracking.',
   ),
   (
     'Third-party extensions and sources',
     'Chapters, covers and titles shown in Panel come from third-party '
-        'sources you choose: MangaDex, websites listed by extension repos '
-        'you add, and extensions you install. They are not made, run, '
+        'sources you choose: MangaDex API, AniList API, websites listed by extension repos '
+        'you add, and Mihon / Tachiyomi-compatible extension APKs you install. They are not made, run, '
         'checked or endorsed by Panel. Their content, accuracy, '
         'availability, safety and legality are the responsibility of '
         'those sources, and their own terms apply.',
+  ),
+  (
+    'Attribution & Third-Party Notices',
+    'Panel incorporates open-source interfaces and bridge code ported from '
+        'Mihon (Copyright the Mihon Open Source Project, Apache License 2.0). '
+        'All third-party services (MangaDex, AniList, extension repositories) '
+        'are credited to their respective open-source developers and operators.',
+  ),
+  (
+    'Local & Incognito Data Handling',
+    'Your library, reading progress, and preferences are stored exclusively on '
+        'your device. Incognito mode isolates reading sessions, clears temporary '
+        'browsing caches upon locking or exiting, and prevents adult or private '
+        'extension history from being saved to your main list.',
   ),
   (
     'Your responsibility',
@@ -58,6 +72,10 @@ const legalSections = <(String, String)>[
         'device problems or legal claims.',
   ),
   (
+    'Contact & Support',
+    'For support, feedback, or legal inquiries regarding Panel, please contact: kanzeki69@gmail.com',
+  ),
+  (
     'Changes',
     'These terms may be updated with new versions of the app. Continuing '
         'to use Panel after an update means you accept the updated terms.',
@@ -77,6 +95,7 @@ class LegalScreen extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
         children: [
           Text(
+            'Last updated: November 2026\n'
             'Please read this so you know what Panel is responsible for — '
             'and what it isn’t.',
             style: context.text.bodyMedium?.copyWith(color: c.onSurfaceVariant),

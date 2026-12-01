@@ -8,3 +8,7 @@ inside Panel (no Mihon settings, DI graph or Compose).
 
 The package names and public signatures must stay exactly as they are:
 extension APKs are compiled against them.
+
+For questions or notices regarding third-party code attribution, contact:
+kanzeki69@gmail.com
+
