@@ -19,7 +19,8 @@ class FilterSheetResult {
 
 /// The Discover filter sheet (normal Discover and Incognito use this same
 /// one): Reset on the left, a Filter pill on the right, Sort by / Types
-/// dropdowns, then the tag and metadata fields. Nothing typed here is
+/// dropdowns, then the genre / tag and metadata fields (Discover has no
+/// separate Genre control). Nothing typed here is
 /// saved: it lives in the sheet and in the browser that opened it.
 Future<FilterSheetResult?> showMetadataFilterSheet(
   BuildContext context, {
@@ -266,10 +267,10 @@ class _FilterSheetState extends State<_FilterSheet> {
                 ),
                 const SizedBox(height: 12),
                 Text('Separate tags with commas (,)', style: hint),
-                Text("Prepend with dash (-) to exclude [ Only for 'Tags' ]",
+                Text("Prepend with dash (-) to exclude [ Only for 'Genres & tags' ]",
                     style: hint),
                 const SizedBox(height: 12),
-                _field('Tags', _tags,
+                _field('Genres & tags', _tags,
                     hint: 'action, -ecchi', onChanged: _onTagsChanged),
                 _suggestions(),
                 _field('Artists', _artists),

@@ -17,6 +17,7 @@ import '../utils/metadata_filter.dart';
 import '../widgets/metadata_filter_sheet.dart';
 import '../services/sources/reader_source.dart';
 import '../state/extensions.dart' show incognitoSourceIdsProvider;
+import '../state/language_filter.dart';
 import '../state/providers.dart';
 import '../state/reader.dart';
 import '../theme.dart';
@@ -27,6 +28,40 @@ import '../widgets/entry_card.dart' show confirmRemoveFromList, deleteWithUndo;
 import '../widgets/entry_sheet.dart' show confirm;
 import 'chapters_screen.dart' show openChapters;
 import 'extension_store_screen.dart' show langName;
+
+/// Names with repeats (same extension in several languages) listed once,
+/// in first-seen order. Public for tests.
+List<String> uniqueNames(Iterable<String> names) => [
+      ...{for (final n in names) n.trim()}..remove('')
+    ];
+
+/// The notes under Discover's heading. Sources hidden by the language
+/// filter are named apart from sources that really can't filter by genre
+/// ([noGenre]); every list is de-duplicated. [languageHidden] is only
+/// mentioned while a tag filter is on, since that's when it matters.
+/// Public for tests.
+List<String> browseNotes({
+  Iterable<String> noGenre = const [],
+  Map<String, Set<String>> partial = const {},
+  Iterable<String> failed = const [],
+  Iterable<String> languageHidden = const [],
+  String? language,
+  bool wantsTags = false,
+}) {
+  final hidden = uniqueNames(languageHidden);
+  final none = uniqueNames(noGenre);
+  final bad = uniqueNames(failed);
+  return [
+    if (wantsTags && hidden.isNotEmpty)
+      'Hidden by your language filter'
+          '${language == null ? '' : ' (${langName(language)})'}: '
+          '${hidden.join(', ')}.',
+    if (none.isNotEmpty) 'Can’t filter by genre, left out: ${none.join(', ')}.',
+    for (final e in partial.entries)
+      '${e.key} can’t filter by ${e.value.join(', ')}.',
+    if (bad.isNotEmpty) 'Couldn’t load: ${bad.join(', ')}.',
+  ];
+}
 
 /// One result in Discover, with the source it came from.
 class BrowseHit {
@@ -61,7 +96,8 @@ List<BrowseHit> interleaveHits(
 }
 
 /// Discover's lists for one reading source, or for all of them at once
-/// ([allSources]): Trending / Popular / Top, search, and a genre filter.
+/// ([allSources]): Trending / Popular / Top, search, and one Filters sheet (genres and tags
+/// included).
 /// Tap a title to add it (linked to its source) or open it; long-press one
 /// that's in your list to remove it.
 ///
@@ -75,9 +111,13 @@ class SourceBrowser extends ConsumerStatefulWidget {
     required this.sources,
     this.allSources = false,
     this.incognitoMode = false,
+    this.languageHidden = const [],
   });
 
   final List<ReaderSource> sources;
+
+  /// Sources left out of [sources] by the reading-language filter.
+  final List<ReaderSource> languageHidden;
   final bool allSources;
   final bool incognitoMode;
 
@@ -103,9 +143,8 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
   int _requestId = 0;
 
   BrowseSort _sort = BrowseSort.latest;
-  String? _genre;
 
-  /// The filter sheet's fields. Held only here (never saved), so Incognito
+  /// The filter sheet's fields, genres and tags included. Held only here (never saved), so Incognito
   /// and normal Discover don't share or keep them.
   MetadataFilter _filter = MetadataFilter.empty;
 
@@ -178,7 +217,7 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
     _requestId++;
     _shownQuery = q.trim();
     _matchedTagQuery =
-        _shownQuery.isNotEmpty && _genre == null
+        _shownQuery.isNotEmpty && _filter.isEmpty
             ? FuzzySearch.matchGenreTag(_shownQuery, extra: _sourceGenres)
             : null;
     _results.clear();
@@ -201,15 +240,11 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
   Future<(ReaderSource, BrowsePage?, Object?)> _fetch(
       ReaderSource s, String q, int page) async {
     try {
-      final effectiveGenre = _genre ?? _matchedTagQuery;
-      final effectiveQuery =
-          _genre == null && _matchedTagQuery != null ? '' : q;
+      final effectiveGenre = _matchedTagQuery;
+      final effectiveQuery = _matchedTagQuery != null ? '' : q;
       final cache =
           widget.incognitoMode ? BrowseCache.incognito : BrowseCache.standard;
-      // The filter sheet in use (a picked genre counts as an included tag).
-      final mf = _filter.isEmpty || _genre == null
-          ? _filter
-          : _filter.withTag(_genre!);
+      final mf = _filter;
       if (mf.isNotEmpty) {
         final fkey = BrowseCache.key(s.id, _sort.name, q, null, page,
             'F${mf.signature}');
@@ -290,7 +325,7 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
       }
       if (_filter.isNotEmpty) {
         final wantsTags =
-            _filter.tags.isNotEmpty || _filter.excludeTags.isNotEmpty || _genre != null;
+            _filter.tags.isNotEmpty || _filter.excludeTags.isNotEmpty;
         if (wantsTags && result.unsupported.contains('Tags')) {
           _done.add(source.id);
           _noGenre.add(source.name);
@@ -298,11 +333,6 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
         }
         final rest = result.unsupported.difference({'Tags'});
         if (rest.isNotEmpty) _partial[source.name] = rest;
-      }
-      if (_filter.isEmpty && _genre != null && !result.genreApplied) {
-        _done.add(source.id);
-        _noGenre.add(source.name);
-        continue;
       }
       if (!result.hasNextPage || result.series.isEmpty) _done.add(source.id);
       pages.add((source, result.series));
@@ -338,28 +368,8 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
     _run(_shownQuery);
   }
 
-  Future<void> _pickGenre() async {
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (ctx) => _GenreSheet(
-        selected: _genre,
-        extra: _loadSourceGenres(),
-        note: widget.allSources
-            ? 'Sources that can’t filter by genre are left out.'
-            : 'Not every source can filter by every genre.',
-      ),
-    );
-    if (picked == null || !mounted) return;
-    final next = picked.isEmpty ? null : picked;
-    if (next == _genre) return;
-    _genre = next;
-    _run(_shownQuery);
-  }
-
   /// Opens a random title from what's loaded now (the current list, search
-  /// and genre).
+  /// and filters).
   void openRandom() {
     if (_results.isEmpty) {
       showSnack(context, 'Nothing loaded to pick from yet');
@@ -389,7 +399,7 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
     final where = widget.allSources
         ? 'across ${_sources.length} source${_sources.length == 1 ? '' : 's'}'
         : 'on ${_sources.firstOrNull?.name ?? ''}';
-    final genre = _genre == null ? '' : ' · $_genre';
+    final genre = _filter.tags.isEmpty ? '' : ' · ${_filter.tags.join(', ')}';
     if (_shownQuery.isNotEmpty) return 'Results for “$_shownQuery”$genre';
     return '${_sort.label}$genre $where';
   }
@@ -405,13 +415,14 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
         : const <String>{};
     final single = widget.allSources ? null : _sources.firstOrNull;
     final name = single?.name ?? 'all sources';
-    final notes = [
-      if (_noGenre.isNotEmpty)
-        'Can’t filter by genre, left out: ${_noGenre.join(', ')}.',
-      for (final e in _partial.entries)
-        '${e.key} can’t filter by ${e.value.join(', ')}.',
-      if (_failed.isNotEmpty) 'Couldn’t load: ${_failed.join(', ')}.',
-    ];
+    final notes = browseNotes(
+      noGenre: _noGenre,
+      partial: _partial,
+      failed: _failed,
+      languageHidden: [for (final s in widget.languageHidden) s.name],
+      language: ref.watch(contentLanguageProvider),
+      wantsTags: _filter.tags.isNotEmpty || _filter.excludeTags.isNotEmpty,
+    );
 
     return SliverMainAxisGroup(slivers: [
       SliverPersistentHeader(
@@ -478,20 +489,6 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
                   ),
                 ),
               FilterChip(
-                avatar: const Icon(Icons.tune_rounded, size: 18),
-                label: Text(_genre ?? 'Genre'),
-                selected: _genre != null,
-                showCheckmark: false,
-                onSelected: (_) => _pickGenre(),
-                onDeleted: _genre == null
-                    ? null
-                    : () {
-                        _genre = null;
-                        _run(_shownQuery);
-                      },
-              ),
-              const SizedBox(width: 8),
-              FilterChip(
                 avatar: const Icon(Icons.filter_list_rounded, size: 18),
                 label: Text(_filter.isEmpty
                     ? 'Filters'
@@ -549,7 +546,7 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
             icon: Icons.search_off_rounded,
             title: 'No results',
             message: _shownQuery.isEmpty
-                ? 'Nothing to show here right now. Try another list or genre.'
+                ? 'Nothing to show here right now. Try another list or filter.'
                 : 'Nothing called “$_shownQuery” on $name.',
           ),
         )
@@ -693,149 +690,6 @@ class _SavedPill extends StatelessWidget {
                   ?.copyWith(color: on, fontWeight: FontWeight.w700)),
         ]),
       );
-}
-
-/// Genre / tag picker with a search box. Rows are built lazily and the
-/// search runs 120 ms after the last keystroke, so a few thousand source
-/// tags stay smooth. Pops with the genre, or '' for "Any genre". Typing a
-/// name that isn't listed offers it as it is.
-class _GenreSheet extends StatefulWidget {
-  const _GenreSheet(
-      {required this.selected, required this.note, required this.extra});
-  final String? selected;
-  final Future<List<String>> extra;
-  final String note;
-
-  @override
-  State<_GenreSheet> createState() => _GenreSheetState();
-}
-
-class _GenreSheetState extends State<_GenreSheet> {
-  final _q = TextEditingController();
-  GenreIndex _index = GenreIndex();
-  late final _shown = ValueNotifier<List<String>>(_index.names);
-  Timer? _debounce;
-
-  @override
-  void initState() {
-    super.initState();
-    // The built-in genres show at once; the sources' own tags join them.
-    widget.extra.then((tags) {
-      if (!mounted) return;
-      _index = GenreIndex(tags);
-      _search();
-    }, onError: (Object _) {});
-  }
-
-  @override
-  void dispose() {
-    _debounce?.cancel();
-    _q.dispose();
-    _shown.dispose();
-    super.dispose();
-  }
-
-  void _search() => _shown.value = _index.search(_q.text);
-
-  void _onChanged(String _) {
-    _debounce?.cancel();
-    _debounce = Timer(const Duration(milliseconds: 120), _search);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    final h = MediaQuery.sizeOf(context).height;
-    final inset = MediaQuery.viewInsetsOf(context).bottom;
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(16, 0, 16, 16 + inset),
-        // The list needs a fixed height to build rows lazily; shrink it
-        // when the keyboard is up.
-        child: SizedBox(
-          height: math.min(h * 0.6, h - inset - 160),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Genre', style: context.text.titleMedium),
-              const SizedBox(height: 4),
-              Text(widget.note,
-                  style: context.text.bodySmall
-                      ?.copyWith(color: c.onSurfaceVariant)),
-              const SizedBox(height: 12),
-              ValueListenableBuilder<TextEditingValue>(
-                valueListenable: _q,
-                builder: (_, v, __) => TextField(
-                  controller: _q,
-                  onChanged: _onChanged,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  decoration: InputDecoration(
-                    hintText: 'Search genres and tags',
-                    prefixIcon: const Icon(Icons.search_rounded),
-                    suffixIcon: v.text.isEmpty
-                        ? null
-                        : IconButton(
-                            tooltip: 'Clear',
-                            icon: const Icon(Icons.close_rounded),
-                            onPressed: () {
-                              _q.clear();
-                              _search();
-                            },
-                          ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 8),
-              Expanded(
-                child: ValueListenableBuilder<List<String>>(
-                  valueListenable: _shown,
-                  builder: (_, shown, __) {
-                    final query = _q.text.trim();
-                    final any = query.isEmpty;
-                    final custom = !any && !_index.has(query);
-                    final lead = any || custom ? 1 : 0;
-                    return ListView.builder(
-                      itemExtent: 48,
-                      itemCount: shown.length + lead,
-                      itemBuilder: (_, i) {
-                        if (lead == 1 && i == 0) {
-                          return any
-                              ? ListTile(
-                                  dense: true,
-                                  title: const Text('Any genre'),
-                                  trailing: widget.selected == null
-                                      ? const Icon(Icons.check_rounded)
-                                      : null,
-                                  onTap: () => Navigator.pop(context, ''),
-                                )
-                              : ListTile(
-                                  dense: true,
-                                  leading: const Icon(Icons.add_rounded),
-                                  title: Text('Use “$query”'),
-                                  onTap: () => Navigator.pop(context, query),
-                                );
-                        }
-                        final g = shown[i - lead];
-                        return ListTile(
-                          dense: true,
-                          title: Text(g),
-                          trailing: widget.selected == g
-                              ? const Icon(Icons.check_rounded)
-                              : null,
-                          onTap: () => Navigator.pop(context, g),
-                        );
-                      },
-                    );
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// Genres and tags that match [query], A–Z (see [GenreIndex.search]).

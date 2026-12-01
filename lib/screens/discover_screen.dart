@@ -11,7 +11,7 @@ import '../widgets/updates_button.dart';
 import 'discover_source_browser.dart';
 import 'extension_store_screen.dart' show ExtensionStoreScreen, langName;
 
-/// Discover: Trending / Popular / Top lists, search and a genre filter on
+/// Discover: Trending / Popular / Top lists, search and one Filters sheet (genres included) on
 /// every reading source — MangaDex and your installed extensions — one at
 /// a time, or all of them together ("All", the default).
 class DiscoverScreen extends ConsumerStatefulWidget {
@@ -65,10 +65,14 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     // MangaDex and your installed non-incognito extensions, in your reading language.
     final lang = ref.watch(contentLanguageProvider);
     final incognito = ref.watch(incognitoSourceIdsProvider);
-    final sources = [
-      for (final s in ref.watch(readerSourcesProvider).primary)
-        if (matchesLanguage(lang, s.lang) && !incognito.contains(s.id)) s,
-    ];
+    final split = splitByLanguage(
+        [
+          for (final s in ref.watch(readerSourcesProvider).primary)
+            if (!incognito.contains(s.id)) s
+        ],
+        lang,
+        (s) => s.lang);
+    final sources = split.shown;
     // The chosen extension was removed or is in another language now:
     // back to all sources.
     final source = sources.where((s) => s.id == _sourceId).firstOrNull;
@@ -135,6 +139,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               key: _browser,
               sources: source == null ? sources : [source],
               allSources: source == null,
+              languageHidden: split.hidden,
             ),
           ],
         ),

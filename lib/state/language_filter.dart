@@ -31,3 +31,15 @@ final contentLanguageProvider =
 /// Multi-language ("all") and unknown ones always show.
 bool matchesLanguage(String? filter, String lang) =>
     filter == null || lang.isEmpty || lang == 'all' || lang == filter;
+
+/// [items] split by the [filter] language: what shows, and what the filter
+/// hides. [langOf] gives an item's language. Main and Incognito Discover
+/// both use this, so they follow the same language.
+({List<T> shown, List<T> hidden}) splitByLanguage<T>(
+    Iterable<T> items, String? filter, String Function(T) langOf) {
+  final shown = <T>[], hidden = <T>[];
+  for (final x in items) {
+    (matchesLanguage(filter, langOf(x)) ? shown : hidden).add(x);
+  }
+  return (shown: shown, hidden: hidden);
+}

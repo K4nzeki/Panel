@@ -26,7 +26,7 @@ void main() {
   testWidgets('typing a tag suggests A–Z matches; tapping completes it',
       (t) async {
     await open(t, tags: Future.value(['Zombies', 'Action Comedy']));
-    await t.enterText(find.widgetWithText(TextField, 'Tags'), 'act');
+    await t.enterText(find.widgetWithText(TextField, 'Genres & tags'), 'act');
     await t.pump(const Duration(milliseconds: 200));
     final chips = t.widgetList<ActionChip>(find.byType(ActionChip)).toList();
     final names = [for (final c in chips) (c.label as Text).data];

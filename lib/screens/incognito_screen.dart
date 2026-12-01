@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/entry.dart';
 import '../models/release_prediction.dart' show nextChapterLabel;
 import '../state/extensions.dart' show incognitoSourceIdsProvider;
+import '../state/language_filter.dart';
 import '../state/privacy.dart';
 import '../state/providers.dart';
 import '../state/reader.dart';
@@ -196,10 +197,15 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
     }
 
     final incognitoIds = ref.watch(incognitoSourceIdsProvider);
-    final incognitoSources = [
-      for (final s in ref.watch(readerSourcesProvider).primary)
-        if (incognitoIds.contains(s.id)) s,
-    ];
+    final lang = ref.watch(contentLanguageProvider);
+    final split = splitByLanguage(
+        [
+          for (final s in ref.watch(readerSourcesProvider).primary)
+            if (incognitoIds.contains(s.id)) s
+        ],
+        lang,
+        (s) => s.lang);
+    final incognitoSources = split.shown;
     final selectedSource =
         incognitoSources.where((s) => s.id == _selectedSourceId).firstOrNull;
     final savedMap = ref.watch(privateEntriesProvider);
@@ -517,6 +523,7 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
                     : [selectedSource],
                 allSources: selectedSource == null,
                 incognitoMode: true,
+                languageHidden: split.hidden,
               ),
             ],
           ],

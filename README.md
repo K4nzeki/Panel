@@ -34,7 +34,9 @@ from it. The format is `MAJOR.MINOR.PATCH+BUILD`. Bump it in every release:
   Android refuses to install an update whose build number isn't higher than
   the installed one.
 
-Current: **3.1.0+23**. New: redesigned Incognito series detail bottom sheet with full entry management capabilities (cover display, inline title renaming, chapter stepper, rereads counter, new chapters tracking, auto-download, and reading links, fully isolated in Incognito mode).
+Current: **3.2.0+24**. New: Discover has one **Filters** sheet (genres and tags included) instead of separate Genre and Filters chips, in both Main and Incognito; sources hidden by your language filter are named as such instead of as "can’t filter by genre", and repeated source names are listed once; Incognito Discover follows your reading language.
+
+Previous: **3.1.0+23**. New: redesigned Incognito series detail bottom sheet with full entry management capabilities (cover display, inline title renaming, chapter stepper, rereads counter, new chapters tracking, auto-download, and reading links, fully isolated in Incognito mode).
 
 Previous: **3.0.0+22**. New: metadata filtering (tags, exclusions, numeric range filter sheet), smart release predictions & Smart Updates for Incognito series, native biometric auth/network refactoring, extension memory limits & JS engine safety, directory auto-pruning utility, reader performance & caching optimizations (`BrowseCache`, active page priority), continue-reading sync improvements, and updated legal/privacy terms & contact email (`kanzeki69@gmail.com`).
 
