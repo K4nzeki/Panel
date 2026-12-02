@@ -381,6 +381,18 @@ class ApkSource
       }
     }
 
+    // Tag-only sources (a "Tags" text box, no checkboxes): type the included
+    // tags there. Excludes stay unsupported: no way to know the syntax.
+    final left = [for (final t in f.tags) if (!done.contains(genreKey(t))) t];
+    if (left.isNotEmpty) {
+      final i = tagTextIndex(filters, states);
+      if (i >= 0) {
+        states[i] = left.join(', ');
+        done.addAll(left.map(genreKey));
+        applied = true;
+      }
+    }
+
     final unsupported = <String>{
       if (f.tags.any((t) => !done.contains(genreKey(t))) ||
           f.excludeTags.any((t) => !done.contains(genreKey(t))))
@@ -475,11 +487,32 @@ class ApkSource
         }
       }
     }
+    if (!genreDone) {
+      final i = tagTextIndex(filters, states);
+      if (i >= 0) {
+        states[i] = genre;
+        genreDone = true;
+      }
+    }
     return (
       states: states,
       genre: genre != null && genreDone,
       sort: sort != null && sortDone,
     );
+  }
+
+  /// Index of the first free text filter that takes tags (named tag / genre /
+  /// category...), or -1. [states] marks filters already in use.
+  static int tagTextIndex(
+      List<Map<Object?, Object?>> filters, List<Object?> states) {
+    for (var i = 0; i < filters.length; i++) {
+      if (filters[i]['type'] == 'text' &&
+          states[i] == null &&
+          _tagSelect.hasMatch(genreKey('${filters[i]['name'] ?? ''}'))) {
+        return i;
+      }
+    }
+    return -1;
   }
 
   /// The option in a sort filter's [values] that best fits [sort], or -1.

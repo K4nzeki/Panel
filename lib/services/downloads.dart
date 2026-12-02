@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
@@ -88,9 +88,6 @@ String downloadId(String entryId, String chapterKey) => '$entryId|$chapterKey';
 class DownloadStore {
   static const _manifest = 'chapter.json';
   static Directory? _root;
-
-  @visibleForTesting
-  static void resetForTesting() => _root = null;
 
   static bool get supported => !kIsWeb;
 

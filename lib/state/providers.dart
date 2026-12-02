@@ -42,6 +42,11 @@ final mangaDexProvider = Provider<MangaDexService>((ref) => MangaDexService());
 /// True while a new-chapter check is running in the app.
 final updateCheckingProvider = StateProvider<bool>((ref) => false);
 
+/// When the new-chapter check last ran (here or in the background job).
+/// Invalidated after every in-app check.
+final lastUpdateCheckProvider =
+    FutureProvider<DateTime?>((ref) => UpdateChecker().lastCheck());
+
 // ---------------------------------------------------------------------------
 // Theme
 // ---------------------------------------------------------------------------
@@ -436,13 +441,16 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
       if (updates.isNotEmpty) {
         await ref.read(inboxProvider.notifier).reload();
       }
-      unawaited(_refreshAutoDownloads());
+      // Pull-to-refresh also reloads every chapter list; the 5-hour run only
+      // those with auto-download on.
+      unawaited(_refreshChapterLists(all: force));
     } catch (e) {
       // Confirm true connectivity before flagging the app offline.
       await _reportNetworkError(e);
     } finally {
       _checking = false;
       ref.read(updateCheckingProvider.notifier).state = false;
+      ref.invalidate(lastUpdateCheckProvider);
       await Notifications.endProgress(Notifications.chaptersProgressId);
     }
   }
@@ -451,9 +459,14 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
   /// a time, spaced out), so chapters that came out are queued — on MangaDex
   /// and on extension sites alike. Runs with the new-chapter check (at most
   /// every 5 hours, or pull-to-refresh), never in a loop of its own.
-  Future<void> _refreshAutoDownloads() async {
+  Future<void> _refreshChapterLists({bool all = false}) async {
     if (!ref.mounted) return;
-    final autoIds = ref.read(autoDownloadProvider);
+    final autoIds = all
+        ? [
+            for (final e in _current)
+              if (e.status == EntryStatus.reading && !e.isPrivate) e.id
+          ]
+        : ref.read(autoDownloadProvider).toList();
     if (autoIds.isEmpty) return;
     final links = ref.read(readingLinksProvider);
     final incognito = ref.read(incognitoSourceIdsProvider);

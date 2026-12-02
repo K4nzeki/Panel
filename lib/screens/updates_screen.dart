@@ -36,6 +36,7 @@ class UpdatesScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final checking = ref.watch(updateCheckingProvider);
+    final last = ref.watch(lastUpdateCheckProvider).value;
     final entries = {
       for (final e in ref.watch(entriesProvider).value ?? const <Entry>[])
         e.id: e,
@@ -70,7 +71,9 @@ class UpdatesScreen extends ConsumerWidget {
                         ? 'Checking for new chapters…'
                         : unread > 0
                             ? '$unread new'
-                            : 'New chapters',
+                            : last == null
+                                ? 'New chapters'
+                                : 'Checked ${relativeTime(last)}',
                     style: context.text.labelLarge
                         ?.copyWith(color: c.onSurfaceVariant),
                   ),

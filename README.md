@@ -34,9 +34,7 @@ from it. The format is `MAJOR.MINOR.PATCH+BUILD`. Bump it in every release:
   Android refuses to install an update whose build number isn't higher than
   the installed one.
 
-Current: **3.3.0+25**. New: series and chapter multi-select for bulk status updates, deletion with undo, and download cleanup; in-memory Incognito series preview mode; genre and tag visualization with persistent (Main) and memory-only (Incognito) caching; genre search fallbacks for sources lacking native genre filtering; automatic deletion of downloaded chapters upon completion; and refined language filtering logic with support contact kanzeki69@gmail.com.
-
-Previous: **3.2.0+24**. New: Discover has one **Filters** sheet (genres and tags included) instead of separate Genre and Filters chips, in both Main and Incognito; sources hidden by your language filter are named as such instead of as "can’t filter by genre", and repeated source names are listed once; Incognito Discover follows your reading language.
+Current: **3.2.0+24**. New: Discover has one **Filters** sheet (genres and tags included) instead of separate Genre and Filters chips, in both Main and Incognito; sources hidden by your language filter are named as such instead of as "can’t filter by genre", and repeated source names are listed once; Incognito Discover follows your reading language.
 
 Previous: **3.1.0+23**. New: redesigned Incognito series detail bottom sheet with full entry management capabilities (cover display, inline title renaming, chapter stepper, rereads counter, new chapters tracking, auto-download, and reading links, fully isolated in Incognito mode).
 

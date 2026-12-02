@@ -1046,7 +1046,23 @@ class ChaptersNotifier extends Notifier<ChapterList> {
   /// Asks the source again (pull to refresh).
   Future<void> refresh() => _fetch(_gen);
 
-  Future<void> _fetch(int gen) async {
+  Future<void>? _inFlight;
+  int _inFlightGen = -1;
+
+  /// One request per title: a pull-to-refresh, the 5-hour check, Smart
+  /// Update and the first load share the fetch already running.
+  Future<void> _fetch(int gen) {
+    final running = _inFlight;
+    if (running != null && _inFlightGen == gen) return running;
+    _inFlightGen = gen;
+    final f = _fetchNow(gen);
+    _inFlight = f;
+    return f.whenComplete(() {
+      if (identical(_inFlight, f)) _inFlight = null;
+    });
+  }
+
+  Future<void> _fetchNow(int gen) async {
     final link = ref.read(readingLinksProvider)[entryId];
     if (link == null || !_live(gen)) return;
     state = state.copyWith(loading: true, clearError: true);
@@ -1057,6 +1073,11 @@ class ChaptersNotifier extends Notifier<ChapterList> {
       // What was known until now (the saved copy, or the last fetch): new
       // chapters are the ones it didn't have.
       final before = state.downloadedOnly ? const <ChapterInfo>[] : state.chapters;
+      // An empty answer over a known list is a glitch, not a deletion.
+      if (list.isEmpty && before.isNotEmpty) {
+        state = state.copyWith(loading: false);
+        return;
+      }
       state = ChapterList(chapters: list, fetchedAt: DateTime.now());
       _autoDownload(before, list, link);
       ref.read(onlineProvider.notifier).state = true;

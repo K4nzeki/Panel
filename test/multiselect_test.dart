@@ -1,6 +1,7 @@
 import 'dart:io';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/widgets.dart';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -37,9 +38,7 @@ DownloadedChapter dl(Directory root, String entryId, ChapterInfo c) {
 Future<(ProviderContainer, DownloadsNotifier, Directory)> setup(
     String entryId, List<ChapterInfo> chapters) async {
   TestWidgetsFlutterBinding.ensureInitialized();
-  DownloadStore.resetForTesting();
   final root = Directory.systemTemp.createTempSync('panel_dl');
-  Directory('${root.path}/Panel Downloads').createSync(recursive: true);
   addTearDown(() => root.deleteSync(recursive: true));
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .setMockMethodCallHandler(

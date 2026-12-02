@@ -153,6 +153,30 @@ void main() {
       expect(r.applied, isFalse);
     });
 
+    test('a tag-only source takes included tags in its Tags text box', () {
+      final tagOnly = <Map<Object?, Object?>>[
+        {'type': 'text', 'name': 'Artist', 'state': ''},
+        {'type': 'text', 'name': 'Tags', 'state': ''},
+      ];
+      final r = ApkSource.metadataStates(
+          tagOnly, MetadataFilter.parse(tags: 'milf, big breasts, -ntr'));
+      expect(r.states[1], 'milf, big breasts');
+      expect(r.states[0], isNull);
+      expect(r.applied, isTrue);
+      expect(r.unsupported, contains('Tags')); // the exclude is still reported
+      final one = ApkSource.filterStates(tagOnly, genre: 'Milf');
+      expect(one.genre, isTrue);
+      expect(one.states[1], 'Milf');
+    });
+
+    test('a text box that is not for tags is left alone', () {
+      final r = ApkSource.metadataStates(
+          [{'type': 'text', 'name': 'Artist', 'state': ''}],
+          MetadataFilter.parse(tags: 'milf'));
+      expect(r.applied, isFalse);
+      expect(r.unsupported, contains('Tags'));
+    });
+
     test('nested groups are searched', () {
       final nested = <Map<Object?, Object?>>[
         {
