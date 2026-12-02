@@ -5,6 +5,7 @@ import '../models/entry.dart';
 import '../state/selection.dart';
 import '../theme.dart';
 import 'common.dart';
+import 'entry_sheet.dart';
 
 /// Where a series row / card stands in multi-select for [scope] (null = the
 /// list has none). Long-press starts it, then a tap ticks or un-ticks.
@@ -16,7 +17,7 @@ import 'common.dart';
     selecting: sel.isNotEmpty,
     selected: sel.contains(id),
     toggle: () => ref.read(selectedSeriesProvider(scope).notifier).state =
-        sel.contains(id) ? ({...sel}..remove(id)) : {...sel, id},
+        sel.contains(id) ? (Set<String>.from(sel)..remove(id)) : <String>{...sel, id},
   );
 }
 

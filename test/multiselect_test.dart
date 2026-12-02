@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -36,7 +37,9 @@ DownloadedChapter dl(Directory root, String entryId, ChapterInfo c) {
 Future<(ProviderContainer, DownloadsNotifier, Directory)> setup(
     String entryId, List<ChapterInfo> chapters) async {
   TestWidgetsFlutterBinding.ensureInitialized();
+  DownloadStore.resetForTesting();
   final root = Directory.systemTemp.createTempSync('panel_dl');
+  Directory('${root.path}/Panel Downloads').createSync(recursive: true);
   addTearDown(() => root.deleteSync(recursive: true));
   TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
       .setMockMethodCallHandler(
@@ -126,7 +129,7 @@ void main() {
   group('chapter multi-select', () {
     testWidgets('Favorite: stars all, then un-stars when all are starred',
         (t) async {
-      final (c, _, _) = await t.runAsync(() => setup('e', const []))!;
+      final (c, _, _) = (await t.runAsync(() => setup('e', const [])))!;
       late WidgetRef ref;
       await t.pumpWidget(UncontrolledProviderScope(
           container: c,
@@ -146,7 +149,7 @@ void main() {
         (t) async {
       const id = '${privateEntryPrefix}abc';
       final (c, _, _) =
-          await t.runAsync(() => setup(id, chapters))!;
+          (await t.runAsync(() => setup(id, chapters)))!;
       c.read(favoriteChaptersProvider.notifier).toggle(id, 'b');
       late WidgetRef ref;
       await t.pumpWidget(UncontrolledProviderScope(
@@ -175,7 +178,7 @@ void main() {
   group('series multi-select', () {
     Future<(ProviderContainer, WidgetRef, List<Entry>)> privateList(
         WidgetTester t) async {
-      final (c, _, _) = await t.runAsync(() => setup('x', const []))!;
+      final (c, _, _) = (await t.runAsync(() => setup('x', const [])))!;
       late WidgetRef ref;
       await t.pumpWidget(UncontrolledProviderScope(
           container: c,
@@ -215,7 +218,7 @@ void main() {
     testWidgets('Delete Downloads keeps favorites and counts them', (t) async {
       final (c, ref, es) = await privateList(t);
       final id = es[0].id;
-      final (_, _, root) = await t.runAsync(() => setup(id, chapters))!;
+      final (_, _, root) = (await t.runAsync(() => setup(id, chapters)))!;
       // Seed the same container's downloads with real folders.
       c.read(downloadsProvider.notifier).state = DownloadsState(done: {
         for (final x in chapters) downloadId(id, x.key): dl(root, id, x),
@@ -258,7 +261,7 @@ void main() {
 
   group('chapter preview does not add the series', () {
     testWidgets('Main and Incognito previews stay out of every list', (t) async {
-      final (c, _, _) = await t.runAsync(() => setup('x', const []))!;
+      final (c, _, _) = (await t.runAsync(() => setup('x', const [])))!;
       final n = c.read(previewEntryProvider.notifier);
       final src = MangaDexSource(MangaDexService());
       const s = SourceSeries(key: 'k', title: 'Peek');

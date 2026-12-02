@@ -13,6 +13,7 @@ import 'package:panel/state/reader.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 Future<ProviderContainer> container() async {
+  TestWidgetsFlutterBinding.ensureInitialized();
   SharedPreferences.setMockInitialValues({});
   final prefs = await SharedPreferences.getInstance();
   final c = ProviderContainer(
@@ -123,7 +124,7 @@ void main() {
   });
 
   group('Incognito preview', () {
-    final series = const SourceSeries(key: 'abc', title: 'Preview Me');
+    const series = SourceSeries(key: 'abc', title: 'Preview Me');
 
     test('lives in memory: not in the Incognito list, not on disk', () async {
       final c = await container();
@@ -175,6 +176,7 @@ void main() {
           e.id, const ChapterInfo(key: 'c1', name: 'Ch 1', number: 1),
           page: 3);
       final saved = (await n.save())!;
+      await Future<void>.delayed(const Duration(milliseconds: 30));
       expect(isPreviewId(saved.id), isFalse);
       expect(saved.id, privateEntryId('mangadex', 'abc'));
       expect(c.read(privateEntriesProvider)[saved.id]?.title, 'Preview Me');
