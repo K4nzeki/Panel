@@ -8,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/entry.dart';
 import '../services/cover_cache.dart';
 import '../state/providers.dart';
+import '../state/reader.dart' show seriesTagsProvider;
 import '../theme.dart';
 
 /// Cover art with a tasteful placeholder (title initial on a tinted card)
@@ -215,6 +216,53 @@ class StatusBadge extends StatelessWidget {
 }
 
 /// Neutral tag (e.g. the title's type).
+/// A series' genres / tags: flat chips with a 1px border, no fill gradient.
+/// Nothing (not even a gap) when there are none.
+class GenreChips extends StatelessWidget {
+  const GenreChips(this.tags, {super.key});
+  final List<String> tags;
+
+  @override
+  Widget build(BuildContext context) {
+    if (tags.isEmpty) return const SizedBox.shrink();
+    final c = context.colors;
+    return Wrap(spacing: 6, runSpacing: 6, children: [
+      for (final t in tags)
+        DecoratedBox(
+          decoration: ShapeDecoration(
+            shape: RoundedSuperellipseBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: BorderSide(color: c.outlineVariant),
+            ),
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+            child: Text(t,
+                style: context.text.labelMedium
+                    ?.copyWith(color: c.onSurfaceVariant)),
+          ),
+        ),
+    ]);
+  }
+}
+
+/// [GenreChips] for [entryId]'s series, under a "Genres" label; empty until
+/// there is something to show.
+class SeriesTags extends ConsumerWidget {
+  const SeriesTags({super.key, required this.entryId});
+  final String entryId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tags = ref.watch(seriesTagsProvider(entryId)).value ?? const [];
+    if (tags.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      const SectionLabel('Genres'),
+      GenreChips(tags),
+    ]);
+  }
+}
+
 class TagChip extends StatelessWidget {
   const TagChip(this.label, {super.key, this.icon});
   final String label;

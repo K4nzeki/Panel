@@ -27,10 +27,21 @@ final contentLanguageProvider =
     NotifierProvider<ContentLanguageNotifier, String?>(
         ContentLanguageNotifier.new);
 
+/// Lower-cased language code with `_` as `-` (`en_GB` -> `en-gb`).
+String _code(String c) => c.trim().toLowerCase().replaceAll('_', '-');
+
 /// Whether something in [lang] should show with the [filter] language.
-/// Multi-language ("all") and unknown ones always show.
-bool matchesLanguage(String? filter, String lang) =>
-    filter == null || lang.isEmpty || lang == 'all' || lang == filter;
+/// No filter shows everything; multi-language ("all") always shows. With a
+/// filter, an untagged ([lang] empty) item does not: it can't be told apart
+/// from another language. `en` takes `en`, `en-gb`, `en-US`…; a regional
+/// filter (`en-gb`) takes only that region.
+bool matchesLanguage(String? filter, String lang) {
+  if (filter == null) return true;
+  final l = _code(lang), f = _code(filter);
+  if (l == 'all') return true;
+  if (l.isEmpty || f.isEmpty) return false;
+  return f.contains('-') ? l == f : l.split('-').first == f;
+}
 
 /// [items] split by the [filter] language: what shows, and what the filter
 /// hides. [langOf] gives an item's language. Main and Incognito Discover

@@ -306,6 +306,9 @@ class _EntrySheet extends ConsumerWidget {
           ],
         ),
 
+        // ---- Genres / tags (from the source it's read on) ----
+        SeriesTags(entryId: e.id),
+
         // ---- Source (covers + new chapters) ----
         if (e.type != EntryType.comic) ...[
           const SectionLabel('New chapters'),

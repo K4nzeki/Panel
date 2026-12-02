@@ -26,7 +26,7 @@ import '../utils/genre_index.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_card.dart' show confirmRemoveFromList, deleteWithUndo;
 import '../widgets/entry_sheet.dart' show confirm;
-import 'chapters_screen.dart' show openChapters;
+import 'chapters_screen.dart' show openChapters, openPreview;
 import 'extension_store_screen.dart' show langName;
 
 /// Names with repeats (same extension in several languages) listed once,
@@ -35,6 +35,19 @@ List<String> uniqueNames(Iterable<String> names) => [
       ...{for (final n in names) n.trim()}..remove('')
     ];
 
+/// Whether [p] leaves a source out of a list filtered by [f]'s tags: tags
+/// were asked for and it applied none of them. (A source that applied some
+/// stays, with a note about the rest.) Public for tests.
+bool dropsForTags(MetadataFilter f, BrowsePage p) =>
+    (f.tags.isNotEmpty || f.excludeTags.isNotEmpty) && !p.genreApplied;
+
+/// The text to search a source that can't filter by genre with: the first
+/// included tag plus what was typed. Null when no tag was included (only
+/// excluded ones can't be searched for). Public for tests.
+String? genreNameQuery(MetadataFilter f, String q) => f.tags.isEmpty
+    ? null
+    : [f.tags.first, if (q.trim().isNotEmpty) q.trim()].join(' ');
+
 /// The notes under Discover's heading. Sources hidden by the language
 /// filter are named apart from sources that really can't filter by genre
 /// ([noGenre]); every list is de-duplicated. [languageHidden] is only
@@ -42,6 +55,8 @@ List<String> uniqueNames(Iterable<String> names) => [
 /// Public for tests.
 List<String> browseNotes({
   Iterable<String> noGenre = const [],
+  Iterable<String> byName = const [],
+  String? tag,
   Map<String, Set<String>> partial = const {},
   Iterable<String> failed = const [],
   Iterable<String> languageHidden = const [],
@@ -56,7 +71,12 @@ List<String> browseNotes({
       'Hidden by your language filter'
           '${language == null ? '' : ' (${langName(language)})'}: '
           '${hidden.join(', ')}.',
-    if (none.isNotEmpty) 'Can’t filter by genre, left out: ${none.join(', ')}.',
+    if (none.isNotEmpty)
+      '${none.join(', ')} can’t filter by genre, so '
+          '${none.length == 1 ? 'it is' : 'they are'} left out of this list.',
+    if (uniqueNames(byName).isNotEmpty)
+      '${uniqueNames(byName).join(', ')} can’t filter by genre: showing '
+          'their title matches for “${tag ?? 'the genre'}” instead.',
     for (final e in partial.entries)
       '${e.key} can’t filter by ${e.value.join(', ')}.',
     if (bad.isNotEmpty) 'Couldn’t load: ${bad.join(', ')}.',
@@ -136,6 +156,14 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
   final Set<String> _done = {};
   final List<String> _failed = [];
   final List<String> _noGenre = [];
+
+  /// Ids of the sources that can't filter by the current tags, so a
+  /// re-run (and a switch to name search) knows them at once.
+  final Set<String> _noGenreIds = {};
+
+  /// The user chose to search those sources by the genre's name instead of
+  /// leaving them out. Reset whenever the filter changes.
+  bool _byName = false;
   int _page = 0;
   bool _hasMore = true;
   bool _loading = false;
@@ -234,6 +262,24 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
     loadMore();
   }
 
+  void _resetGenreFallback() {
+    _noGenreIds.clear();
+    _byName = false;
+  }
+
+  /// Left-out sources: search them by the genre's name instead, or leave
+  /// them out again.
+  void _setByName(bool on) {
+    _byName = on;
+    _run(_shownQuery);
+  }
+
+  void _clearGenre() {
+    _filter = _filter.copyWith(tags: const [], excludeTags: const []);
+    _resetGenreFallback();
+    _run(_shownQuery);
+  }
+
   /// Runs the current search (or list) again.
   void refresh() => _run(_shownQuery);
 
@@ -245,6 +291,23 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
       final cache =
           widget.incognitoMode ? BrowseCache.incognito : BrowseCache.standard;
       final mf = _filter;
+      final nameQ = _byName && _noGenreIds.contains(s.id)
+          ? genreNameQuery(mf, q)
+          : null;
+      if (nameQ != null) {
+        // A source with no genre filter: its title matches for the genre.
+        final nkey = BrowseCache.key(s.id, _sort.name, nameQ, null, page, 'N');
+        final np = cache.peek(nkey) ??
+            await cache
+                .dedupe(
+                    nkey,
+                    () => (s as BrowsableSource)
+                        .browse(sort: _sort, query: nameQ, page: page))
+                .timeout(_timeout);
+        cache.put(nkey, np);
+        CoverCache.useReaderSource(s, [for (final x in np.series) x.coverUrl]);
+        return (s, np, null);
+      }
       if (mf.isNotEmpty) {
         final fkey = BrowseCache.key(s.id, _sort.name, q, null, page,
             'F${mf.signature}');
@@ -323,16 +386,19 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
         if (widget.allSources) _failed.add(source.name);
         continue;
       }
-      if (_filter.isNotEmpty) {
-        final wantsTags =
-            _filter.tags.isNotEmpty || _filter.excludeTags.isNotEmpty;
-        if (wantsTags && result.unsupported.contains('Tags')) {
+      if (_byName && _noGenreIds.contains(source.id)) {
+        // Name-search results: nothing is left to filter or note per field.
+      } else if (_filter.isNotEmpty) {
+        if (dropsForTags(_filter, result)) {
           _done.add(source.id);
+          _noGenreIds.add(source.id);
           _noGenre.add(source.name);
           continue;
         }
-        final rest = result.unsupported.difference({'Tags'});
-        if (rest.isNotEmpty) _partial[source.name] = rest;
+        // Tags it applied only in part are noted; the rest as before.
+        if (result.unsupported.isNotEmpty) {
+          _partial[source.name] = result.unsupported;
+        }
       }
       if (!result.hasNextPage || result.series.isEmpty) _done.add(source.id);
       pages.add((source, result.series));
@@ -365,6 +431,7 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
     if (r == null || !mounted) return;
     _filter = r.filter;
     _sort = r.sort;
+    _resetGenreFallback();
     _run(_shownQuery);
   }
 
@@ -404,6 +471,20 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
     return '${_sort.label}$genre $where';
   }
 
+  /// What to do about sources that can't filter by genre: search them by
+  /// the genre's name (or leave them out again), or clear the genre.
+  Widget _genreActions() {
+    final canName = genreNameQuery(_filter, _shownQuery) != null;
+    return Wrap(spacing: 8, children: [
+      if (canName)
+        TextButton(
+          onPressed: () => _setByName(!_byName),
+          child: Text(_byName ? 'Leave them out' : 'Search them by name'),
+        ),
+      TextButton(onPressed: _clearGenre, child: const Text('Clear genre')),
+    ]);
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
@@ -415,8 +496,17 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
         : const <String>{};
     final single = widget.allSources ? null : _sources.firstOrNull;
     final name = single?.name ?? 'all sources';
+    final noGenre = _byName ? const <String>[] : _noGenre;
+    final byName = _byName
+        ? [
+            for (final s in _sources)
+              if (_noGenreIds.contains(s.id)) s.name
+          ]
+        : const <String>[];
     final notes = browseNotes(
-      noGenre: _noGenre,
+      noGenre: noGenre,
+      byName: byName,
+      tag: _filter.tags.firstOrNull,
       partial: _partial,
       failed: _failed,
       languageHidden: [for (final s in widget.languageHidden) s.name],
@@ -500,6 +590,7 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
                     ? null
                     : () {
                         _filter = MetadataFilter.empty;
+                        _resetGenreFallback();
                         _run(_shownQuery);
                       },
               ),
@@ -522,6 +613,7 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
                 Text(n,
                     style: context.text.labelSmall
                         ?.copyWith(color: c.onSurfaceVariant)),
+              if (_noGenreIds.isNotEmpty) _genreActions(),
             ],
           ),
         ),
@@ -537,6 +629,21 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
             message: _error!,
             action: FilledButton(
                 onPressed: refresh, child: const Text('Try again')),
+          ),
+        )
+      else if (_results.isEmpty && _noGenre.isNotEmpty && !_byName)
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: EmptyState(
+            icon: Icons.label_off_outlined,
+            title: single == null
+                ? 'No source here can filter by genre'
+                : '${single.name} can’t filter by genre',
+            message: single == null
+                ? '${uniqueNames(_noGenre).join(', ')} can’t filter by '
+                    'genre. Search them by the genre’s name, or clear it.'
+                : 'Search it by the genre’s name, or clear the genre.',
+            action: _genreActions(),
           ),
         )
       else if (_results.isEmpty)
@@ -837,6 +944,15 @@ Future<void> showSourceSeriesPreview(
         if (context.mounted) await openChapters(context, entry.id);
       }
 
+      /// Opens the chapters with nothing saved (memory only).
+      Future<void> preview() async {
+        Navigator.of(sheetContext).pop();
+        if (context.mounted) {
+          await openPreview(context, source, series, _guessType(source.lang),
+              main: !incognitoOnly);
+        }
+      }
+
       Future<void> removePrivate() async {
         ref
             .read(privateEntriesProvider.notifier)
@@ -891,6 +1007,10 @@ Future<void> showSourceSeriesPreview(
               ),
             ),
           ]),
+          if (series.tags.isNotEmpty) ...[
+            const SizedBox(height: 14),
+            GenreChips(series.tags),
+          ],
           const SizedBox(height: 20),
           if (existing != null) ...[
             Container(
@@ -960,19 +1080,33 @@ Future<void> showSourceSeriesPreview(
                 icon: const Icon(Icons.bookmark_remove_outlined),
                 label: const Text('Remove from Incognito'),
               ),
-            ] else
-            FilledButton.icon(
-              onPressed: readPrivately,
-              icon: const Icon(Icons.visibility_off_outlined),
-              label: const Text('Save & read in Incognito'),
-            ),
+            ] else ...[
+              FilledButton.tonalIcon(
+                onPressed: preview,
+                icon: const Icon(Icons.visibility_outlined),
+                label: const Text('Preview'),
+              ),
+              const SizedBox(height: 8),
+              FilledButton.icon(
+                onPressed: readPrivately,
+                icon: const Icon(Icons.visibility_off_outlined),
+                label: const Text('Save & read in Incognito'),
+              ),
+            ],
             const SizedBox(height: 6),
             Text(
-              'Saved only in Incognito — hidden from your main library and history.',
+              'Preview keeps nothing, not even where you stop. Saving keeps it only in Incognito — hidden from your main library and history.',
               textAlign: TextAlign.center,
               style: ctx.text.labelSmall?.copyWith(color: c.onSurfaceVariant),
             ),
           ] else ...[
+            // Look at the chapters first: nothing is added to your list.
+            FilledButton.tonalIcon(
+              onPressed: preview,
+              icon: const Icon(Icons.visibility_outlined),
+              label: const Text('Preview'),
+            ),
+            const SizedBox(height: 12),
             if (incognito) ...[
               FilledButton.tonalIcon(
                 onPressed: readPrivately,

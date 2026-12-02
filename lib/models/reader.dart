@@ -144,7 +144,12 @@ class SourceSeries {
     this.coverUrl,
     this.url,
     this.subtitle,
+    this.tags = const [],
   });
+
+  /// Genres / tags the source lists for it (may be empty: many don't in
+  /// their lists).
+  final List<String> tags;
 
   /// MangaDex manga id, or the series page URL on a website source.
   final String key;

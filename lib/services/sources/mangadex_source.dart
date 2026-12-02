@@ -7,6 +7,7 @@ import 'reader_source.dart';
 class MangaDexSource
     implements
         ReaderSource,
+        TagsSource,
         BrowsableSource,
         CoverSource,
         GenreSource,
@@ -179,6 +180,9 @@ class MangaDexSource
       return BrowsePage(
         [for (final m in res.manga) _series(m)],
         hasNextPage: res.hasMore,
+        genreApplied: (filter.tags.isEmpty && filter.excludeTags.isEmpty) ||
+            include.isNotEmpty ||
+            exclude.isNotEmpty,
         unsupported: {
           if (!tagsOk) 'Tags',
           if (filter.types.isNotEmpty && languages.isEmpty) 'Types',
@@ -214,11 +218,24 @@ class MangaDexSource
     }
   }
 
+  @override
+  Future<List<String>> seriesTags(String seriesKey, {String? title}) async {
+    try {
+      return (await _api.manga(seriesKey))?.tags ?? const [];
+    } catch (e) {
+      throw _wrap(e);
+    }
+  }
+
+  /// Public for tests.
+  static SourceSeries seriesOf(SourceManga m) => _series(m);
+
   static SourceSeries _series(SourceManga m) => SourceSeries(
         key: m.id,
         title: m.title,
         coverUrl: m.coverUrl,
         url: 'https://mangadex.org/title/${m.id}',
+        tags: m.tags,
         subtitle: [
           if (m.status != null) m.status!,
           if (m.year != null) '${m.year}',

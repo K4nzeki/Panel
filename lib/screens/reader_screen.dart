@@ -144,6 +144,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   late double _startOffset = widget.startOffset;
   late final ReadingLinksNotifier _links;
   late final ReadChaptersNotifier _readChapters;
+  late final DownloadsNotifier _downloads;
   AppLifecycleListener? _lifecycle;
 
   /// Layout in use; follows [readingModeProvider] (your pick, or the
@@ -255,6 +256,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     // Kept for dispose(), where ref can't be used any more.
     _links = ref.read(readingLinksProvider.notifier);
     _readChapters = ref.read(readChaptersProvider.notifier);
+    _downloads = ref.read(downloadsProvider.notifier);
     _mode = ref.read(readingModeProvider(widget.entryId));
     // Picked in reader settings (or the library loaded the title's type).
     ref.listenManual(readingModeProvider(widget.entryId),
@@ -332,6 +334,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     // Providers can't change while the tree is being torn down: save right
     // after this frame instead.
     _save(later: true);
+    if (_finishedKeys.isNotEmpty) {
+      final id = widget.entryId, keys = [..._finishedKeys];
+      Future(() => _downloads.deleteRead(id, keys: keys));
+    }
     _prefetch?.cancel();
     _cancelEdgePrefetch();
     for (final seg in _strip.all) {
@@ -664,7 +670,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   /// Adds the counted reading time to Stats (including Incognito reading).
   void _bankClock() {
     final secs = _clock.takeSeconds();
-    if (secs <= 0) return;
+    // A preview leaves no reading time behind.
+    if (secs <= 0 || isPreviewId(widget.entryId)) return;
     unawaited(LocalStore.addReadingSeconds(secs));
   }
 
@@ -834,7 +841,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     if (identical(seg, _active)) {
       _markFinished();
     } else {
-      _readChapters.finish(widget.entryId, seg.chapter);
+      _finish(seg.chapter);
     }
   }
 
@@ -1030,7 +1037,17 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     _finished = true;
     _active?.finished = true;
     _save(finished: true);
-    _readChapters.finish(widget.entryId, _chapter);
+    _finish(_chapter);
+  }
+
+  /// Chapters read to the end this visit. Their downloads go when the
+  /// reader closes (not mid-read: earlier pages may still be on screen);
+  /// favorites stay. Incognito titles too, though they keep no history.
+  final _finishedKeys = <String>{};
+
+  void _finish(ChapterInfo c) {
+    _finishedKeys.add(c.key);
+    _readChapters.finish(widget.entryId, c);
   }
 
   /// Runs [fn] now, or right after this frame if Flutter is in the middle

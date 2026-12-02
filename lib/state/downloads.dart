@@ -218,6 +218,42 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
     await DownloadStore.delete(d);
   }
 
+  /// Removes downloads of [entryId] that were read: the chapters in [keys],
+  /// plus any numbered up to [upTo]. Favorites always stay (until you
+  /// un-star and delete them). Same for Main and Incognito titles. Returns
+  /// how many were deleted.
+  Future<int> deleteRead(String entryId,
+      {Iterable<String> keys = const [], num? upTo}) async {
+    final favs =
+        ref.read(favoriteChaptersProvider)[entryId] ?? const <String>{};
+    final read = keys.toSet();
+    var n = 0;
+    for (final d in state.forEntry(entryId)) {
+      final num_ = d.chapter.number;
+      final isRead = read.contains(d.chapter.key) ||
+          (upTo != null && num_ != null && num_ <= upTo);
+      if (!isRead || favs.contains(d.chapter.key)) continue;
+      await delete(entryId, d.chapter.key);
+      n++;
+    }
+    return n;
+  }
+
+  /// Removes downloads of [entryId] except favorites. Returns how many.
+  Future<int> deleteUnlessFavorite(String entryId,
+      {bool keepFavorites = true}) async {
+    final favs = keepFavorites
+        ? ref.read(favoriteChaptersProvider)[entryId] ?? const <String>{}
+        : const <String>{};
+    var n = 0;
+    for (final d in state.forEntry(entryId)) {
+      if (favs.contains(d.chapter.key)) continue;
+      await delete(entryId, d.chapter.key);
+      n++;
+    }
+    return n;
+  }
+
   Future<void> deleteEntry(String entryId) async {
     for (final d in state.forEntry(entryId)) {
       await delete(entryId, d.chapter.key);

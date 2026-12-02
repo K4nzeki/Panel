@@ -12,6 +12,7 @@ import '../services/connectivity.dart';
 import '../services/downloads.dart' show DownloadStore;
 import '../services/extension_repo.dart' show Extension;
 import '../services/mangadex.dart';
+import '../services/series_tags.dart';
 import '../services/sources/apk_source.dart';
 import '../services/sources/mangadex_source.dart';
 import '../services/sources/reader_source.dart';
@@ -196,8 +197,10 @@ class ReadingLinksNotifier extends Notifier<Map<String, ReadingLink>> {
       next[entryId] = link;
     }
     state = next;
-    unawaited(ref.read(sharedPrefsProvider).setString(_key,
-        jsonEncode({for (final e in next.entries) e.key: e.value.toJson()})));
+    unawaited(ref.read(sharedPrefsProvider).setString(_key, jsonEncode({
+      for (final e in next.entries)
+        if (!isPreviewId(e.key)) e.key: e.value.toJson()
+    })));
   }
 
   /// Reads [entryId] from [series] on [source] from now on. Keeps the chapter
@@ -310,6 +313,16 @@ bool isIncognitoEntry(Ref ref, String entryId) {
 
 /// Ids of titles opened with "Read privately" start with this.
 const privateEntryPrefix = 'incognito:';
+
+/// A series being previewed in Incognito: held in memory only (see
+/// [PreviewEntryNotifier]), never written to disk. Still an Incognito id,
+/// so history, Stats and update checks already skip it.
+const previewEntryPrefix = '${privateEntryPrefix}preview:';
+
+bool isPreviewId(String entryId) => entryId.startsWith(previewEntryPrefix);
+
+String previewEntryId(String sourceId, String seriesKey) =>
+    '$previewEntryPrefix${base64Url.encode(utf8.encode('$sourceId\n$seriesKey'))}';
 
 /// The id a series read privately from [sourceId] gets: the same every
 /// time, so its bookmark is found again next time you read it privately.
@@ -433,6 +446,14 @@ class PrivateEntriesNotifier extends Notifier<Map<String, Entry>> {
     _persist(next);
   }
 
+  /// Puts a removed entry back (Undo).
+  void restore(Entry e) {
+    if (state.containsKey(e.id)) return;
+    final next = {...state, e.id: e};
+    state = next;
+    _persist(next);
+  }
+
   Future<void> save(Entry oldEntry, Entry newEntry) async {
     if (!state.containsKey(oldEntry.id)) return;
     final next = {...state, oldEntry.id: newEntry};
@@ -508,8 +529,140 @@ final privateEntriesProvider =
     NotifierProvider<PrivateEntriesNotifier, Map<String, Entry>>(
         PrivateEntriesNotifier.new);
 
+/// The Incognito series being previewed, if any (one at a time). Memory
+/// only: its entry lives here, its reading link (bookmark) in
+/// [readingLinksProvider] state, and neither is ever persisted. [discard]
+/// removes both; [save] is the one way to keep it.
+class PreviewEntryNotifier extends Notifier<Entry?> {
+  @override
+  Entry? build() => null;
+
+  /// Saving goes to the main list instead of Incognito (a preview started
+  /// from Main Discover). Either way nothing is added until [save].
+  bool _main = false;
+
+  Entry start(ReaderSource source, SourceSeries series, EntryType type,
+      {bool main = false}) {
+    discard();
+    _main = main;
+    final e = Entry(
+      id: previewEntryId(source.id, series.key),
+      title: series.title,
+      type: type,
+      status: EntryStatus.reading,
+      chapter: 0,
+      position: 0,
+      coverUrl: series.coverUrl,
+      author: series.subtitle,
+    );
+    ref.read(readingLinksProvider.notifier).choose(e.id, source, series);
+    state = e;
+    return e;
+  }
+
+  /// Drops the preview and everything it held (a no-op when there is none).
+  void discard() {
+    final e = state;
+    if (e == null) return;
+    state = null;
+    ref.read(readingLinksProvider.notifier).unlink(e.id);
+    ref.read(readingModesProvider.notifier).set(e.id, null);
+  }
+
+  /// The user chose to keep it: added to the list it was previewed from
+  /// (main or Incognito) with where they stopped, then the preview is
+  /// dropped. Returns the saved entry, or null.
+  Future<Entry?> save() async {
+    final e = state;
+    final link = e == null ? null : ref.read(readingLinksProvider)[e.id];
+    if (e == null || link == null) return null;
+    if (_main) {
+      final entries = ref.read(entriesProvider.notifier);
+      final dup = entries.findDuplicate(link.seriesTitle,
+          sourceId: link.sourceId,
+          seriesKey: link.seriesKey,
+          url: link.seriesUrl);
+      final added = dup ??
+          await entries.add(
+              title: link.seriesTitle,
+              type: e.type,
+              status: EntryStatus.reading,
+              coverUrl: e.coverUrl,
+              author: e.author);
+      final links = ref.read(readingLinksProvider.notifier);
+      // A title already in the list keeps its own source and progress.
+      if (dup == null) {
+        links.move(e.id, added.id);
+      } else {
+        links.unlink(e.id);
+      }
+      state = null;
+      return added;
+    }
+    final saved = ref.read(privateEntriesProvider.notifier).open(
+        ref.read(readerSourcesProvider).forLink(link),
+        SourceSeries(
+            key: link.seriesKey,
+            title: link.seriesTitle,
+            coverUrl: e.coverUrl,
+            url: link.seriesUrl,
+            subtitle: e.author),
+        e.type);
+    ref.read(readingLinksProvider.notifier).move(e.id, saved.id);
+    state = null;
+    return saved;
+  }
+}
+
+/// Tags of series you looked at, saved on the phone (Main).
+final seriesTagsStoreProvider = Provider<SeriesTagsStore>(
+    (ref) => SeriesTagsStore(ref.read(sharedPrefsProvider)));
+
+/// Same for Incognito: memory only, so nothing about what you browsed stays.
+final incognitoTagsStoreProvider =
+    Provider<SeriesTagsStore>((ref) => SeriesTagsStore());
+
+/// Genres / tags of [entryId]'s series, from the source it's read on:
+/// MangaDex's own, or what an extension lists. The last answer is kept
+/// (see [SeriesTagsStore]) and shown while offline or when a source lists
+/// none. Never throws.
+final seriesTagsProvider =
+    FutureProvider.family<List<String>, String>((ref, entryId) async {
+  final link = ref.watch(readingLinksProvider.select((m) => m[entryId]));
+  if (link == null) return const [];
+  final incognito = entryId.startsWith(privateEntryPrefix) ||
+      ref.read(incognitoSourceIdsProvider).contains(link.sourceId);
+  final store = ref.read(
+      incognito ? incognitoTagsStoreProvider : seriesTagsStoreProvider);
+  final key = '${link.sourceId}\n${link.seriesKey}';
+  final saved = store.get(key);
+  try {
+    final source = ref.read(readerSourcesProvider).forLink(link);
+    final List<String> fresh;
+    if (source is TagsSource) {
+      fresh = await (source as TagsSource)
+          .seriesTags(link.seriesKey, title: link.seriesTitle);
+    } else {
+      final hits = await source.search(link.seriesTitle);
+      fresh = hits.where((s) => s.key == link.seriesKey).firstOrNull?.tags ??
+          const [];
+    }
+    store.put(key, fresh);
+    return fresh.isEmpty ? saved : fresh;
+  } catch (_) {
+    return saved;
+  }
+});
+
+final previewEntryProvider =
+    NotifierProvider<PreviewEntryNotifier, Entry?>(PreviewEntryNotifier.new);
+
 /// [entryId] in your list, or a series being read privately.
 Entry? findEntry(WidgetRef ref, String entryId, {bool watch = false}) {
+  if (isPreviewId(entryId)) {
+    final p = watch ? ref.watch(previewEntryProvider) : ref.read(previewEntryProvider);
+    return p?.id == entryId ? p : null;
+  }
   if (entryId.startsWith(privateEntryPrefix)) {
     return watch
         ? ref.watch(privateEntriesProvider.select((m) => m[entryId]))
@@ -656,6 +809,11 @@ final favoriteChaptersProvider =
     NotifierProvider<FavoriteChaptersNotifier, Map<String, Set<String>>>(
         FavoriteChaptersNotifier.new);
 
+/// Chapter keys ticked in a title's chapter list (multi-select). Empty =
+/// not selecting. Memory only; dropped when the list closes.
+final selectedChaptersProvider =
+    StateProvider.autoDispose.family<Set<String>, String>((ref, entryId) => {});
+
 /// The chapter list of a title shows only its favorites (for this session;
 /// the app opens on the full list).
 final favoritesOnlyProvider =
@@ -696,8 +854,10 @@ class ReadingModesNotifier extends Notifier<Map<String, ReadingMode>> {
       next[entryId] = mode;
     }
     state = next;
-    unawaited(ref.read(sharedPrefsProvider).setString(_key,
-        jsonEncode({for (final e in next.entries) e.key: e.value.key})));
+    unawaited(ref.read(sharedPrefsProvider).setString(_key, jsonEncode({
+      for (final e in next.entries)
+        if (!isPreviewId(e.key)) e.key: e.value.key
+    })));
   }
 }
 
@@ -711,7 +871,9 @@ final readingModeProvider =
     Provider.family<ReadingMode, String>((ref, entryId) {
   final picked = ref.watch(readingModesProvider.select((m) => m[entryId]));
   if (picked != null) return picked;
-  final Entry? entry = entryId.startsWith(privateEntryPrefix)
+  final Entry? entry = isPreviewId(entryId)
+      ? ref.watch(previewEntryProvider)
+      : entryId.startsWith(privateEntryPrefix)
       ? ref.watch(privateEntriesProvider.select((m) => m[entryId]))
       : ref.watch(entriesProvider.select((s) => (s.value ?? const [])
           .where((e) => e.id == entryId)
@@ -869,7 +1031,10 @@ class ChaptersNotifier extends Notifier<ChapterList> {
   Future<void> _load(int gen) async {
     final link = ref.read(readingLinksProvider)[entryId];
     if (link == null || !_live(gen)) return;
-    final cached = await ChapterCache.read(link.sourceId, link.seriesKey);
+    // A preview never touches the disk cache.
+    final cached = isPreviewId(entryId)
+        ? null
+        : await ChapterCache.read(link.sourceId, link.seriesKey);
     if (!_live(gen)) return;
     if (cached != null && cached.chapters.isNotEmpty) {
       state = ChapterList(
@@ -895,7 +1060,9 @@ class ChaptersNotifier extends Notifier<ChapterList> {
       state = ChapterList(chapters: list, fetchedAt: DateTime.now());
       _autoDownload(before, list, link);
       ref.read(onlineProvider.notifier).state = true;
-      unawaited(ChapterCache.write(link.sourceId, link.seriesKey, list));
+      if (!isPreviewId(entryId)) {
+        unawaited(ChapterCache.write(link.sourceId, link.seriesKey, list));
+      }
       // More chapters out than we knew: the library shows them as new.
       double? newest;
       for (final c in list) {

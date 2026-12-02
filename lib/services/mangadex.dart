@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import 'series_tags.dart';
+
 /// A series on MangaDex.
 class SourceManga {
   const SourceManga({
@@ -12,9 +14,11 @@ class SourceManga {
     this.coverUrl,
     this.status,
     this.year,
+    this.tags = const [],
   });
 
   final String id;
+  final List<String> tags;
   final String title;
   final List<String> altTitles;
   final String? coverUrl;
@@ -31,6 +35,7 @@ class SourceManga {
         coverUrl: url,
         status: status,
         year: year,
+        tags: tags,
       );
 
   bool matchesTitle(String other) {
@@ -172,6 +177,7 @@ class MangaDexService {
       'limit': '$limit',
       'includes[]': ['cover_art'],
       'contentRating[]': _ratings,
+      'availableTranslatedLanguage[]': const [language],
       'order[relevance]': 'desc',
     });
     final data = (json['data'] as List?) ?? const [];
@@ -342,7 +348,7 @@ class MangaDexService {
         'limit': '$limit',
         'offset': '$offset',
       });
-      out.addAll(parseFeed(json));
+      out.addAll(parseFeed(json, lang: lang));
       final total = (json['total'] as num?)?.toInt() ?? 0;
       if (offset + limit >= total) break;
       await Future<void>.delayed(const Duration(milliseconds: 250));
@@ -351,12 +357,16 @@ class MangaDexService {
   }
 
   @visibleForTesting
-  static List<MangaDexChapter> parseFeed(Map<String, dynamic> json) {
+  static List<MangaDexChapter> parseFeed(Map<String, dynamic> json,
+      {String? lang}) {
     final out = <MangaDexChapter>[];
     for (final d in (json['data'] as List?) ?? const []) {
       if (d is! Map) continue;
       final a = (d['attributes'] as Map?) ?? const {};
       if (a['externalUrl'] != null) continue;
+      // The request asks for [lang] only; drop anything else (or untagged)
+      // that still comes back.
+      if (lang != null && a['translatedLanguage'] != lang) continue;
       final groups = <String>[
         for (final r in (d['relationships'] as List?) ?? const [])
           if (r is Map && r['type'] == 'scanlation_group')
@@ -456,6 +466,13 @@ class MangaDexService {
       coverUrl: cover,
       status: a['status'] as String?,
       year: (a['year'] as num?)?.toInt(),
+      tags: cleanTags([
+        for (final t in (a['tags'] as List?) ?? const [])
+          if (t is Map)
+            if (((t['attributes'] as Map?)?['name'] as Map?)?['en']
+                case final String en)
+              en,
+      ]),
     );
   }
 }

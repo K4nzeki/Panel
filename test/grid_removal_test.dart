@@ -24,12 +24,13 @@ void main() {
 
   test('list rows still swipe to delete and open the full sheet', () {
     expect(card, contains('onDismissed: (_) => deleteWithUndo(context, ref, entry)'));
-    expect(card, contains('onTap: () => showEntrySheet(context, entry.id),'));
+    expect(card, contains(': () => showEntrySheet(context, entry.id),'));
   });
 
-  test('Incognito: tap and long-press open the series menu', () {
+  test('Incognito: tap opens the series menu, long-press starts selecting', () {
     expect('showIncognitoSeriesMenu(context, entry)'.allMatches(incognito).length,
-        4); // grid card + list row, tap + long-press each
+        2); // grid card + list row
+    expect('onLongPress: sel.toggle'.allMatches(incognito).length, 2);
   });
 
   test('Incognito menu always offers Remove from list, no reading link', () {

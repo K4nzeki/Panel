@@ -11,6 +11,7 @@ import '../theme.dart';
 import '../utils/motion.dart';
 import '../utils/dates.dart';
 import 'common.dart';
+import 'series_selection.dart';
 import 'entry_sheet.dart';
 
 String chapterLabel(Entry e) {
@@ -25,19 +26,26 @@ String chapterLabel(Entry e) {
 /// opens the reader where you stopped. Swipe left → delete, after a
 /// confirmation (with Undo).
 class EntryTile extends ConsumerWidget {
-  const EntryTile({super.key, required this.entry, this.dragHandle});
+  const EntryTile(
+      {super.key, required this.entry, this.dragHandle, this.selectScope});
 
   final Entry entry;
   final Widget? dragHandle;
+
+  /// The list this sits in, for multi-select (null = none).
+  final String? selectScope;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
     final statusColor = context.statusColors.of(entry.status);
+    final sel = seriesSelection(ref, selectScope, entry.id);
 
     return Dismissible(
       key: ValueKey('dismiss-${entry.id}'),
-      direction: DismissDirection.endToStart, // swipe left only
+      direction: sel.selecting
+          ? DismissDirection.none
+          : DismissDirection.endToStart, // swipe left only
       background: _SwipeBg(
         color: c.error,
         icon: Icons.delete_outline_rounded,
@@ -55,14 +63,21 @@ class EntryTile extends ConsumerWidget {
       onDismissed: (_) => deleteWithUndo(context, ref, entry),
       // Presses in the moment a finger lands (no tap delay), springs back
       // on release; a scroll that starts on it cancels it.
-      child: TactilePress(
+      child: SelectOverlay(
+       selected: sel.selected,
+       radius: 12,
+       child: TactilePress(
        pressedScale: 0.98,
        pressedOpacity: 1.0,
        child: Card(
         clipBehavior: Clip.antiAlias,
         child: InkWell(
-          onTap: () => showEntrySheet(context, entry.id),
-          onLongPress: () => copyTitle(context, entry.title),
+          onTap: sel.selecting
+              ? sel.toggle
+              : () => showEntrySheet(context, entry.id),
+          onLongPress: selectScope != null
+              ? sel.toggle
+              : () => copyTitle(context, entry.title),
           child: Padding(
             padding: const EdgeInsets.all(10),
             child: Row(
@@ -160,6 +175,7 @@ class EntryTile extends ConsumerWidget {
           ),
         ),
        ),
+      ),
       ),
     );
   }
@@ -269,19 +285,29 @@ class _SwipeBg extends StatelessWidget {
 
 /// Grid card: big cover with title and progress over a gradient.
 class EntryGridCard extends ConsumerWidget {
-  const EntryGridCard({super.key, required this.entry});
+  const EntryGridCard({super.key, required this.entry, this.selectScope});
   final Entry entry;
+
+  /// The list this sits in, for multi-select (null = none).
+  final String? selectScope;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final statusColor = context.statusColors.of(entry.status);
-    return TactilePress(
+    final sel = seriesSelection(ref, selectScope, entry.id);
+    return SelectOverlay(
+     selected: sel.selected,
+     child: TactilePress(
      pressedScale: 0.96,
      pressedOpacity: 1.0,
      child: GestureDetector(
       // Grid: the sheet has no Delete (list view does).
-      onTap: () => showEntrySheet(context, entry.id, allowRemove: false),
-      onLongPress: () => copyTitle(context, entry.title),
+      onTap: sel.selecting
+          ? sel.toggle
+          : () => showEntrySheet(context, entry.id, allowRemove: false),
+      onLongPress: selectScope != null
+          ? sel.toggle
+          : () => copyTitle(context, entry.title),
       child: ClipRSuperellipse(
         borderRadius: BorderRadius.circular(18),
         child: AspectRatio(
@@ -359,6 +385,7 @@ class EntryGridCard extends ConsumerWidget {
         ),
         ),
       ),
+     ),
      ),
     );
   }

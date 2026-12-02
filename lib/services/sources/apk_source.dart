@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 
 import '../../models/reader.dart';
 import '../mangadex.dart' show normalizeTitle;
+import '../series_tags.dart';
 import '../../utils/metadata_filter.dart';
 import 'reader_source.dart';
 
@@ -264,18 +265,21 @@ class ApkSource
     int page = 1,
   }) async {
     final q = query.trim();
+    final wantsTags = filter.tags.isNotEmpty || filter.excludeTags.isNotEmpty;
     final r = metadataStates(await _cachedFilters(), filter, sort: sort);
     if (!r.applied && q.isEmpty) {
       // Nothing of the filter could be set: the plain popular list.
       final p = await popular(page: page);
       return BrowsePage(p.series,
           hasNextPage: p.hasNextPage && p.series.isNotEmpty,
+          genreApplied: !wantsTags,
           unsupported: r.unsupported);
     }
     final p = await searchPage(q,
         page: page, filters: r.applied || r.sortApplied ? r.states : null);
     return BrowsePage(p.series,
         hasNextPage: p.hasNextPage && p.series.isNotEmpty,
+        genreApplied: !wantsTags || r.applied,
         unsupported: r.unsupported);
   }
 
@@ -530,6 +534,7 @@ class ApkSource
       coverUrl: (j['thumbnailUrl'] as String?)?.trim().nullIfEmpty,
       url: j['webUrl'] as String?,
       subtitle: author?.trim().nullIfEmpty,
+      tags: cleanTags([if (j['genre'] case final String g) g]),
     );
   }
 

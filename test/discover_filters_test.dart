@@ -21,7 +21,7 @@ void main() {
   group('browseNotes', () {
     test('de-duplicates left-out sources', () {
       expect(browseNotes(noGenre: ['Comick', 'Comick', 'Mangago']),
-          ['Can’t filter by genre, left out: Comick, Mangago.']);
+          ['Comick, Mangago can’t filter by genre, so they are left out of this list.']);
     });
 
     test('language-hidden sources never read as "can’t filter by genre"', () {
@@ -64,10 +64,10 @@ void main() {
       expect(r.shown, langs);
       expect(r.hidden, isEmpty);
     });
-    test('keeps matching, multi-language and unknown; hides the rest', () {
+    test('keeps matching and multi-language; hides other and untagged', () {
       final r = splitByLanguage(langs, 'en', (s) => s);
-      expect(r.shown, ['en', 'all', '', 'en']);
-      expect(r.hidden, ['ja']);
+      expect(r.shown, ['en', 'all', 'en']);
+      expect(r.hidden, ['ja', '']);
     });
   });
 

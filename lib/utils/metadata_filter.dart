@@ -229,9 +229,10 @@ class MetadataFilter {
     return copyWith(tags: [...tags, tag]);
   }
 
-  MetadataFilter copyWith({List<String>? tags}) => MetadataFilter(
+  MetadataFilter copyWith({List<String>? tags, List<String>? excludeTags}) =>
+      MetadataFilter(
         tags: tags ?? this.tags,
-        excludeTags: excludeTags,
+        excludeTags: excludeTags ?? this.excludeTags,
         artists: artists,
         circles: circles,
         characters: characters,

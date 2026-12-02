@@ -106,8 +106,10 @@ class BrowsePage {
   final List<SourceSeries> series;
   final bool hasNextPage;
 
-  /// False when a genre was asked for but this source has no way to filter
-  /// by it (the list is then unfiltered, and Discover leaves it out).
+  /// False when a genre / tag was asked for but this source has no way to
+  /// filter by any of it (the list is then unfiltered, and Discover leaves
+  /// it out or, if asked, searches it by the genre's name). A source that
+  /// applied some of the tags stays true; the rest is in [unsupported].
   final bool genreApplied;
 
   /// Filter-sheet fields (`Tags`, `Artists`, `Uploaded`…) this source has
@@ -156,7 +158,8 @@ Future<BrowsePage> browseFiltered(ReaderSource s,
       sort: sort, query: query, genre: first, page: page);
   return BrowsePage(p.series,
       hasNextPage: p.hasNextPage,
-      genreApplied: p.genreApplied,
+      // Only excluded tags: a plain list can't honour them, so none applied.
+      genreApplied: first != null ? p.genreApplied : filter.excludeTags.isEmpty,
       unsupported: unsupportedFields(filter, appliedFirstTag: first != null && p.genreApplied));
 }
 
@@ -181,6 +184,11 @@ Set<String> unsupportedFields(MetadataFilter f, {bool appliedFirstTag = false}) 
 abstract interface class CoverSource {
   /// The cover of [seriesKey] (named [title] in your list), or null.
   Future<String?> seriesCover(String seriesKey, {String? title});
+}
+
+/// A source that can tell the genres / tags of one of its series.
+abstract interface class TagsSource {
+  Future<List<String>> seriesTags(String seriesKey, {String? title});
 }
 
 /// A friendly message about a source that didn't work.

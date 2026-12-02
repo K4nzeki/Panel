@@ -11,7 +11,9 @@ import '../utils/dates.dart';
 import '../widgets/add_title_sheet.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_card.dart';
+import '../state/selection.dart';
 import '../widgets/entry_sheet.dart' show showEntrySheet;
+import '../widgets/series_selection.dart';
 import '../widgets/updates_button.dart';
 
 /// Library tab (everything except To Read) and the To Read tab.
@@ -78,8 +80,17 @@ class _ListScreenState extends ConsumerState<ListScreen> {
             .fold<int>(0, (a, e) => a + e.value)
         : counts[EntryStatus.toRead] ?? 0;
 
+    final all = async.value ?? const <Entry>[];
+    pruneSelection(ref, widget.tab.name, {for (final e in all) e.id});
+    final selecting =
+        ref.watch(selectedSeriesProvider(widget.tab.name)).isNotEmpty;
+
     return Scaffold(
-      floatingActionButton: Column(
+      bottomNavigationBar: selecting
+          ? SeriesSelectionBar(
+              scope: widget.tab.name, all: all, visible: visible)
+          : null,
+      floatingActionButton: selecting ? null : Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
@@ -247,7 +258,8 @@ class _ListScreenState extends ConsumerState<ListScreen> {
           sliver: CoverGrid(
             maxExtent: 160,
             itemCount: visible.length,
-            itemBuilder: (_, i) => EntryGridCard(entry: visible[i]),
+            itemBuilder: (_, i) =>
+                EntryGridCard(entry: visible[i], selectScope: widget.tab.name),
           ),
         ),
       ];
@@ -279,6 +291,7 @@ class _ListScreenState extends ConsumerState<ListScreen> {
                 padding: const EdgeInsets.only(bottom: 10),
                 child: EntryTile(
                   entry: e,
+                  selectScope: widget.tab.name,
                   dragHandle: ReorderableDragStartListener(
                     index: i,
                     child: Padding(
@@ -303,7 +316,7 @@ class _ListScreenState extends ConsumerState<ListScreen> {
           itemBuilder: (_, i) => Padding(
             key: ValueKey(visible[i].id),
             padding: const EdgeInsets.only(bottom: 10),
-            child: EntryTile(entry: visible[i]),
+            child: EntryTile(entry: visible[i], selectScope: widget.tab.name),
           ),
         ),
       ),

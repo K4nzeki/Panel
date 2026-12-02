@@ -8,6 +8,7 @@ import '../models/entry.dart';
 import '../models/reader.dart';
 import '../services/downloads.dart';
 import '../services/mangadex.dart';
+import '../services/sources/reader_source.dart' show ReaderSource;
 import '../services/sources/mangadex_source.dart';
 import '../state/downloads.dart';
 import '../state/extensions.dart' show incognitoSourceIdsProvider;
@@ -57,6 +58,26 @@ Future<void> resumeReading(BuildContext context, WidgetRef ref, Entry entry) asy
 Future<void> openChapters(BuildContext context, String entryId) =>
     Navigator.of(context).push(MaterialPageRoute<void>(
         builder: (_) => ChaptersScreen(entryId: entryId)));
+
+/// Previews [series] from Discover: opens its chapters without adding it to
+/// any list ([main]: the main list, else Incognito's; that is where Save on
+/// the banner puts it). Leaving the chapters screen drops the preview unless it
+/// was saved from the banner. Needs the Incognito stand-in only in memory
+/// (see [PreviewEntryNotifier]).
+Future<void> openPreview(BuildContext context, ReaderSource source,
+    SourceSeries series, EntryType type,
+    {bool main = false}) async {
+  // The caller's own ref may be gone by the time the screen closes.
+  final container = ProviderScope.containerOf(context);
+  final notifier = container.read(previewEntryProvider.notifier);
+  final e = notifier.start(source, series, type, main: main);
+  try {
+    await openChapters(context, e.id);
+  } finally {
+    // Only drops it if it is still this preview (a save clears it first).
+    if (container.read(previewEntryProvider)?.id == e.id) notifier.discard();
+  }
+}
 
 /// Opens the reader at [order][index], on [page] and [offset] (0..1 down
 /// that page) — the exact spot you stopped at when resuming.
@@ -205,6 +226,7 @@ class _ChaptersBody extends ConsumerWidget {
         ref.watch(autoDownloadProvider.select((s) => s.contains(entry.id)));
     // Read privately (Discover, Incognito extension): not in your list.
     final private = entry.id.startsWith(privateEntryPrefix);
+    final preview = isPreviewId(entry.id);
     final incognito = private ||
         ref.watch(incognitoSourceIdsProvider.select((s) => s.contains(link.sourceId)));
 
@@ -240,8 +262,87 @@ class _ChaptersBody extends ConsumerWidget {
       }
     }
 
-    return Scaffold(
-      appBar: AppBar(
+    // ---- Multi-select ----
+    final selected = ref.watch(selectedChaptersProvider(entry.id));
+    final selecting = selected.isNotEmpty && !preview;
+    final picked = [
+      for (final ch in shown)
+        if (selected.contains(ch.key)) ch,
+    ];
+    void clearSelection() =>
+        ref.read(selectedChaptersProvider(entry.id).notifier).state = {};
+    final selectionBar = AppBar(
+      leading: IconButton(
+          tooltip: 'Cancel',
+          onPressed: clearSelection,
+          icon: const Icon(Icons.close_rounded)),
+      title: Text('${picked.length} selected'),
+      actions: [
+        IconButton(
+          tooltip: 'Select all',
+          onPressed: () => ref
+              .read(selectedChaptersProvider(entry.id).notifier)
+              .state = {for (final ch in shown) ch.key},
+          icon: const Icon(Icons.select_all_rounded),
+        ),
+        IconButton(
+          tooltip: 'Favorite',
+          onPressed: () {
+            favoriteChapters(ref, entry.id, picked);
+            clearSelection();
+          },
+          icon: const Icon(Icons.star_outline_rounded),
+        ),
+        IconButton(
+          tooltip: 'Mark as read',
+          onPressed: () async {
+            final n = await markChaptersRead(ref, entry.id, picked);
+            clearSelection();
+            if (context.mounted) {
+              showSnack(context, n == 0
+                  ? 'Marked as read'
+                  : 'Marked as read · $n download${n == 1 ? '' : 's'} removed');
+            }
+          },
+          icon: const Icon(Icons.done_all_rounded),
+        ),
+        IconButton(
+          tooltip: 'Delete downloads',
+          onPressed: () async {
+            final have = [
+              for (final ch in picked)
+                if (ref.read(downloadsProvider).find(entry.id, ch.key) != null)
+                  ch.key,
+            ];
+            if (have.isEmpty) {
+              showSnack(context, 'None of these are downloaded');
+              return;
+            }
+            final ok = await confirm(context,
+                title: 'Delete ${have.length} download${have.length == 1 ? '' : 's'}?',
+                message: 'They are removed from this phone, favorites '
+                    'included. The chapters stay in the list.',
+                action: 'Delete',
+                destructive: true);
+            if (ok != true) return;
+            final dl = ref.read(downloadsProvider.notifier);
+            for (final k in have) {
+              await dl.delete(entry.id, k);
+            }
+            clearSelection();
+          },
+          icon: const Icon(Icons.delete_outline_rounded),
+        ),
+      ],
+    );
+
+    return PopScope(
+      canPop: !selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) clearSelection();
+      },
+      child: Scaffold(
+      appBar: selecting ? selectionBar : AppBar(
         title: Text(entry.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
           PopupMenuButton<String>(
@@ -279,7 +380,7 @@ class _ChaptersBody extends ConsumerWidget {
               }
             },
             itemBuilder: (_) => [
-              if (DownloadStore.supported) ...[
+              if (DownloadStore.supported && !preview) ...[
                 PopupMenuItem(
                     value: 'unread',
                     enabled: unread.isNotEmpty,
@@ -299,14 +400,15 @@ class _ChaptersBody extends ConsumerWidget {
                       child: const Text('Auto-download new chapters')),
                 const PopupMenuDivider(),
               ],
-              const PopupMenuItem(value: 'source', child: Text('Change source')),
+              if (!preview)
+                const PopupMenuItem(value: 'source', child: Text('Change source')),
               if (link.seriesUrl != null)
                 const PopupMenuItem(value: 'web', child: Text('Open in browser')),
             ],
           ),
         ],
       ),
-      floatingActionButton: shown.isEmpty
+      floatingActionButton: shown.isEmpty || selecting
           ? null
           : FloatingActionButton.extended(
               onPressed: () => resumeReading(context, ref, entry),
@@ -342,7 +444,26 @@ class _ChaptersBody extends ConsumerWidget {
                 ),
               ),
             ),
-            if (incognito)
+            if (preview)
+              SliverToBoxAdapter(
+                child: _Banner(
+                  icon: Icons.visibility_outlined,
+                  text: 'Preview: nothing is saved, not even where you stop. '
+                      'Leaving drops it.',
+                  action: TextButton(
+                    onPressed: () async {
+                      final nav = Navigator.of(context);
+                      final saved =
+                          await ref.read(previewEntryProvider.notifier).save();
+                      if (saved == null) return;
+                      nav.pushReplacement(MaterialPageRoute<void>(
+                          builder: (_) => ChaptersScreen(entryId: saved.id)));
+                    },
+                    child: const Text('Save'),
+                  ),
+                ),
+              )
+            else if (incognito)
               SliverToBoxAdapter(
                 child: _Banner(
                   icon: Icons.visibility_off_outlined,
@@ -468,8 +589,31 @@ class _ChaptersBody extends ConsumerWidget {
           ],
         ),
       ),
+    ),
     );
   }
+}
+
+/// Stars [chapters], or un-stars them all when they are all starred.
+void favoriteChapters(WidgetRef ref, String entryId, List<ChapterInfo> chapters) {
+  final favs = ref.read(favoriteChaptersProvider.notifier);
+  final allOn = chapters.every((c) => favs.isFavorite(entryId, c.key));
+  for (final c in chapters) {
+    if (favs.isFavorite(entryId, c.key) == allOn) favs.toggle(entryId, c.key);
+  }
+}
+
+/// Marks [chapters] read, then removes their downloads (favorites stay).
+/// Returns how many downloads were removed.
+Future<int> markChaptersRead(
+    WidgetRef ref, String entryId, List<ChapterInfo> chapters) async {
+  final read = ref.read(readChaptersProvider.notifier);
+  for (final c in chapters) {
+    read.finish(entryId, c);
+  }
+  return ref
+      .read(downloadsProvider.notifier)
+      .deleteRead(entryId, keys: [for (final c in chapters) c.key]);
 }
 
 class _ScanlatorFilter extends ConsumerWidget {
@@ -570,6 +714,13 @@ class _ChapterTile extends ConsumerWidget {
     final finished = ref.watch(readChaptersProvider
         .select((m) => m[entry.id]?.contains(chapter.key) ?? false));
     final read = (n != null && n <= entry.chapter) || finished;
+    final selectedKeys = ref.watch(selectedChaptersProvider(entry.id));
+    final selected = selectedKeys.contains(chapter.key);
+    void toggleSelect() => ref
+        .read(selectedChaptersProvider(entry.id).notifier)
+        .state = selected
+            ? ({...selectedKeys}..remove(chapter.key))
+            : {...selectedKeys, chapter.key};
     final isLast = link.lastChapterKey == chapter.key;
     final favorite = ref.watch(favoriteChaptersProvider
         .select((m) => m[entry.id]?.contains(chapter.key) ?? false));
@@ -601,8 +752,10 @@ class _ChapterTile extends ConsumerWidget {
           offset: resume ? link.lastPageOffset : 0);
     }
 
+    // A preview saves nothing: no downloads, favorites or chapter menu.
+    final preview = isPreviewId(entry.id);
     final Widget trailing;
-    if (!DownloadStore.supported) {
+    if (!DownloadStore.supported || preview) {
       trailing = const SizedBox.shrink();
     } else if (downloaded) {
       trailing = IconButton(
@@ -653,7 +806,9 @@ class _ChapterTile extends ConsumerWidget {
       );
     }
 
-    final star = IconButton(
+    final star = preview
+        ? const SizedBox.shrink()
+        : IconButton(
       tooltip: favorite ? 'Remove from favorites' : 'Add to favorites',
       visualDensity: VisualDensity.compact,
       onPressed: () => ref
@@ -672,9 +827,16 @@ class _ChapterTile extends ConsumerWidget {
     ].join(' · ');
 
     return ListTile(
-      onTap: open,
-      onLongPress: () => _menu(context, ref, read),
-      leading: isLast
+      selected: selected,
+      onTap: selectedKeys.isNotEmpty ? toggleSelect : open,
+      onLongPress: preview
+          ? null
+          : selectedKeys.isNotEmpty
+              ? toggleSelect
+              : () => _menu(context, ref, read, toggleSelect),
+      leading: selected
+          ? Icon(Icons.check_circle_rounded, color: c.primary)
+          : isLast
           ? Icon(Icons.bookmark_rounded, color: c.primary)
           : Icon(read ? Icons.check_circle_rounded : Icons.circle_outlined,
               size: 20, color: read ? c.onSurfaceVariant : c.outline),
@@ -695,7 +857,8 @@ class _ChapterTile extends ConsumerWidget {
     );
   }
 
-  void _menu(BuildContext context, WidgetRef ref, bool read) {
+  void _menu(BuildContext context, WidgetRef ref, bool read,
+      VoidCallback select) {
     final n = chapter.number;
     final entries = ref.read(entriesProvider.notifier);
     showModalBottomSheet<void>(
@@ -704,6 +867,14 @@ class _ChapterTile extends ConsumerWidget {
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           ListTile(title: Text(chapter.name, maxLines: 2)),
+          ListTile(
+            leading: const Icon(Icons.checklist_rounded),
+            title: const Text('Select'),
+            onTap: () {
+              Navigator.pop(ctx);
+              select();
+            },
+          ),
           Consumer(builder: (_, ref, _) {
             final fav = ref.watch(favoriteChaptersProvider
                 .select((m) => m[entry.id]?.contains(chapter.key) ?? false));
@@ -726,6 +897,10 @@ class _ChapterTile extends ConsumerWidget {
               onTap: () {
                 Navigator.pop(ctx);
                 entries.setChapter(entry, n.floor());
+                // Read now: its download (and earlier ones) go, favorites stay.
+                unawaited(ref
+                    .read(downloadsProvider.notifier)
+                    .deleteRead(entry.id, upTo: n.floor()));
               },
             ),
           if (n != null && read)

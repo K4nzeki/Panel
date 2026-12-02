@@ -250,7 +250,7 @@ void main() {
       'data': [
         {
           'id': 'a',
-          'attributes': {'chapter': '5', 'title': 'Gate', 'publishAt': '2026-11-01T00:00:00+00:00'},
+          'attributes': {'chapter': '5', 'title': 'Gate', 'translatedLanguage': 'en', 'publishAt': '2026-11-01T00:00:00+00:00'},
           'relationships': [
             {'type': 'scanlation_group', 'attributes': {'name': 'Asura'}},
           ],
@@ -264,6 +264,19 @@ void main() {
     });
     expect(list.single.id, 'a');
     expect(list.single.group, 'Asura');
+  });
+
+  test('MangaDex feed keeps only the asked language', () {
+    Map<String, dynamic> ch(String id, String? lang) => {
+          'id': id,
+          'attributes': {'chapter': '1', if (lang != null) 'translatedLanguage': lang},
+          'relationships': const [],
+        };
+    final json = {
+      'data': [ch('en1', 'en'), ch('fr1', 'fr'), ch('en-gb', 'en-gb'), ch('none', null)],
+    };
+    expect(MangaDexService.parseFeed(json, lang: 'en').map((c) => c.id), ['en1']);
+    expect(MangaDexService.parseFeed(json).length, 4); // no language asked
   });
 
   test('background patches apply on top of an entry', () {
