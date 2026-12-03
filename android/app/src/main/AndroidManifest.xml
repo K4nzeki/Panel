@@ -22,6 +22,7 @@
     <uses-permission android:name="android.permission.USE_FINGERPRINT"/>
     <application
         android:enableOnBackInvokedCallback="true"
+        tools:targetApi="33"
         android:label="Panel"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

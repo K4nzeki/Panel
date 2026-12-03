@@ -11,6 +11,9 @@ flutter analyze
 flutter test
 flutter build apk --release
 
+VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)
+cp build/app/outputs/flutter-apk/app-release.apk "build/app/outputs/flutter-apk/Panel-${VERSION}.apk"
+
 echo
 echo "Done. Upload this file to the GitHub release:"
 ls build/app/outputs/flutter-apk/Panel-*.apk
