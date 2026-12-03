@@ -22,7 +22,9 @@ from it. The format is `MAJOR.MINOR.PATCH+BUILD`. Bump it in every release:
   Android refuses to install an update whose build number isn't higher than
   the installed one.
 
-Current: **3.3.3+29**. New: Apple-style navigation chrome with hairline top borders, UI motion and theme enhancements (`Panel-all.patch`), frosted glass reader bars, non-blocking chapter loading, tactile press effects, bug fixes for download directory existence checks, AppLifecycleListener safety in widget tests, and entry sheet title casing.
+Current: **3.4.0+30**. New: Apple-inspired dark/light theme tokens, optical typography and tabular numbers, reduced-motion support across motion primitives and reader HUD, `ValueNotifier`-driven `ReaderZoom`, edge-to-edge system bars and launch backgrounds on Android and iOS, squircle surfaces, `TactilePress` micro-interactions, and safe-area sheet padding.
+
+Previous: **3.3.3+29**. New: Apple-style navigation chrome with hairline top borders, UI motion and theme enhancements (`Panel-all.patch`), frosted glass reader bars, non-blocking chapter loading, tactile press effects, bug fixes for download directory existence checks, AppLifecycleListener safety in widget tests, and entry sheet title casing.
 
 Previous: **3.2.0+24**. New: Discover has one **Filters** sheet (genres and tags included) instead of separate Genre and Filters chips, in both Main and Incognito; sources hidden by your language filter are named as such instead of as "can’t filter by genre", and repeated source names are listed once; Incognito Discover follows your reading language.
 

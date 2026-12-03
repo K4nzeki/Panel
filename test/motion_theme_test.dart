@@ -116,7 +116,9 @@ void main() {
 
       await tester.pumpWidget(wrap(false));
       final g = await tester.startGesture(tester.getCenter(find.text('Tap')));
-      await tester.pump(const Duration(milliseconds: 80));
+      // Frame 1 starts the ticker at elapsed=0; frame 2 advances the spring.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
       final downTransform = tester.widget<Transform>(find.descendant(
         of: find.byType(TactilePress),
         matching: find.byType(Transform),

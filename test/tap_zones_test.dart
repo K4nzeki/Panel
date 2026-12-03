@@ -123,7 +123,7 @@ void main() {
                 visible: true,
                 onDismiss: () => dismissed++,
                 config: const TapZoneGridConfig(
-                  preset: TapZones.lShape,
+                  preset: TapZones.sides,
                   isRtl: true,
                 ),
               ),
@@ -132,9 +132,13 @@ void main() {
         ),
       );
 
-      // L-shape defaults: 3 Next, 3 Prev.
+      // Left-and-right with RTL flipped: 3 Next on left, 3 Prev on right.
       expect(find.text('Next'), findsNWidgets(3));
       expect(find.text('Prev'), findsNWidgets(3));
+      expect(
+        tester.getTopLeft(find.text('Next').first).dx,
+        lessThan(tester.getTopLeft(find.text('Prev').first).dx),
+      );
 
       await tester.tapAt(const Offset(50, 50));
       await tester.pump();

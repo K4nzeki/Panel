@@ -314,14 +314,13 @@ class _Dropdown extends StatelessWidget {
     final c = context.colors;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
-      child: DecoratedBox(
-        decoration: ShapeDecoration(
-          color: c.surfaceContainerLow,
-          shape: AppMotion.squircle(
-            14,
-            side: BorderSide(color: c.outlineVariant),
-          ),
+      child: Material(
+        color: c.surfaceContainerLow,
+        shape: AppMotion.squircle(
+          14,
+          side: BorderSide(color: c.outlineVariant),
         ),
+        clipBehavior: Clip.antiAlias,
         child: Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
           child: ExpansionTile(
