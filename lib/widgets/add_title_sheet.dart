@@ -196,7 +196,13 @@ class _AddTitleSheetState extends ConsumerState<_AddTitleSheet> {
                 )
               : ListView(
                   controller: widget.controller,
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                  padding: EdgeInsets.fromLTRB(
+                      20,
+                      0,
+                      20,
+                      24 +
+                          MediaQuery.viewInsetsOf(context).bottom +
+                          MediaQuery.paddingOf(context).bottom),
                   children: [
                     if (_loading)
                       const SkeletonList(count: 5, hasCover: true)
@@ -277,9 +283,11 @@ class ResultTile extends StatelessWidget {
       if (r.totalChapters != null) '${r.totalChapters} ch',
       if (r.publicationStatus != null) r.publicationStatus!,
     ].join(' · ');
-    return Card(
+    final card = Card(
       clipBehavior: Clip.antiAlias,
       child: InkWell(
+        splashFactory: onTap != null ? NoSplash.splashFactory : null,
+        highlightColor: onTap != null ? Colors.transparent : null,
         onTap: onTap,
         child: Padding(
           padding: const EdgeInsets.all(10),
@@ -306,7 +314,8 @@ class ResultTile extends StatelessWidget {
                     const SizedBox(height: 4),
                     Text(meta,
                         style: context.text.labelSmall
-                            ?.copyWith(color: c.onSurfaceVariant)),
+                            ?.copyWith(color: c.onSurfaceVariant)
+                            .tabular),
                   ],
                 ),
               ),
@@ -323,6 +332,9 @@ class ResultTile extends StatelessWidget {
         ),
       ),
     );
+    return onTap != null
+        ? TactilePress(pressedScale: 0.985, child: card)
+        : card;
   }
 }
 
@@ -405,7 +417,12 @@ class _ManualFormState extends ConsumerState<_ManualForm> {
       child: ListView(
         controller: widget.controller,
         padding: EdgeInsets.fromLTRB(
-            20, 0, 20, 24 + MediaQuery.viewInsetsOf(context).bottom),
+            20,
+            0,
+            20,
+            24 +
+                MediaQuery.viewInsetsOf(context).bottom +
+                MediaQuery.paddingOf(context).bottom),
         children: [
           TextFormField(
             controller: _title,

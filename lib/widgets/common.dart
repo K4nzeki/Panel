@@ -315,8 +315,8 @@ class ThinProgress extends StatelessWidget {
       radius: 2.5,
       child: TweenAnimationBuilder<double>(
         tween: Tween<double>(begin: 0, end: v),
-        duration: const Duration(milliseconds: 400),
-        curve: Curves.easeOutCubic,
+        duration: AppMotion.dur(context, const Duration(milliseconds: 400)),
+        curve: AppMotion.ease,
         builder: (_, val, _) => LinearProgressIndicator(
           value: val,
           minHeight: 5,
@@ -353,13 +353,16 @@ class EmptyState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 76,
-              height: 76,
-              decoration: BoxDecoration(
-                color: c.primary.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(24),
+              width: 72,
+              height: 72,
+              decoration: ShapeDecoration(
+                color: c.primary.withValues(alpha: 0.10),
+                shape: AppMotion.squircle(
+                  22,
+                  side: BorderSide(color: c.outlineVariant),
+                ),
               ),
-              child: Icon(icon, size: 36, color: c.primary),
+              child: Icon(icon, size: 32, color: c.primary),
             ),
             const SizedBox(height: 20),
             Text(title,
@@ -372,7 +375,7 @@ class EmptyState extends StatelessWidget {
               textAlign: TextAlign.center,
             ),
             if (action != null) ...[
-              const SizedBox(height: 20),
+              const SizedBox(height: 24),
               action!,
             ],
           ],
@@ -382,7 +385,7 @@ class EmptyState extends StatelessWidget {
   }
 }
 
-/// Section header used on Stats / Profile.
+/// Section header used on Stats / Profile / Title sheet.
 class SectionLabel extends StatelessWidget {
   const SectionLabel(this.text, {super.key, this.trailing});
   final String text;
@@ -390,16 +393,14 @@ class SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 20, 4, 10),
+        padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),
         child: Row(
           children: [
             Expanded(
               child: Text(
-                text.toUpperCase(),
-                style: context.text.labelMedium?.copyWith(
+                text,
+                style: context.text.titleSmall?.copyWith(
                   color: context.colors.onSurfaceVariant,
-                  letterSpacing: 0.8,
-                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -522,17 +523,19 @@ class SkeletonBox extends StatelessWidget {
     final c = context.colors;
     return AnimatedBuilder(
       animation: pulse.animation,
-      builder: (_, _) => Container(
+      builder: (_, _) => SizedBox(
         width: width,
         height: height,
-        decoration: ShapeDecoration(
-          color: Color.lerp(
-            c.surfaceContainerLow,
-            c.surfaceContainerHigh,
-            pulse.animation.value,
-          ),
-          shape: RoundedSuperellipseBorder(
-            borderRadius: BorderRadius.circular(radius),
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: Color.lerp(
+              c.surfaceContainerLow,
+              c.surfaceContainerHigh,
+              pulse.animation.value,
+            ),
+            shape: RoundedSuperellipseBorder(
+              borderRadius: BorderRadius.circular(radius),
+            ),
           ),
         ),
       ),
@@ -731,6 +734,16 @@ class CoverCardFrame extends StatelessWidget {
             ),
           ),
           ...children,
+          IgnorePointer(
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                shape: RoundedSuperellipseBorder(
+                  borderRadius: BorderRadius.circular(18),
+                  side: BorderSide(color: Colors.white.withValues(alpha: 0.10)),
+                ),
+              ),
+            ),
+          ),
         ]),
       ),
     );

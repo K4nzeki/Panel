@@ -80,7 +80,12 @@ class _EntrySheet extends ConsumerWidget {
     return ListView(
       controller: controller,
       padding: EdgeInsets.fromLTRB(
-          20, 0, 20, 24 + MediaQuery.viewInsetsOf(context).bottom),
+          20,
+          0,
+          20,
+          24 +
+              MediaQuery.viewInsetsOf(context).bottom +
+              MediaQuery.paddingOf(context).bottom),
       children: [
         // ---- Header ----
         Row(
@@ -158,10 +163,12 @@ class _EntrySheet extends ConsumerWidget {
         const SizedBox(height: 16),
         Container(
           padding: const EdgeInsets.all(16),
-          decoration: BoxDecoration(
+          decoration: ShapeDecoration(
             color: c.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(20),
-            border: Border.all(color: c.outlineVariant.withValues(alpha: 0.6)),
+            shape: AppMotion.squircle(
+              20,
+              side: BorderSide(color: c.outlineVariant),
+            ),
           ),
           child: Column(
             children: [
@@ -184,23 +191,28 @@ class _EntrySheet extends ConsumerWidget {
                       }),
                       child: Column(
                         children: [
-                          Text('CHAPTER',
-                              style: context.text.labelSmall?.copyWith(
-                                  color: c.onSurfaceVariant,
-                                  letterSpacing: 1.2)),
+                          Text('Chapter',
+                              style: context.text.labelMedium
+                                  ?.copyWith(color: c.onSurfaceVariant)),
                           AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 180),
-                            transitionBuilder: (child, anim) => ScaleTransition(
-                                scale: anim, child: child),
+                            duration: AppMotion.fadeDur(context),
+                            switchInCurve: AppMotion.ease,
+                            transitionBuilder: (child, anim) => FadeTransition(
+                              opacity: anim,
+                              child: AppMotion.reduceMotion(context)
+                                  ? child
+                                  : ScaleTransition(
+                                      scale: Tween<double>(begin: 0.92, end: 1)
+                                          .animate(anim),
+                                      child: child,
+                                    ),
+                            ),
                             child: Text(
                               '${e.chapter}',
                               key: ValueKey(e.chapter),
                               style: context.text.displaySmall?.copyWith(
                                 fontWeight: FontWeight.w800,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures()
-                                ],
-                              ),
+                              ).tabular,
                             ),
                           ),
                           Text(
@@ -208,7 +220,8 @@ class _EntrySheet extends ConsumerWidget {
                                 ? 'of ${e.knownChapters}'
                                 : 'tap to set',
                             style: context.text.labelMedium
-                                ?.copyWith(color: c.onSurfaceVariant),
+                                ?.copyWith(color: c.onSurfaceVariant)
+                                .tabular,
                           ),
                         ],
                       ),
@@ -296,7 +309,7 @@ class _EntrySheet extends ConsumerWidget {
               width: 56,
               child: Text('${e.reread}',
                   textAlign: TextAlign.center,
-                  style: context.text.titleLarge),
+                  style: context.text.titleLarge?.tabular),
             ),
             RoundIconButton(
               icon: Icons.add_rounded,
@@ -652,7 +665,8 @@ class _SourcePickerState extends ConsumerState<_SourcePicker> {
               }
               return ListView.builder(
                 controller: widget.controller,
-                padding: const EdgeInsets.fromLTRB(12, 0, 12, 24),
+                padding: EdgeInsets.fromLTRB(
+                    12, 0, 12, 24 + MediaQuery.paddingOf(context).bottom),
                 itemCount: list.length,
                 itemBuilder: (context, i) {
                   final m = list[i];
@@ -714,32 +728,40 @@ class _StatusChoice extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = context.statusColors.of(status);
     final c = context.colors;
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 160),
-      decoration: BoxDecoration(
-        color: selected ? color.withValues(alpha: 0.16) : c.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: selected ? color : c.outlineVariant,
-          width: selected ? 1.6 : 1,
-        ),
-      ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          child: Row(mainAxisSize: MainAxisSize.min, children: [
-            Container(
-              width: 8,
-              height: 8,
-              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+    return TactilePress(
+      pressedScale: 0.96,
+      child: AnimatedContainer(
+        duration: AppMotion.fadeDur(context),
+        curve: AppMotion.ease,
+        decoration: ShapeDecoration(
+          color: selected ? color.withValues(alpha: 0.14) : c.surfaceContainerLow,
+          shape: AppMotion.squircle(
+            14,
+            side: BorderSide(
+              color: selected ? color : c.outlineVariant,
+              width: selected ? 1.5 : 1,
             ),
-            const SizedBox(width: 8),
-            Text(status.label,
-                style: context.text.labelLarge?.copyWith(
-                    color: selected ? color : c.onSurface)),
-          ]),
+          ),
+        ),
+        child: InkWell(
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              Container(
+                width: 8,
+                height: 8,
+                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              ),
+              const SizedBox(width: 8),
+              Text(status.label,
+                  style: context.text.labelLarge?.copyWith(
+                      color: selected ? color : c.onSurface)),
+            ]),
+          ),
         ),
       ),
     );
@@ -760,22 +782,28 @@ class RoundIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final size = small ? 40.0 : 56.0;
-    return Material(
-      color: c.surfaceContainerHigh,
-      shape: const CircleBorder(),
-      child: InkWell(
-        customBorder: const CircleBorder(),
-        onTap: onTap,
-        child: SizedBox(
-          width: size,
-          height: size,
-          child: Icon(
-            icon,
-            size: small ? 20 : 28,
-            color: onTap == null
-                ? c.onSurface.withValues(alpha: 0.3)
-                : c.onSurface,
+    final size = small ? 44.0 : 56.0;
+    return TactilePress(
+      enabled: onTap != null,
+      pressedScale: 0.92,
+      child: Material(
+        color: c.surfaceContainerHigh,
+        shape: const CircleBorder(),
+        child: InkWell(
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Icon(
+              icon,
+              size: small ? 20 : 28,
+              color: onTap == null
+                  ? c.onSurface.withValues(alpha: 0.3)
+                  : c.onSurface,
+            ),
           ),
         ),
       ),

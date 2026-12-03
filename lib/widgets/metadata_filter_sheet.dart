@@ -180,7 +180,6 @@ class _FilterSheetState extends State<_FilterSheet> {
           labelText: label,
           hintText: hint,
           errorText: error,
-          border: const OutlineInputBorder(),
         ),
       ),
     );
@@ -234,7 +233,8 @@ class _FilterSheetState extends State<_FilterSheet> {
           ),
           Flexible(
             child: ListView(
-              padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+              padding: EdgeInsets.fromLTRB(
+                  20, 0, 20, 24 + MediaQuery.paddingOf(context).bottom),
               shrinkWrap: true,
               children: [
                 _Dropdown(
@@ -315,9 +315,12 @@ class _Dropdown extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border.all(color: c.outlineVariant),
-          borderRadius: BorderRadius.circular(12),
+        decoration: ShapeDecoration(
+          color: c.surfaceContainerLow,
+          shape: AppMotion.squircle(
+            14,
+            side: BorderSide(color: c.outlineVariant),
+          ),
         ),
         child: Theme(
           data: Theme.of(context).copyWith(dividerColor: Colors.transparent),

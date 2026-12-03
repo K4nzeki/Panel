@@ -531,7 +531,8 @@ class _ChaptersBody extends ConsumerWidget {
                               : Icons.star_outline_rounded,
                           size: 18,
                           color: favoritesOnly ? c.primary : null),
-                      label: Text('Favorites  ${favorites.length}'),
+                      label: Text('Favorites  ${favorites.length}',
+                          style: const TextStyle().tabular),
                       tooltip: 'Show only favorite chapters',
                       selected: favoritesOnly,
                       showCheckmark: false,
@@ -680,7 +681,8 @@ class _ScanlatorFilter extends ConsumerWidget {
                   // Long-press: only this group.
                   onLongPress: () => notifier.setScanlators(entryId, {g}),
                   child: FilterChip(
-                    label: Text('$g  ${counts[g]}'),
+                    label: Text('$g  ${counts[g]}',
+                        style: const TextStyle().tabular),
                     selected: on(g),
                     onSelected: (_) => toggle(g),
                   ),
@@ -838,6 +840,7 @@ class _ChapterTile extends ConsumerWidget {
     ].join(' · ');
 
     return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
       selected: selected,
       onTap: selectedKeys.isNotEmpty ? toggleSelect : open,
       onLongPress: preview
@@ -860,7 +863,14 @@ class _ChapterTile extends ConsumerWidget {
           fontWeight: isLast ? FontWeight.w700 : null,
         ).tabular,
       ),
-      subtitle: sub.isEmpty ? null : Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: sub.isEmpty
+          ? null
+          : Text(sub,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.text.bodySmall
+                  ?.copyWith(color: c.onSurfaceVariant)
+                  .tabular),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [star, trailing],
@@ -952,18 +962,23 @@ class _Banner extends StatelessWidget {
     final c = context.colors;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      child: Material(
-        color: c.secondaryContainer,
-        borderRadius: BorderRadius.circular(14),
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: c.surfaceContainerLow,
+          shape: AppMotion.squircle(
+            14,
+            side: BorderSide(color: c.outlineVariant),
+          ),
+        ),
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 6, 6, 6),
+          padding: const EdgeInsets.fromLTRB(14, 8, 8, 8),
           child: Row(children: [
-            Icon(icon, color: c.onSecondaryContainer),
+            Icon(icon, size: 20, color: c.onSurfaceVariant),
             const SizedBox(width: 10),
             Expanded(
               child: Text(text,
                   style: context.text.bodySmall
-                      ?.copyWith(color: c.onSecondaryContainer)),
+                      ?.copyWith(color: c.onSurfaceVariant)),
             ),
             if (action != null) action!,
           ]),

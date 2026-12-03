@@ -33,7 +33,7 @@ class TapZoneOverlay extends StatelessWidget {
         ignoring: !visible,
         child: AnimatedOpacity(
           opacity: visible ? 1.0 : 0.0,
-          duration: AppMotion.dur(context),
+          duration: AppMotion.fadeDur(context),
           curve: AppMotion.ease,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
@@ -94,24 +94,35 @@ class _ZoneCell extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.12),
+          color: Colors.white.withValues(alpha: 0.14),
           width: 0.75,
         ),
       ),
       child: Center(
         child: label == null
             ? const SizedBox.shrink()
-            : Text(
-                label,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 0.3,
-                  shadows: [
-                    Shadow(color: Colors.black87, blurRadius: 6),
-                    Shadow(color: Colors.black, offset: Offset(0, 1)),
-                  ],
+            : DecoratedBox(
+                decoration: ShapeDecoration(
+                  color: Colors.black.withValues(alpha: 0.48),
+                  shape: AppMotion.squircle(
+                    10,
+                    side: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.18),
+                    ),
+                  ),
+                ),
+                child: Padding(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                  child: Text(
+                    label,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.2,
+                    ),
+                  ),
                 ),
               ),
       ),

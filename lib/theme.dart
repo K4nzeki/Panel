@@ -1,5 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/cupertino.dart';
+import 'package:flutter/services.dart';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -60,21 +61,42 @@ extension ThemeX on BuildContext {
 class AppTheme {
   static const _seed = Color(0xFFE0A030); // warm amber, like the web app
 
+  /// System status & navigation bar icon contrast for [brightness].
+  static SystemUiOverlayStyle overlayStyle(Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    return SystemUiOverlayStyle(
+      statusBarColor: Colors.transparent,
+      statusBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+      statusBarBrightness: dark ? Brightness.dark : Brightness.light,
+      systemNavigationBarColor: Colors.transparent,
+      systemNavigationBarDividerColor: Colors.transparent,
+      systemNavigationBarIconBrightness:
+          dark ? Brightness.light : Brightness.dark,
+    );
+  }
+
   static ThemeData light() => _build(
         ColorScheme.fromSeed(
           seedColor: _seed,
           brightness: Brightness.light,
         ).copyWith(
-          primary: const Color(0xFFB7791F),
+          primary: const Color(0xFFB57414),
           onPrimary: Colors.white,
-          tertiary: const Color(0xFFB7791F),
+          secondary: const Color(0xFF475569),
+          onSecondary: Colors.white,
+          secondaryContainer: const Color(0xFFECEAE4),
+          onSecondaryContainer: const Color(0xFF1E242B),
+          tertiary: const Color(0xFFB57414),
           onTertiary: Colors.white,
-          surface: const Color(0xFFFBF8F3),
-          surfaceContainerLowest: Colors.white,
-          surfaceContainerLow: const Color(0xFFF6F1E9),
-          surfaceContainer: const Color(0xFFF1EBE1),
-          surfaceContainerHigh: const Color(0xFFEBE4D8),
-          outlineVariant: const Color(0xFFE4DCCD),
+          surface: const Color(0xFFF9F8F5),
+          surfaceContainerLowest: const Color(0xFFFFFFFF),
+          surfaceContainerLow: const Color(0xFFF3F1EC),
+          surfaceContainer: const Color(0xFFECEAE3),
+          surfaceContainerHigh: const Color(0xFFE4E1D9),
+          onSurface: const Color(0xFF141619),
+          onSurfaceVariant: const Color(0xFF5D636C),
+          outline: const Color(0xFFC9C5BC),
+          outlineVariant: const Color(0xFFE3E0D8),
         ),
         StatusColors.light,
       );
@@ -86,14 +108,21 @@ class AppTheme {
         ).copyWith(
           primary: const Color(0xFFF5B54A),
           onPrimary: const Color(0xFF231703),
+          secondary: const Color(0xFF94A3B8),
+          onSecondary: const Color(0xFF0F141A),
+          secondaryContainer: const Color(0xFF1B2027),
+          onSecondaryContainer: const Color(0xFFE2E6EC),
           tertiary: const Color(0xFFF5B54A),
           onTertiary: const Color(0xFF231703),
-          surface: const Color(0xFF0B0E11),
-          surfaceContainerLowest: const Color(0xFF0B0E11),
-          surfaceContainerLow: const Color(0xFF11161A),
-          surfaceContainer: const Color(0xFF161C21),
-          surfaceContainerHigh: const Color(0xFF1D242B),
-          outlineVariant: const Color(0xFF252E37),
+          surface: const Color(0xFF0A0C0F),
+          surfaceContainerLowest: const Color(0xFF07090B),
+          surfaceContainerLow: const Color(0xFF12161B),
+          surfaceContainer: const Color(0xFF171C22),
+          surfaceContainerHigh: const Color(0xFF1F252D),
+          onSurface: const Color(0xFFF2F4F7),
+          onSurfaceVariant: const Color(0xFF949CA6),
+          outline: const Color(0xFF343B46),
+          outlineVariant: const Color(0xFF222830),
         ),
         StatusColors.dark,
       );
@@ -111,29 +140,33 @@ class AppTheme {
       }),
     );
     final t = base.textTheme;
-    // Big text tightens, small text opens up a little; digits are tabular
-    // wherever a number is the point (stats, badges, counters).
+    // Optical tracking: negative on display/headers, neutral on body, slightly
+    // open on small metadata; tabular figures on every numeric role.
     final text = t.copyWith(
-      headlineMedium: t.headlineMedium?.copyWith(
-          fontWeight: FontWeight.w800, letterSpacing: -0.5, height: 1.15).tabular,
+      displaySmall: t.displaySmall
+          ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.6, height: 1.1)
+          .tabular,
+      headlineMedium: t.headlineMedium
+          ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.5, height: 1.12)
+          .tabular,
       headlineSmall: t.headlineSmall
-          ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.3, height: 1.2),
-      titleLarge: t.titleLarge?.copyWith(
-          fontWeight: FontWeight.w700, letterSpacing: -0.2, height: 1.25).tabular,
+          ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.35, height: 1.18)
+          .tabular,
+      titleLarge: t.titleLarge
+          ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.25, height: 1.22)
+          .tabular,
       titleMedium: t.titleMedium
-          ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.1),
+          ?.copyWith(fontWeight: FontWeight.w600, letterSpacing: -0.15, height: 1.25),
       titleSmall: t.titleSmall
-          ?.copyWith(fontWeight: FontWeight.w600, letterSpacing: -0.05),
-      bodyMedium: t.bodyMedium?.copyWith(letterSpacing: 0),
-      bodySmall: t.bodySmall?.copyWith(letterSpacing: 0.1),
-      labelLarge: t.labelLarge?.copyWith(fontWeight: FontWeight.w600),
-      labelMedium: t.labelMedium?.copyWith(letterSpacing: 0.2).tabular,
-      labelSmall: t.labelSmall?.copyWith(letterSpacing: 0.3).tabular,
+          ?.copyWith(fontWeight: FontWeight.w600, letterSpacing: -0.05, height: 1.25),
+      bodyMedium: t.bodyMedium?.copyWith(letterSpacing: 0, height: 1.4),
+      bodySmall: t.bodySmall?.copyWith(letterSpacing: 0.1, height: 1.35),
+      labelLarge: t.labelLarge?.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0),
+      labelMedium: t.labelMedium?.copyWith(letterSpacing: 0.15).tabular,
+      labelSmall: t.labelSmall?.copyWith(letterSpacing: 0.25).tabular,
     );
-    final radius = BorderRadius.circular(16);
-    // Shapes are continuous-curvature (superellipse) corners: the curve
-    // eases into the straight edge, iOS-style, instead of a circular arc
-    // meeting it with a visible jump in curvature.
+    final controlRadius = BorderRadius.circular(14);
+    final hairline = BorderSide(color: scheme.outlineVariant, width: 1);
 
     return base.copyWith(
       textTheme: text,
@@ -141,6 +174,7 @@ class AppTheme {
       appBarTheme: AppBarTheme(
         backgroundColor: scheme.surface,
         surfaceTintColor: Colors.transparent,
+        systemOverlayStyle: overlayStyle(scheme.brightness),
         elevation: 0,
         scrolledUnderElevation: 0,
         centerTitle: false,
@@ -152,16 +186,19 @@ class AppTheme {
         color: scheme.surfaceContainerLow,
         surfaceTintColor: Colors.transparent,
         shape: RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: scheme.outlineVariant),
+          borderRadius: BorderRadius.circular(18),
+          side: hairline,
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        height: 68,
+        height: 64,
         elevation: 0,
         backgroundColor: scheme.surfaceContainerLow,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: scheme.primary.withValues(alpha: 0.18),
+        indicatorColor: scheme.primary.withValues(alpha: 0.14),
+        indicatorShape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
               color: states.contains(WidgetState.selected)
@@ -171,7 +208,7 @@ class AppTheme {
         labelTextStyle: WidgetStateProperty.resolveWith((states) =>
             text.labelSmall?.copyWith(
               fontWeight: states.contains(WidgetState.selected)
-                  ? FontWeight.w700
+                  ? FontWeight.w600
                   : FontWeight.w500,
               color: states.contains(WidgetState.selected)
                   ? scheme.onSurface
@@ -180,23 +217,23 @@ class AppTheme {
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: scheme.surfaceContainer,
+        fillColor: scheme.surfaceContainerLow,
         contentPadding:
-            const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         border: OutlineInputBorder(
-          borderRadius: radius,
-          borderSide: BorderSide(color: scheme.outlineVariant),
+          borderRadius: controlRadius,
+          borderSide: hairline,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: radius,
-          borderSide: BorderSide(color: scheme.outlineVariant),
+          borderRadius: controlRadius,
+          borderSide: hairline,
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: radius,
-          borderSide: BorderSide(color: scheme.primary, width: 1.6),
+          borderRadius: controlRadius,
+          borderSide: BorderSide(color: scheme.primary, width: 1.5),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: radius,
+          borderRadius: controlRadius,
           borderSide: BorderSide(color: scheme.error, width: 1.2),
         ),
         hintStyle: TextStyle(color: scheme.onSurfaceVariant),
@@ -207,47 +244,63 @@ class AppTheme {
         elevation: 6,
         shape: RoundedSuperellipseBorder(
           borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: scheme.outlineVariant),
+          side: hairline,
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
-          minimumSize: const Size(64, 52),
-          shape: RoundedSuperellipseBorder(borderRadius: radius),
+          minimumSize: const Size(64, 50),
+          shape: RoundedSuperellipseBorder(borderRadius: controlRadius),
           textStyle: text.labelLarge?.copyWith(fontSize: 15),
         ),
       ),
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
-          minimumSize: const Size(64, 52),
-          shape: RoundedSuperellipseBorder(borderRadius: radius),
-          side: BorderSide(color: scheme.outlineVariant),
+          minimumSize: const Size(64, 50),
+          shape: RoundedSuperellipseBorder(borderRadius: controlRadius),
+          side: hairline,
+        ),
+      ),
+      segmentedButtonTheme: SegmentedButtonThemeData(
+        style: SegmentedButton.styleFrom(
+          shape: RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+          side: hairline,
+          selectedBackgroundColor: scheme.primary.withValues(alpha: 0.16),
+          selectedForegroundColor: scheme.onSurface,
         ),
       ),
       chipTheme: base.chipTheme.copyWith(
         shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(12)),
-        side: BorderSide(color: scheme.outlineVariant),
+        side: hairline,
         backgroundColor: scheme.surfaceContainerLow,
-        selectedColor: scheme.primary.withValues(alpha: 0.18),
+        selectedColor: scheme.primary.withValues(alpha: 0.15),
         labelStyle: text.labelLarge,
         showCheckmark: false,
       ),
       // Shadows only on what floats: sheets, popovers, the FAB, snack bars.
       bottomSheetTheme: BottomSheetThemeData(
-        elevation: 8,
-        modalElevation: 8,
-        shadowColor: Colors.black.withValues(alpha: 0.4),
+        elevation: 6,
+        modalElevation: 6,
+        shadowColor: Colors.black.withValues(alpha: 0.35),
         backgroundColor: scheme.surface,
         surfaceTintColor: Colors.transparent,
+        clipBehavior: Clip.antiAlias,
         showDragHandle: true,
+        dragHandleColor: scheme.outline,
+        dragHandleSize: const Size(36, 4),
         shape: const RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: scheme.surface,
+        backgroundColor: scheme.surfaceContainerLow,
         surfaceTintColor: Colors.transparent,
-        shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(24)),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: hairline,
+        ),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
@@ -257,16 +310,16 @@ class AppTheme {
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
         elevation: 2,
-        shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(18)),
+        shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(16)),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
           minimumSize: const Size(64, 44),
-          shape: RoundedSuperellipseBorder(borderRadius: radius),
+          shape: RoundedSuperellipseBorder(borderRadius: controlRadius),
         ),
       ),
       listTileTheme: ListTileThemeData(
-        shape: RoundedSuperellipseBorder(borderRadius: radius),
+        shape: RoundedSuperellipseBorder(borderRadius: controlRadius),
       ),
       dividerTheme: DividerThemeData(color: scheme.outlineVariant, space: 1, thickness: 1),
     );

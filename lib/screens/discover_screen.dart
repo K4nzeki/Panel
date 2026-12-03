@@ -7,6 +7,7 @@ import '../state/extensions.dart' show incognitoSourceIdsProvider;
 import '../state/language_filter.dart';
 import '../state/reader.dart';
 import '../theme.dart';
+import '../utils/motion.dart';
 import '../widgets/updates_button.dart';
 import 'discover_source_browser.dart';
 import 'extension_store_screen.dart' show ExtensionStoreScreen, langName;
@@ -48,9 +49,13 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 
   void _toTop() {
     if (!_scroll.hasClients) return;
-    _scroll.animateTo(0,
-        duration: const Duration(milliseconds: 450),
-        curve: Curves.easeOutCubic);
+    if (AppMotion.reduceMotion(context)) {
+      _scroll.jumpTo(0);
+    } else {
+      _scroll.animateTo(0,
+          duration: const Duration(milliseconds: 360),
+          curve: AppMotion.ease);
+    }
   }
 
   @override
@@ -78,14 +83,23 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
     final source = sources.where((s) => s.id == _sourceId).firstOrNull;
 
     return Scaffold(
-      floatingActionButton: AnimatedScale(
-        scale: _showTop ? 1 : 0,
-        duration: const Duration(milliseconds: 180),
-        child: FloatingActionButton.small(
-          heroTag: 'discover-top',
-          tooltip: 'Scroll to top',
-          onPressed: _showTop ? _toTop : null,
-          child: const Icon(Icons.vertical_align_top_rounded),
+      floatingActionButton: IgnorePointer(
+        ignoring: !_showTop,
+        child: AnimatedOpacity(
+          opacity: _showTop ? 1 : 0,
+          duration: AppMotion.fadeDur(context),
+          curve: AppMotion.ease,
+          child: AnimatedScale(
+            scale: _showTop ? 1 : 0.92,
+            duration: AppMotion.dur(context, AppMotion.fast),
+            curve: AppMotion.ease,
+            child: FloatingActionButton.small(
+              heroTag: 'discover-top',
+              tooltip: 'Scroll to top',
+              onPressed: _showTop ? _toTop : null,
+              child: const Icon(Icons.vertical_align_top_rounded),
+            ),
+          ),
         ),
       ),
       body: RefreshIndicator(
@@ -177,7 +191,8 @@ class _SourceBar extends StatelessWidget {
             padding: const EdgeInsets.only(right: 8),
             child: ChoiceChip(
               avatar: const Icon(Icons.all_inclusive_rounded, size: 18),
-              label: Text('All  ${sources.length}'),
+              label: Text('All  ${sources.length}',
+                  style: const TextStyle().tabular),
               tooltip: 'Browse and search every source at once',
               selected: selected == null,
               onSelected: (_) => onSelected(null),

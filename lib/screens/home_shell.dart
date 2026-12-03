@@ -13,6 +13,7 @@ import '../services/background.dart';
 import '../services/inbox.dart';
 import '../state/inbox.dart';
 import '../state/providers.dart';
+import '../theme.dart';
 import '../widgets/common.dart';
 import '../widgets/update_dialog.dart';
 import '../widgets/updates_button.dart';
@@ -143,12 +144,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           NavigationDestination(
             icon: Badge(
               isLabelVisible: toReadCount > 0,
-              label: Text('$toReadCount'),
+              label: Text('$toReadCount', style: const TextStyle().tabular),
               child: const Icon(Icons.bookmark_border_rounded),
             ),
             selectedIcon: Badge(
               isLabelVisible: toReadCount > 0,
-              label: Text('$toReadCount'),
+              label: Text('$toReadCount', style: const TextStyle().tabular),
               child: const Icon(Icons.bookmark_rounded),
             ),
             label: 'To Read',
@@ -182,8 +183,8 @@ class _HomeShellState extends ConsumerState<HomeShell> {
         decoration: BoxDecoration(
           border: Border(
             top: BorderSide(
-              color: Theme.of(context).colorScheme.outlineVariant.withValues(alpha: 0.5),
-              width: 0.5,
+              color: context.colors.outlineVariant,
+              width: 1,
             ),
           ),
         ),

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/gestures.dart' show kDoubleTapSlop, kDoubleTapTimeout;
@@ -1531,10 +1532,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         onBack: () => Navigator.of(context).pop(),
       );
     } else if (pages == null) {
-      content = const Center(
-        child: Padding(
-          padding: EdgeInsets.all(24),
-          child: SkeletonBox(width: 280, height: 420, radius: 14),
+      content = SafeArea(
+        child: LayoutBuilder(
+          builder: (_, box) {
+            final w = math.min(280.0, math.max(120.0, box.maxWidth - 48));
+            final h = math.min(w * 1.5, math.max(160.0, box.maxHeight - 48));
+            return Center(
+              child: SkeletonBox(width: h / 1.5, height: h, radius: 16),
+            );
+          },
         ),
       );
     } else if (_mode.paged) {
@@ -1609,87 +1615,101 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 valueListenable: _uiN,
                 builder: (context, shown, child) =>
                     _HudSlide(shown: shown, up: true, child: child!),
-                child: FrostedBar(
-                blur: blurChrome,
-                color: Colors.black.withValues(alpha: 0.82),
-                child: SafeArea(
-                  bottom: false,
-                  child: Row(children: [
-                    const BackButton(color: Colors.white),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(_chapter.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: context.text.titleSmall
-                                  ?.copyWith(color: Colors.white)),
-                          Text(
-                            [
-                              _chapter.scanlatorLabel,
-                              if (_fromDownload && !incognito) 'downloaded',
-                            ].join(' · '),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.text.labelSmall
-                                ?.copyWith(color: Colors.white70),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border(
+                      bottom: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.12),
+                      ),
+                    ),
+                  ),
+                  child: FrostedBar(
+                    blur: blurChrome,
+                    color: Colors.black.withValues(alpha: 0.82),
+                    child: SafeArea(
+                      bottom: false,
+                      child: Row(children: [
+                        const BackButton(color: Colors.white),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(_chapter.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: context.text.titleSmall
+                                      ?.copyWith(color: Colors.white)),
+                              Text(
+                                [
+                                  _chapter.scanlatorLabel,
+                                  if (_fromDownload && !incognito) 'downloaded',
+                                ].join(' · '),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.text.labelSmall
+                                    ?.copyWith(color: Colors.white70),
+                              ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                    Consumer(builder: (context, ref, _) {
-                      final key = _chapter.key;
-                      final fav = ref.watch(favoriteChaptersProvider.select(
-                          (m) => m[widget.entryId]?.contains(key) ?? false));
-                      return IconButton(
-                        tooltip:
-                            fav ? 'Remove from favorites' : 'Add to favorites',
-                        onPressed: () {
-                          final on = ref
-                              .read(favoriteChaptersProvider.notifier)
-                              .toggle(widget.entryId, key);
-                          ScaffoldMessenger.maybeOf(context)
-                            ?..hideCurrentSnackBar()
-                            ..showSnackBar(SnackBar(
-                              duration: const Duration(seconds: 2),
-                              content: Text(on
-                                  ? 'Added to favorite chapters'
-                                  : 'Removed from favorite chapters'),
-                            ));
-                        },
-                        icon: Icon(
-                          fav ? Icons.star_rounded : Icons.star_outline_rounded,
-                          color: fav ? const Color(0xFFFFC94D) : Colors.white,
                         ),
-                      );
-                    }),
-                    if (DownloadStore.supported)
-                      IconButton(
-                        tooltip: downloaded
-                            ? 'Downloaded'
-                            : queued
-                                ? 'Downloading…'
-                                : 'Download chapter',
-                        onPressed: downloaded || queued ? null : _downloadThis,
-                        icon: Icon(
-                          downloaded
-                              ? Icons.download_done_rounded
-                              : queued
-                                  ? Icons.downloading_rounded
-                                  : Icons.download_outlined,
-                          color: Colors.white,
+                        Consumer(builder: (context, ref, _) {
+                          final key = _chapter.key;
+                          final fav = ref.watch(favoriteChaptersProvider.select(
+                              (m) => m[widget.entryId]?.contains(key) ?? false));
+                          return IconButton(
+                            tooltip: fav
+                                ? 'Remove from favorites'
+                                : 'Add to favorites',
+                            onPressed: () {
+                              final on = ref
+                                  .read(favoriteChaptersProvider.notifier)
+                                  .toggle(widget.entryId, key);
+                              ScaffoldMessenger.maybeOf(context)
+                                ?..hideCurrentSnackBar()
+                                ..showSnackBar(SnackBar(
+                                  duration: const Duration(seconds: 2),
+                                  content: Text(on
+                                      ? 'Added to favorite chapters'
+                                      : 'Removed from favorite chapters'),
+                                ));
+                            },
+                            icon: Icon(
+                              fav
+                                  ? Icons.star_rounded
+                                  : Icons.star_outline_rounded,
+                              color:
+                                  fav ? const Color(0xFFFFC94D) : Colors.white,
+                            ),
+                          );
+                        }),
+                        if (DownloadStore.supported)
+                          IconButton(
+                            tooltip: downloaded
+                                ? 'Downloaded'
+                                : queued
+                                    ? 'Downloading…'
+                                    : 'Download chapter',
+                            onPressed:
+                                downloaded || queued ? null : _downloadThis,
+                            icon: Icon(
+                              downloaded
+                                  ? Icons.download_done_rounded
+                                  : queued
+                                      ? Icons.downloading_rounded
+                                      : Icons.download_outlined,
+                              color: Colors.white,
+                            ),
+                          ),
+                        IconButton(
+                          tooltip: 'Reader settings',
+                          onPressed: _openSettings,
+                          icon: Icon(_modeIcon(_mode), color: Colors.white),
                         ),
-                      ),
-                    IconButton(
-                      tooltip: 'Reader settings',
-                      onPressed: _openSettings,
-                      icon: Icon(_modeIcon(_mode), color: Colors.white),
+                      ]),
                     ),
-                  ]),
-                ),
-              )),
+                  ),
+                )),
             ),
             // ---- Reading progress line (always along the bottom edge) ----
             if (pages != null && pages.isNotEmpty && showProgressBar)
@@ -1722,67 +1742,78 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 valueListenable: _uiN,
                 builder: (context, shown, child) =>
                     _HudSlide(shown: shown, up: false, child: child!),
-                child: FrostedBar(
-                blur: blurChrome,
-                color: Colors.black.withValues(alpha: 0.82),
-                child: SafeArea(
-                  top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
-                    child: Row(children: [
-                      IconButton(
-                        tooltip: 'Previous chapter',
-                        onPressed: _hasPrev ? () => _go(-1) : null,
-                        icon: const Icon(Icons.skip_previous_rounded),
-                        color: Colors.white,
-                        disabledColor: Colors.white24,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    border: Border(
+                      top: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.12),
                       ),
-                      Expanded(
-                        child: pages == null || pages.length < 2
-                            ? const SizedBox(height: 48)
-                            // Manga: the slider runs right to left too.
-                            : Directionality(
-                                textDirection: _mode == ReadingMode.pagedRtl
-                                    ? TextDirection.rtl
-                                    : TextDirection.ltr,
-                                child: ValueListenableBuilder<int>(
-                                  valueListenable: _pageN,
-                                  builder: (context, page, _) => Row(children: [
-                                Text('${page + 1}',
-                                    style: const TextStyle(color: Colors.white)),
-                                Expanded(
-                                  child: Slider(
-                                    value: page.toDouble(),
-                                    max: (pages.length - 1).toDouble(),
-                                    divisions: pages.length - 1,
-                                    onChanged: (v) {
-                                      _page = v.round();
-                                      _showScrubFeedback();
-                                    },
-                                    onChangeEnd: (v) {
-                                      _pageOffset = 0;
-                                      // Load from here on first.
-                                      _prefetch?.focus(v.round());
-                                      _jumpTo(v.round());
-                                      _showScrubFeedback();
-                                    },
-                                  ),
-                                ),
-                                Text('${pages.length}',
-                                    style: const TextStyle(color: Colors.white)),
-                              ]))),
-                      ),
-                      IconButton(
-                        tooltip: 'Next chapter',
-                        onPressed: _hasNext ? () => _go(1) : null,
-                        icon: const Icon(Icons.skip_next_rounded),
-                        color: Colors.white,
-                        disabledColor: Colors.white24,
-                      ),
-                    ]),
+                    ),
                   ),
-                ),
-              )),
+                  child: FrostedBar(
+                    blur: blurChrome,
+                    color: Colors.black.withValues(alpha: 0.82),
+                    child: SafeArea(
+                      top: false,
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(4, 4, 4, 4),
+                        child: Row(children: [
+                          IconButton(
+                            tooltip: 'Previous chapter',
+                            onPressed: _hasPrev ? () => _go(-1) : null,
+                            icon: const Icon(Icons.skip_previous_rounded),
+                            color: Colors.white,
+                            disabledColor: Colors.white24,
+                          ),
+                          Expanded(
+                            child: pages == null || pages.length < 2
+                                ? const SizedBox(height: 48)
+                                // Manga: the slider runs right to left too.
+                                : Directionality(
+                                    textDirection: _mode == ReadingMode.pagedRtl
+                                        ? TextDirection.rtl
+                                        : TextDirection.ltr,
+                                    child: ValueListenableBuilder<int>(
+                                      valueListenable: _pageN,
+                                      builder: (context, page, _) => Row(children: [
+                                    Text('${page + 1}',
+                                        style: const TextStyle(color: Colors.white)
+                                            .tabular),
+                                    Expanded(
+                                      child: Slider(
+                                        value: page.toDouble(),
+                                        max: (pages.length - 1).toDouble(),
+                                        divisions: pages.length - 1,
+                                        onChanged: (v) {
+                                          _page = v.round();
+                                          _showScrubFeedback();
+                                        },
+                                        onChangeEnd: (v) {
+                                          _pageOffset = 0;
+                                          // Load from here on first.
+                                          _prefetch?.focus(v.round());
+                                          _jumpTo(v.round());
+                                          _showScrubFeedback();
+                                        },
+                                      ),
+                                    ),
+                                    Text('${pages.length}',
+                                        style: const TextStyle(color: Colors.white)
+                                            .tabular),
+                                  ]))),
+                          ),
+                          IconButton(
+                            tooltip: 'Next chapter',
+                            onPressed: _hasNext ? () => _go(1) : null,
+                            icon: const Icon(Icons.skip_next_rounded),
+                            color: Colors.white,
+                            disabledColor: Colors.white24,
+                          ),
+                        ]),
+                      ),
+                    ),
+                  ),
+                )),
             ),
             // ---- Real-time scroll / scrub feedback pill ----
             if (pages != null && pages.isNotEmpty)
@@ -1792,7 +1823,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                     valueListenable: _scrub,
                     builder: (context, scrubbing, child) => AnimatedOpacity(
                     opacity: scrubbing || showProgressBar ? 1.0 : 0.0,
-                    duration: AppMotion.dur(context, AppMotion.fast),
+                    duration: AppMotion.fadeDur(context),
                     curve: AppMotion.ease,
                     child: child),
                     child: ValueListenableBuilder<bool>(
@@ -2173,13 +2204,14 @@ class _PageImageState extends State<_PageImage> {
 
   @override
   Widget build(BuildContext context) {
+    final skelW = math.min(240.0, math.max(96.0, widget.width - 48));
     final placeholder = SizedBox(
       width: widget.width,
       height: widget.height ?? widget.width * (widget.aspect ?? 1.4),
-      child: const Center(
+      child: Center(
         child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: 24, vertical: 32),
-          child: SkeletonBox(width: 240, height: 340, radius: 12),
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+          child: SkeletonBox(width: skelW, height: skelW * 1.4, radius: 12),
         ),
       ),
     );
@@ -2223,9 +2255,9 @@ class _PageImageState extends State<_PageImage> {
   }
 }
 
-/// The reader's top / bottom bar sliding in and out with a spring (brisk,
-/// a touch of overshoot) that can turn around mid-way when you tap again.
-/// Slides by its own height, so it's fully off screen when hidden.
+/// The reader's top / bottom bar gliding in and out with a critically
+/// damped spring that reverses smoothly mid-flight, or a gentle cross-fade
+/// under reduced motion.
 class _HudSlide extends StatelessWidget {
   const _HudSlide({required this.shown, required this.up, required this.child});
   final bool shown;
@@ -2236,15 +2268,29 @@ class _HudSlide extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (AppMotion.reduceMotion(context)) {
+      return IgnorePointer(
+        ignoring: !shown,
+        child: AnimatedOpacity(
+          opacity: shown ? 1.0 : 0.0,
+          duration: AppMotion.fadeDur(context),
+          curve: AppMotion.ease,
+          child: child,
+        ),
+      );
+    }
     return SpringValue(
       value: shown ? 0 : 1,
-      spring: AppMotion.sheetSpring,
+      spring: AppMotion.settleSpring,
       child: child,
       builder: (context, v, child) => IgnorePointer(
         ignoring: !shown,
-        child: FractionalTranslation(
-          translation: Offset(0, up ? -v : v),
-          child: child,
+        child: Opacity(
+          opacity: (1.0 - v).clamp(0.0, 1.0),
+          child: FractionalTranslation(
+            translation: Offset(0, up ? -v : v),
+            child: child,
+          ),
         ),
       ),
     );
@@ -2266,26 +2312,45 @@ class _ErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(28),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Icon(offline ? Icons.cloud_off_rounded : Icons.error_outline_rounded,
-              color: Colors.white70, size: 40),
-          const SizedBox(height: 14),
-          Text(message,
-              textAlign: TextAlign.center,
-              style: context.text.bodyLarge?.copyWith(color: Colors.white)),
-          if (offline) ...[
-            const SizedBox(height: 6),
-            Text('Download chapters while online to read them anywhere.',
+    return SafeArea(
+      child: Center(
+        child: Padding(
+          padding: const EdgeInsets.all(28),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              width: 68,
+              height: 68,
+              decoration: ShapeDecoration(
+                color: Colors.white.withValues(alpha: 0.08),
+                shape: AppMotion.squircle(
+                  20,
+                  side: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
+                ),
+              ),
+              child: Icon(
+                offline
+                    ? Icons.cloud_off_rounded
+                    : Icons.error_outline_rounded,
+                color: Colors.white70,
+                size: 32,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(message,
                 textAlign: TextAlign.center,
-                style: context.text.bodySmall?.copyWith(color: Colors.white70)),
-          ],
-          const SizedBox(height: 20),
-          FilledButton(onPressed: onRetry, child: const Text('Try again')),
-          TextButton(onPressed: onBack, child: const Text('Back')),
-        ]),
+                style: context.text.bodyLarge?.copyWith(color: Colors.white)),
+            if (offline) ...[
+              const SizedBox(height: 6),
+              Text('Download chapters while online to read them anywhere.',
+                  textAlign: TextAlign.center,
+                  style: context.text.bodySmall?.copyWith(color: Colors.white70)),
+            ],
+            const SizedBox(height: 24),
+            FilledButton(onPressed: onRetry, child: const Text('Try again')),
+            const SizedBox(height: 8),
+            TextButton(onPressed: onBack, child: const Text('Back')),
+          ]),
+        ),
       ),
     );
   }

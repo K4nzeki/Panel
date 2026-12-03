@@ -213,15 +213,32 @@ class ResumeButton extends ConsumerWidget {
     if (compact) {
       return Tooltip(
         message: label,
-        child: Material(
-          color: c.primary,
-          shape: const CircleBorder(),
-          child: InkWell(
-            customBorder: const CircleBorder(),
+        child: TactilePress(
+          pressedScale: 0.90,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
             onTap: go,
-            child: Padding(
-              padding: const EdgeInsets.all(6),
-              child: Icon(Icons.play_arrow_rounded, color: c.onPrimary, size: 22),
+            child: SizedBox(
+              width: 44,
+              height: 44,
+              child: Center(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: c.primary,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.22),
+                      width: 1,
+                    ),
+                  ),
+                  child: SizedBox(
+                    width: 34,
+                    height: 34,
+                    child: Icon(Icons.play_arrow_rounded,
+                        color: c.onPrimary, size: 22),
+                  ),
+                ),
+              ),
             ),
           ),
         ),
@@ -229,19 +246,27 @@ class ResumeButton extends ConsumerWidget {
     }
     return Tooltip(
       message: label,
-      child: Material(
-        color: c.primary.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(16),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: go,
-          child: SizedBox(
-            width: 52,
-            height: 52,
-            child: Icon(
-              started ? Icons.play_arrow_rounded : Icons.menu_book_rounded,
-              color: c.primary,
-              size: 28,
+      child: TactilePress(
+        pressedScale: 0.94,
+        child: Material(
+          color: c.primary.withValues(alpha: 0.12),
+          shape: AppMotion.squircle(
+            16,
+            side: BorderSide(color: c.primary.withValues(alpha: 0.24)),
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            splashFactory: NoSplash.splashFactory,
+            highlightColor: Colors.transparent,
+            onTap: go,
+            child: SizedBox(
+              width: 52,
+              height: 52,
+              child: Icon(
+                started ? Icons.play_arrow_rounded : Icons.menu_book_rounded,
+                color: c.primary,
+                size: 28,
+              ),
             ),
           ),
         ),
@@ -272,9 +297,9 @@ class _SwipeBg extends StatelessWidget {
           style: context.text.labelLarge?.copyWith(color: color)),
     ];
     return Container(
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(20),
+        shape: AppMotion.squircle(18),
       ),
       padding: const EdgeInsets.symmetric(horizontal: 24),
       alignment: alignLeft ? Alignment.centerLeft : Alignment.centerRight,
@@ -334,8 +359,8 @@ class EntryGridCard extends ConsumerWidget {
                 child: NewChaptersBadge(entry.unreadChapters),
               ),
             Positioned(
-              right: 8,
-              bottom: 52,
+              right: 2,
+              bottom: 46,
               child: ResumeButton(entry: entry, compact: true),
             ),
             Positioned(
@@ -356,7 +381,8 @@ class EntryGridCard extends ConsumerWidget {
                   Text(
                     chapterLabel(entry),
                     style: context.text.labelSmall
-                        ?.copyWith(color: Colors.white70),
+                        ?.copyWith(color: Colors.white70)
+                        .tabular,
                   ),
                   if (entry.progress != null) ...[
                     const SizedBox(height: 6),
@@ -385,9 +411,9 @@ class NewChaptersBadge extends StatelessWidget {
       message: '$count new chapter${count == 1 ? '' : 's'} out',
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
+        decoration: ShapeDecoration(
           color: c.tertiary,
-          borderRadius: BorderRadius.circular(999),
+          shape: AppMotion.squircle(10),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -399,7 +425,7 @@ class NewChaptersBadge extends StatelessWidget {
               style: context.text.labelSmall?.copyWith(
                 color: c.onTertiary,
                 fontWeight: FontWeight.w800,
-              ),
+              ).tabular,
             ),
           ],
         ),

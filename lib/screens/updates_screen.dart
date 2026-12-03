@@ -7,6 +7,7 @@ import '../state/inbox.dart';
 import '../state/providers.dart';
 import '../theme.dart';
 import '../utils/dates.dart';
+import '../utils/motion.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_sheet.dart';
 
@@ -75,7 +76,8 @@ class UpdatesScreen extends ConsumerWidget {
                                 ? 'New chapters'
                                 : 'Checked ${relativeTime(last)}',
                     style: context.text.labelLarge
-                        ?.copyWith(color: c.onSurfaceVariant),
+                        ?.copyWith(color: c.onSurfaceVariant)
+                        .tabular,
                   ),
                   const SizedBox(height: 2),
                   Text('Updates', style: context.text.headlineSmall),
@@ -178,72 +180,85 @@ class _AlertTile extends StatelessWidget {
         alignment: Alignment.centerRight,
         padding: const EdgeInsets.only(right: 24),
         margin: const EdgeInsets.only(bottom: 10),
-        decoration: BoxDecoration(
+        decoration: ShapeDecoration(
           color: c.errorContainer,
-          borderRadius: BorderRadius.circular(20),
+          shape: AppMotion.squircle(18),
         ),
         child: Icon(Icons.delete_outline_rounded, color: c.onErrorContainer),
       ),
       child: Padding(
         padding: const EdgeInsets.only(bottom: 10),
-        child: Material(
-          color: alert.read ? c.surfaceContainerLow : c.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(20),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.all(10),
-              child: Row(children: [
-                CoverImage(
-                    url: cover,
-                    title: alert.title,
-                    entryId: alert.entryId,
-                    width: 52,
-                    height: 78),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        e?.title ?? alert.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.text.titleMedium?.copyWith(
-                          fontWeight:
-                              alert.read ? FontWeight.w500 : FontWeight.w700,
+        child: TactilePress(
+          pressedScale: 0.985,
+          child: Material(
+            color: alert.read ? c.surfaceContainerLow : c.surfaceContainer,
+            shape: AppMotion.squircle(
+              18,
+              side: BorderSide(
+                color: alert.read
+                    ? c.outlineVariant
+                    : c.primary.withValues(alpha: 0.35),
+              ),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              splashFactory: NoSplash.splashFactory,
+              highlightColor: Colors.transparent,
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Row(children: [
+                  CoverImage(
+                      url: cover,
+                      title: alert.title,
+                      entryId: alert.entryId,
+                      width: 52,
+                      height: 78),
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          e?.title ?? alert.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.text.titleMedium?.copyWith(
+                            fontWeight:
+                                alert.read ? FontWeight.w500 : FontWeight.w700,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        'Chapter ${alert.latest} is out · '
-                        '$n new chapter${n == 1 ? '' : 's'}',
-                        style: context.text.bodySmall
-                            ?.copyWith(color: c.onSurfaceVariant),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        caughtUp
-                            ? '${relativeTime(alert.at)} · caught up'
-                            : relativeTime(alert.at),
-                        style: context.text.labelSmall
-                            ?.copyWith(color: c.onSurfaceVariant),
-                      ),
-                    ],
+                        const SizedBox(height: 4),
+                        Text(
+                          'Chapter ${alert.latest} is out · '
+                          '$n new chapter${n == 1 ? '' : 's'}',
+                          style: context.text.bodySmall
+                              ?.copyWith(color: c.onSurfaceVariant)
+                              .tabular,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          caughtUp
+                              ? '${relativeTime(alert.at)} · caught up'
+                              : relativeTime(alert.at),
+                          style: context.text.labelSmall
+                              ?.copyWith(color: c.onSurfaceVariant),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-                if (!alert.read)
-                  Container(
-                    width: 10,
-                    height: 10,
-                    margin: const EdgeInsets.only(left: 8, right: 4),
-                    decoration:
-                        BoxDecoration(color: c.primary, shape: BoxShape.circle),
-                  )
-                else
-                  Icon(Icons.chevron_right_rounded, color: c.onSurfaceVariant),
-              ]),
+                  if (!alert.read)
+                    Container(
+                      width: 8,
+                      height: 8,
+                      margin: const EdgeInsets.only(left: 8, right: 6),
+                      decoration:
+                          BoxDecoration(color: c.primary, shape: BoxShape.circle),
+                    )
+                  else
+                    Icon(Icons.chevron_right_rounded, color: c.onSurfaceVariant),
+                ]),
+              ),
             ),
           ),
         ),

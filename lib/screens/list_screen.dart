@@ -47,13 +47,12 @@ class _ListScreenState extends ConsumerState<ListScreen> {
 
   void _toTop() {
     if (!_scroll.hasClients) return;
-    final reduce = MediaQuery.disableAnimationsOf(context);
-    if (reduce) {
+    if (AppMotion.reduceMotion(context)) {
       _scroll.jumpTo(0);
     } else {
       _scroll.animateTo(0,
-          duration: const Duration(milliseconds: 420),
-          curve: Curves.easeOutCubic);
+          duration: const Duration(milliseconds: 360),
+          curve: AppMotion.ease);
     }
   }
 
@@ -96,25 +95,37 @@ class _ListScreenState extends ConsumerState<ListScreen> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          AnimatedScale(
-            scale: _showTop ? 1 : 0,
-            duration: const Duration(milliseconds: 180),
-            child: Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: FloatingActionButton.small(
-                heroTag: 'list-top-${widget.tab.name}',
-                tooltip: 'Scroll to top',
-                onPressed: _showTop ? _toTop : null,
-                child: const Icon(Icons.vertical_align_top_rounded),
+          IgnorePointer(
+            ignoring: !_showTop,
+            child: AnimatedOpacity(
+              opacity: _showTop ? 1 : 0,
+              duration: AppMotion.fadeDur(context),
+              curve: AppMotion.ease,
+              child: AnimatedScale(
+                scale: _showTop ? 1 : 0.92,
+                duration: AppMotion.dur(context, AppMotion.fast),
+                curve: AppMotion.ease,
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: FloatingActionButton.small(
+                    heroTag: 'list-top-${widget.tab.name}',
+                    tooltip: 'Scroll to top',
+                    onPressed: _showTop ? _toTop : null,
+                    child: const Icon(Icons.vertical_align_top_rounded),
+                  ),
+                ),
               ),
             ),
           ),
-          FloatingActionButton.extended(
-            heroTag: 'fab-${widget.tab.name}',
-            onPressed: () => showAddTitleSheet(context,
-                status: _isLibrary ? EntryStatus.reading : EntryStatus.toRead),
-            icon: const Icon(Icons.add_rounded),
-            label: const Text('Add title'),
+          TactilePress(
+            pressedScale: 0.96,
+            child: FloatingActionButton.extended(
+              heroTag: 'fab-${widget.tab.name}',
+              onPressed: () => showAddTitleSheet(context,
+                  status: _isLibrary ? EntryStatus.reading : EntryStatus.toRead),
+              icon: const Icon(Icons.add_rounded),
+              label: const Text('Add title'),
+            ),
           ),
         ],
       ),
@@ -184,7 +195,7 @@ class _ListScreenState extends ConsumerState<ListScreen> {
   List<Widget> _body(BuildContext context, AsyncValue<List<Entry>> async,
       ListQuery query, List<Entry> visible, int totalInTab) {
     if (async.isLoading && !async.hasValue) {
-      return [const SliverToBoxAdapter(child: _SkeletonList())];
+      return [const SliverToBoxAdapter(child: SkeletonList(count: 6, hasCover: true))];
     }
     if (async.hasError && !async.hasValue) {
       return [
@@ -370,7 +381,19 @@ class _PinnedSearchHeader extends SliverPersistentHeaderDelegate {
   @override
   Widget build(
           BuildContext context, double shrinkOffset, bool overlapsContent) =>
-      child;
+      DecoratedBox(
+        decoration: BoxDecoration(
+          color: context.colors.surface,
+          border: Border(
+            bottom: BorderSide(
+              color: overlapsContent
+                  ? context.colors.outlineVariant
+                  : Colors.transparent,
+            ),
+          ),
+        ),
+        child: child,
+      );
 
   @override
   bool shouldRebuild(covariant _PinnedSearchHeader oldDelegate) => true;
@@ -449,7 +472,7 @@ class _Header extends ConsumerWidget {
             tooltip: query.grid ? 'List view' : 'Grid view',
             onPressed: controller.toggleGrid,
             icon: AnimatedSwitcher(
-              duration: const Duration(milliseconds: 200),
+              duration: AppMotion.fadeDur(context),
               child: Icon(
                 query.grid ? Icons.view_agenda_outlined : Icons.grid_view_rounded,
                 key: ValueKey(query.grid),
@@ -519,7 +542,7 @@ class _FilterBar extends ConsumerWidget {
         if (n == 0 && query.status != s) continue;
         chips.add(ChoiceChip(
           avatar: CircleAvatar(backgroundColor: sc.of(s), radius: 4),
-          label: Text('${s.label}  $n'),
+          label: Text('${s.label}  $n', style: const TextStyle().tabular),
           selected: query.status == s,
           selectedColor: sc.of(s).withValues(alpha: 0.18),
           side: BorderSide(
@@ -559,50 +582,6 @@ class _FilterBar extends ConsumerWidget {
         itemCount: chips.length,
         separatorBuilder: (_, _) => const SizedBox(width: 8),
         itemBuilder: (_, i) => chips[i],
-      ),
-    );
-  }
-}
-
-class _SkeletonList extends StatefulWidget {
-  const _SkeletonList();
-
-  @override
-  State<_SkeletonList> createState() => _SkeletonListState();
-}
-
-class _SkeletonListState extends State<_SkeletonList>
-    with SingleTickerProviderStateMixin {
-  late final _anim = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1100))
-    ..repeat(reverse: true);
-
-  @override
-  void dispose() {
-    _anim.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.colors;
-    return FadeTransition(
-      opacity: Tween(begin: 0.45, end: 1.0).animate(_anim),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        child: Column(
-          children: List.generate(
-            5,
-            (_) => Container(
-              height: 102,
-              margin: const EdgeInsets.only(bottom: 10),
-              decoration: BoxDecoration(
-                color: c.surfaceContainer,
-                borderRadius: BorderRadius.circular(20),
-              ),
-            ),
-          ),
-        ),
       ),
     );
   }

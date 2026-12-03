@@ -83,4 +83,20 @@ void main() {
     expect(find.text('Nothing here'), findsOneWidget);
     expect(find.text('Add'), findsOneWidget);
   });
+
+  testWidgets('SectionLabel preserves natural casing', (tester) async {
+    await tester.pumpWidget(wrap(const SectionLabel('Where you read it')));
+    expect(find.text('Where you read it'), findsOneWidget);
+    expect(find.text('WHERE YOU READ IT'), findsNothing);
+  });
+
+  testWidgets('ThinProgress renders under reduced motion', (tester) async {
+    await tester.pumpWidget(
+      MediaQuery(
+        data: const MediaQueryData(disableAnimations: true),
+        child: wrap(const SizedBox(width: 120, child: ThinProgress(value: 0.5))),
+      ),
+    );
+    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+  });
 }

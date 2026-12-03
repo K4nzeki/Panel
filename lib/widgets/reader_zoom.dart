@@ -101,6 +101,8 @@ class ReaderZoomState extends State<ReaderZoom>
 
   late final AnimationController _anim =
       AnimationController.unbounded(vsync: this)..addListener(_onTick);
+  final ValueNotifier<Matrix4> _transformN =
+      ValueNotifier<Matrix4>(Matrix4.identity());
   void Function(double t)? _tick;
 
   Size _size = Size.zero;
@@ -109,6 +111,7 @@ class ReaderZoomState extends State<ReaderZoom>
   @override
   void dispose() {
     _anim.dispose();
+    _transformN.dispose();
     super.dispose();
   }
 
@@ -137,10 +140,15 @@ class ReaderZoomState extends State<ReaderZoom>
   // ---- state ----
 
   void _set(double scale, Offset offset) {
-    setState(() {
-      _scale = scale;
-      _offset = offset;
-    });
+    _scale = scale;
+    _offset = offset;
+    // Column-major: scale, then the translation in the last column.
+    _transformN.value = Matrix4(
+      scale, 0, 0, 0,
+      0, scale, 0, 0,
+      0, 0, 1, 0,
+      offset.dx, offset.dy, 0, 1,
+    );
     _report();
   }
 
@@ -315,9 +323,6 @@ class ReaderZoomState extends State<ReaderZoom>
   Widget build(BuildContext context) {
     return LayoutBuilder(builder: (context, box) {
       _size = box.biggest;
-      final s = _scale, o = _offset;
-      // Column-major: scale, then the translation in the last column.
-      final m = Matrix4(s, 0, 0, 0, 0, s, 0, 0, 0, 0, 1, 0, o.dx, o.dy, 0, 1);
       return Listener(
         behavior: HitTestBehavior.translucent,
         onPointerDown: _down,
@@ -325,9 +330,13 @@ class ReaderZoomState extends State<ReaderZoom>
         onPointerUp: _up,
         onPointerCancel: _up,
         child: ClipRect(
-          child: Transform(
-            transform: m,
-            transformHitTests: true,
+          child: ValueListenableBuilder<Matrix4>(
+            valueListenable: _transformN,
+            builder: (_, m, child) => Transform(
+              transform: m,
+              transformHitTests: true,
+              child: child,
+            ),
             child: widget.child,
           ),
         ),

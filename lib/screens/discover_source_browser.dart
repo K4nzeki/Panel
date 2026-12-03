@@ -609,7 +609,7 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
                   _results.isEmpty
                       ? _heading()
                       : '${_heading()} · ${_results.length}${_hasMore ? '+' : ''}',
-                  style: context.text.titleSmall),
+                  style: context.text.titleSmall?.tabular),
               for (final n in notes)
                 Text(n,
                     style: context.text.labelSmall
@@ -677,74 +677,95 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
                           .read(privateEntriesProvider)
                           .containsKey(privateEntryId(hit.source.id, s.key)));
               final sub = widget.allSources ? hit.source.name : s.subtitle;
-              return GestureDetector(
-                onTap: () => showSourceSeriesPreview(
-                  context,
-                  hit.source,
-                  s,
-                  incognitoOnly: widget.incognitoMode,
-                ),
-                onLongPress: widget.incognitoMode ? null : () => _longPress(hit),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    AspectRatio(
-                      aspectRatio: kCoverAspect,
-                      child: Stack(fit: StackFit.expand, children: [
-                        CoverImage(url: s.coverUrl, title: s.title, radius: 16),
-                        if (saved)
-                          Positioned(
-                            top: 6,
-                            left: 6,
-                            child: _SavedPill(color: c.primary, on: c.onPrimary),
-                          ),
-                        if (added)
-                          Positioned(
-                            bottom: 6,
-                            right: 6,
-                            child: Tooltip(
-                              message: 'In your list · long-press to remove',
-                              child: CircleAvatar(
-                                radius: 13,
-                                backgroundColor: c.primary,
-                                child: Icon(Icons.check_rounded,
-                                    size: 16, color: c.onPrimary),
+              return TactilePress(
+                pressedScale: 0.97,
+                child: GestureDetector(
+                  onTap: () => showSourceSeriesPreview(
+                    context,
+                    hit.source,
+                    s,
+                    incognitoOnly: widget.incognitoMode,
+                  ),
+                  onLongPress:
+                      widget.incognitoMode ? null : () => _longPress(hit),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      AspectRatio(
+                        aspectRatio: kCoverAspect,
+                        child: Stack(fit: StackFit.expand, children: [
+                          CoverImage(
+                              url: s.coverUrl, title: s.title, radius: 16),
+                          IgnorePointer(
+                            child: DecoratedBox(
+                              decoration: ShapeDecoration(
+                                shape: AppMotion.squircle(
+                                  16,
+                                  side: BorderSide(
+                                    color: c.outlineVariant
+                                        .withValues(alpha: 0.6),
+                                  ),
+                                ),
                               ),
                             ),
                           ),
-                      ]),
-                    ),
-                    Expanded(
-                      child: ClipRect(
-                        child: OverflowBox(
-                          alignment: Alignment.topLeft,
-                          maxHeight: double.infinity,
-                          child: Padding(
-                            padding: const EdgeInsets.only(top: 8),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                GestureDetector(
-                                  onLongPress: () => copyTitle(context, s.title),
-                                  child: Text(s.title,
-                                      maxLines: 2,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: context.text.labelLarge
-                                          ?.copyWith(height: 1.2)),
+                          if (saved)
+                            Positioned(
+                              top: 6,
+                              left: 6,
+                              child:
+                                  _SavedPill(color: c.primary, on: c.onPrimary),
+                            ),
+                          if (added)
+                            Positioned(
+                              bottom: 6,
+                              right: 6,
+                              child: Tooltip(
+                                message: 'In your list · long-press to remove',
+                                child: CircleAvatar(
+                                  radius: 13,
+                                  backgroundColor: c.primary,
+                                  child: Icon(Icons.check_rounded,
+                                      size: 16, color: c.onPrimary),
                                 ),
-                                if (sub != null && sub.isNotEmpty)
-                                  Text(sub,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: context.text.labelSmall?.copyWith(
-                                          color: c.onSurfaceVariant)),
-                              ],
+                              ),
+                            ),
+                        ]),
+                      ),
+                      Expanded(
+                        child: ClipRect(
+                          child: OverflowBox(
+                            alignment: Alignment.topLeft,
+                            maxHeight: double.infinity,
+                            child: Padding(
+                              padding: const EdgeInsets.only(top: 8),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  GestureDetector(
+                                    onLongPress: () =>
+                                        copyTitle(context, s.title),
+                                    child: Text(s.title,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: context.text.labelLarge
+                                            ?.copyWith(height: 1.2)),
+                                  ),
+                                  if (sub != null && sub.isNotEmpty)
+                                    Text(sub,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: context.text.labelSmall
+                                            ?.copyWith(
+                                                color: c.onSurfaceVariant)),
+                                ],
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               );
             },
@@ -786,17 +807,19 @@ class _SavedPill extends StatelessWidget {
   final Color on;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-        decoration: BoxDecoration(
-            color: color, borderRadius: BorderRadius.circular(999)),
-        child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Icon(Icons.bookmark_rounded, size: 12, color: on),
-          const SizedBox(width: 3),
-          Text('Saved',
-              style: context.text.labelSmall
-                  ?.copyWith(color: on, fontWeight: FontWeight.w700)),
-        ]),
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: ShapeDecoration(
+            color: color, shape: AppMotion.squircle(999)),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.bookmark_rounded, size: 12, color: on),
+            const SizedBox(width: 3),
+            Text('Saved',
+                style: context.text.labelSmall
+                    ?.copyWith(color: on, fontWeight: FontWeight.w700)),
+          ]),
+        ),
       );
 }
 
@@ -819,7 +842,19 @@ class _PinnedDiscoverSearchHeader extends SliverPersistentHeaderDelegate {
   @override
   Widget build(
           BuildContext context, double shrinkOffset, bool overlapsContent) =>
-      child;
+      DecoratedBox(
+        decoration: BoxDecoration(
+          color: context.colors.surface,
+          border: Border(
+            bottom: BorderSide(
+              color: overlapsContent
+                  ? context.colors.outlineVariant
+                  : Colors.transparent,
+            ),
+          ),
+        ),
+        child: child,
+      );
 
   @override
   bool shouldRebuild(covariant _PinnedDiscoverSearchHeader oldDelegate) => true;
@@ -979,7 +1014,8 @@ Future<void> showSourceSeriesPreview(
 
       return ListView(
         shrinkWrap: true,
-        padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+        padding: EdgeInsets.fromLTRB(
+            20, 0, 20, 24 + MediaQuery.paddingOf(ctx).bottom),
         children: [
           Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
             CoverImage(
@@ -1017,9 +1053,12 @@ Future<void> showSourceSeriesPreview(
           if (existing != null) ...[
             Container(
               padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: c.primary.withValues(alpha: 0.12),
-                borderRadius: BorderRadius.circular(16),
+              decoration: ShapeDecoration(
+                color: c.primary.withValues(alpha: 0.10),
+                shape: AppMotion.squircle(
+                  16,
+                  side: BorderSide(color: c.primary.withValues(alpha: 0.28)),
+                ),
               ),
               child: Row(children: [
                 Icon(Icons.check_circle_rounded, color: c.primary),
@@ -1056,9 +1095,12 @@ Future<void> showSourceSeriesPreview(
             if (savedPrivately) ...[
               Container(
                 padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: c.primary.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(16),
+                decoration: ShapeDecoration(
+                  color: c.primary.withValues(alpha: 0.10),
+                  shape: AppMotion.squircle(
+                    16,
+                    side: BorderSide(color: c.primary.withValues(alpha: 0.28)),
+                  ),
                 ),
                 child: Row(children: [
                   Icon(Icons.bookmark_rounded, color: c.primary),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../theme.dart';
+import '../utils/motion.dart';
 
 class BarDatum {
   const BarDatum(this.label, this.value, {this.highlight = false});
@@ -54,7 +55,8 @@ class _SimpleBarChartState extends State<SimpleBarChart> {
                   child: Text(
                     '${widget.data[sel].label}: ${widget.data[sel].value}${widget.unit}',
                     style: context.text.labelMedium
-                        ?.copyWith(fontWeight: FontWeight.w700),
+                        ?.copyWith(fontWeight: FontWeight.w700)
+                        .tabular,
                   ),
                 ),
         ),
@@ -78,19 +80,25 @@ class _SimpleBarChartState extends State<SimpleBarChart> {
                             begin: 0.0,
                             end: max == 0 ? 0.0 : widget.data[i].value / max,
                           ),
-                          duration: Duration(milliseconds: 450 + i * 25),
-                          curve: Curves.easeOutCubic,
-                          builder: (_, t, _) => Container(
-                            height: (widget.height * t).clamp(3.0, widget.height).toDouble(),
-                            decoration: BoxDecoration(
-                              color: widget.data[i].value == 0
-                                  ? c.surfaceContainerHigh
-                                  : (sel == null || sel == i)
-                                      ? color.withValues(
-                                          alpha:
-                                              widget.data[i].highlight ? 1 : 0.8)
-                                      : color.withValues(alpha: 0.35),
-                              borderRadius: BorderRadius.circular(6),
+                          duration: AppMotion.dur(
+                              context, Duration(milliseconds: 220 + i * 14)),
+                          curve: AppMotion.ease,
+                          builder: (_, t, _) => SizedBox(
+                            height: (widget.height * t)
+                                .clamp(3.0, widget.height)
+                                .toDouble(),
+                            width: double.infinity,
+                            child: DecoratedBox(
+                              decoration: ShapeDecoration(
+                                color: widget.data[i].value == 0
+                                    ? c.surfaceContainerHigh
+                                    : (sel == null || sel == i)
+                                        ? color.withValues(
+                                            alpha:
+                                                widget.data[i].highlight ? 1 : 0.8)
+                                        : color.withValues(alpha: 0.35),
+                                shape: AppMotion.squircle(6),
+                              ),
                             ),
                           ),
                         ),
@@ -143,8 +151,8 @@ class StackedBar extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(999),
+        SquircleClip(
+          radius: 999,
           child: SizedBox(
             height: 14,
             child: total == 0
@@ -168,18 +176,23 @@ class StackedBar extends StatelessWidget {
           children: [
             for (final s in segments)
               Row(mainAxisSize: MainAxisSize.min, children: [
-                Container(
+                SizedBox(
                   width: 10,
                   height: 10,
-                  decoration: BoxDecoration(
-                      color: s.color, borderRadius: BorderRadius.circular(3)),
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: s.color,
+                      shape: AppMotion.squircle(3),
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 6),
                 Text(s.label, style: context.text.labelMedium),
                 const SizedBox(width: 4),
                 Text('${s.value}',
                     style: context.text.labelMedium
-                        ?.copyWith(fontWeight: FontWeight.w800)),
+                        ?.copyWith(fontWeight: FontWeight.w800)
+                        .tabular),
               ]),
           ],
         ),

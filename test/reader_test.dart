@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:html/parser.dart' as html_parser;
+import 'package:material_ui/material_ui.dart';
 import 'package:panel/models/entry.dart';
 import 'package:panel/models/reader.dart';
 import 'package:panel/services/chapter_cache.dart';
@@ -15,6 +16,7 @@ import 'package:panel/services/sources/site_source.dart';
 import 'package:panel/services/sources/sites/site_adapter.dart';
 import 'package:panel/services/sources/sites/weeb_central.dart';
 import 'package:panel/state/reader.dart';
+import 'package:panel/widgets/reader_zoom.dart';
 
 ChapterInfo ch(String key, double? n, {String group = 'A'}) =>
     ChapterInfo(key: key, name: 'Chapter $n', number: n, scanlator: group);
@@ -652,6 +654,75 @@ void main() {
       }
       expect(cache.has('src', 'c1'), isFalse);
       expect(cache.has('src', 'c3'), isTrue);
+    });
+  });
+
+  group('ReaderZoom math and state', () {
+    test('zoomOffsetFor keeps focal point stationary', () {
+      final offset = zoomOffsetFor(
+        focal: const Offset(100, 200),
+        offset: Offset.zero,
+        fromScale: 1.0,
+        toScale: 2.0,
+      );
+      expect(offset, const Offset(-100, -200));
+    });
+
+    test('clampZoomOffset keeps content inside viewport and locks Y for strip',
+        () {
+      const vp = Size(300, 600);
+      expect(
+        clampZoomOffset(const Offset(50, -800), 2.0, vp),
+        const Offset(0, -600),
+      );
+      expect(
+        clampZoomOffset(const Offset(-400, -200), 2.0, vp, lockY: true),
+        const Offset(-300, 0),
+      );
+    });
+
+    testWidgets('toggleAt and reset update zoom without rebuilding child',
+        (tester) async {
+      var childBuilds = 0;
+      final key = GlobalKey<ReaderZoomState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: Scaffold(
+              body: SizedBox(
+                width: 300,
+                height: 600,
+                child: ReaderZoom(
+                  key: key,
+                  paged: true,
+                  child: Builder(
+                    builder: (_) {
+                      childBuilds++;
+                      return const SizedBox.expand();
+                    },
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      expect(childBuilds, 1);
+      expect(key.currentState!.zoomed, isFalse);
+
+      key.currentState!.toggleAt(const Offset(150, 300));
+      await tester.pump();
+      expect(key.currentState!.zoomed, isTrue);
+      expect(key.currentState!.scale, 2.0);
+      expect(childBuilds, 1);
+
+      key.currentState!.reset(animate: false);
+      await tester.pump();
+      expect(key.currentState!.zoomed, isFalse);
+      expect(key.currentState!.scale, 1.0);
+      expect(childBuilds, 1);
     });
   });
 }

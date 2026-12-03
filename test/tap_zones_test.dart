@@ -111,5 +111,34 @@ void main() {
       expect(dismissed, 1);
       expect(underlyingTapped, 0);
     });
+
+    testWidgets('TapZoneOverlay respects RTL and reduced motion', (tester) async {
+      var dismissed = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: MediaQuery(
+            data: const MediaQueryData(disableAnimations: true),
+            child: Scaffold(
+              body: TapZoneOverlay(
+                visible: true,
+                onDismiss: () => dismissed++,
+                config: const TapZoneGridConfig(
+                  preset: TapZones.lShape,
+                  isRtl: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      // L-shape defaults: 3 Next, 3 Prev.
+      expect(find.text('Next'), findsNWidgets(3));
+      expect(find.text('Prev'), findsNWidgets(3));
+
+      await tester.tapAt(const Offset(50, 50));
+      await tester.pump();
+      expect(dismissed, 1);
+    });
   });
 }
