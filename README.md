@@ -4,18 +4,6 @@ Track and read the manga, manhwa, manhua and comics you follow. Started as a
 Flutter rebuild of the MyReadList web app; since 2.0 it works fully on the
 phone with no account, and can read chapters in the app.
 
-## Test
-
-```bash
-# 1. Generate the Android / iOS / web platform folders (keeps lib/ and test/)
-flutter clean
-flutter pub get
-flutter analyze
-flutter test
-```
-
-Needs Flutter 3.32 or newer (`flutter --version`).
-
 ## Versioning
 
 The version is set in one place: `version:` in `pubspec.yaml`. Android's
@@ -34,7 +22,9 @@ from it. The format is `MAJOR.MINOR.PATCH+BUILD`. Bump it in every release:
   Android refuses to install an update whose build number isn't higher than
   the installed one.
 
-Current: **3.2.0+24**. New: Discover has one **Filters** sheet (genres and tags included) instead of separate Genre and Filters chips, in both Main and Incognito; sources hidden by your language filter are named as such instead of as "can’t filter by genre", and repeated source names are listed once; Incognito Discover follows your reading language.
+Current: **3.2.1+25**. New: Bug fixes including download directory existence checks, AppLifecycleListener safety in widget tests, entry sheet title casing, and UI motion/theme polishes.
+
+Previous: **3.2.0+24**. New: Discover has one **Filters** sheet (genres and tags included) instead of separate Genre and Filters chips, in both Main and Incognito; sources hidden by your language filter are named as such instead of as "can’t filter by genre", and repeated source names are listed once; Incognito Discover follows your reading language.
 
 Previous: **3.1.0+23**. New: redesigned Incognito series detail bottom sheet with full entry management capabilities (cover display, inline title renaming, chapter stepper, rereads counter, new chapters tracking, auto-download, and reading links, fully isolated in Incognito mode).
 
