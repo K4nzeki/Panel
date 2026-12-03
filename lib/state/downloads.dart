@@ -135,9 +135,11 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
   @override
   DownloadsState build() {
     _lifecycle?.dispose();
-    _lifecycle = AppLifecycleListener(onResume: () {
-      if (state.waitingForConnection) resume();
-    });
+    try {
+      _lifecycle = AppLifecycleListener(onResume: () {
+        if (state.waitingForConnection) resume();
+      });
+    } catch (_) {}
     ref.onDispose(() => _lifecycle?.dispose());
     final saved = _readQueue();
     unawaited(Future<void>.delayed(Duration.zero, _scan));

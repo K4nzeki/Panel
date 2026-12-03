@@ -276,16 +276,18 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     });
     // Leaving the app (home button, app switcher, screen off, being killed):
     // write the spot right away instead of waiting for the debounce.
-    _lifecycle = AppLifecycleListener(
-      onInactive: _flush,
-      onHide: () {
-        _flush();
-        _stopClock();
-      },
-      onPause: _flush,
-      onDetach: _flush,
-      onResume: _clock.activity,
-    );
+    try {
+      _lifecycle = AppLifecycleListener(
+        onInactive: _flush,
+        onHide: () {
+          _flush();
+          _stopClock();
+        },
+        onPause: _flush,
+        onDetach: _flush,
+        onResume: _clock.activity,
+      );
+    } catch (_) {}
     _clock.activity();
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge));
     // After the first frame: loading saves progress, which updates providers

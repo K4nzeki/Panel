@@ -123,25 +123,27 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
   @override
   Future<List<Entry>> build() async {
     _lifecycle?.dispose();
-    _lifecycle = AppLifecycleListener(
-      onResume: () {
-        _foreground = true;
-        if (!ref.read(onlineProvider)) {
-          _offlineAttempt = 0;
-          _scheduleOfflineRetry();
-        }
-        unawaited(refresh());
-      },
-      // Leaving the app: write what's waiting now (the OS may kill it), and
-      // stop looking for the connection until it's back on screen.
-      onHide: () {
-        _foreground = false;
-        _offlineRetry?.cancel();
-        _flushToDisk();
-      },
-      onPause: _flushToDisk,
-      onDetach: _flushToDisk,
-    );
+    try {
+      _lifecycle = AppLifecycleListener(
+        onResume: () {
+          _foreground = true;
+          if (!ref.read(onlineProvider)) {
+            _offlineAttempt = 0;
+            _scheduleOfflineRetry();
+          }
+          unawaited(refresh());
+        },
+        // Leaving the app: write what's waiting now (the OS may kill it), and
+        // stop looking for the connection until it's back on screen.
+        onHide: () {
+          _foreground = false;
+          _offlineRetry?.cancel();
+          _flushToDisk();
+        },
+        onPause: _flushToDisk,
+        onDetach: _flushToDisk,
+      );
+    } catch (_) {}
     ref.onDispose(() {
       _lifecycle?.dispose();
       _offlineRetry?.cancel();

@@ -99,9 +99,11 @@ class ExtensionStoreNotifier extends Notifier<ExtensionStoreState> {
   ExtensionStoreState build() {
     // Back from the installer / uninstaller: see what changed.
     _lifecycle?.dispose();
-    _lifecycle = AppLifecycleListener(onResume: () {
-      unawaited(refreshInstalled());
-    });
+    try {
+      _lifecycle = AppLifecycleListener(onResume: () {
+        unawaited(refreshInstalled());
+      });
+    } catch (_) {}
     ref.onDispose(() => _lifecycle?.dispose());
     unawaited(Future.microtask(_load));
     return const ExtensionStoreState(loading: true);

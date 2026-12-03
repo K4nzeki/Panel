@@ -95,10 +95,12 @@ class IncognitoLockNotifier extends Notifier<bool> {
   @override
   bool build() {
     _lifecycle?.dispose();
-    _lifecycle = AppLifecycleListener(
-      onHide: lock,
-      onPause: lock,
-    );
+    try {
+      _lifecycle = AppLifecycleListener(
+        onHide: lock,
+        onPause: lock,
+      );
+    } catch (_) {}
     ref.onDispose(() => _lifecycle?.dispose());
     return false;
   }

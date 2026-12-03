@@ -8,6 +8,7 @@ import '../models/entry.dart';
 import '../state/providers.dart';
 import '../theme.dart';
 import '../utils/motion.dart';
+import '../utils/title_case.dart';
 import 'common.dart';
 
 Future<void> showAddTitleSheet(BuildContext context,
@@ -362,7 +363,8 @@ class _ManualFormState extends ConsumerState<_ManualForm> {
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
     final notifier = ref.read(entriesProvider.notifier);
-    final title = _title.text.trim();
+    final typed = _title.text.trim();
+    final title = typed == widget.initialTitle.trim() ? typed : titleCase(typed);
     final dup = notifier.findDuplicate(title);
     if (dup != null) {
       showSnack(

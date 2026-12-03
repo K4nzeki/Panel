@@ -14,7 +14,9 @@ class InboxNotifier extends Notifier<List<ChapterAlert>> {
   @override
   List<ChapterAlert> build() {
     _lifecycle?.dispose();
-    _lifecycle = AppLifecycleListener(onResume: () => unawaited(reload()));
+    try {
+      _lifecycle = AppLifecycleListener(onResume: () => unawaited(reload()));
+    } catch (_) {}
     ref.onDispose(() => _lifecycle?.dispose());
     unawaited(Future.microtask(reload));
     return const [];

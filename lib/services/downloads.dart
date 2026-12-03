@@ -119,7 +119,7 @@ class DownloadStore {
   /// Every chapter folder with a readable chapter.json.
   static Future<List<DownloadedChapter>> scan() async {
     final r = await root();
-    if (r == null) return const [];
+    if (r == null || !await r.exists()) return const [];
     final out = <DownloadedChapter>[];
     await for (final title in r.list(followLinks: false)) {
       if (title is! Directory) continue;
