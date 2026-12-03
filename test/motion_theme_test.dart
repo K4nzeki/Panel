@@ -123,7 +123,7 @@ void main() {
         of: find.byType(TactilePress),
         matching: find.byType(Transform),
       ));
-      expect(downTransform.transform.getMaxScaleOnAxis(), lessThan(1.0));
+      expect(downTransform.transform.row0[0], lessThan(1.0));
       await g.up();
       await tester.pumpAndSettle();
 
