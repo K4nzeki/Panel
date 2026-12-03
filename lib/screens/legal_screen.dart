@@ -52,7 +52,8 @@ const legalSections = <(String, String)>[
   ),
   (
     'Copyright',
-    'All titles, artwork and trademarks belong to their owners. Panel does '
+    'Copyright © 2026 Panel contributors. All rights reserved. '
+        'All titles, artwork and trademarks belong to their owners. Panel does '
         'not claim any rights to them. Copyright questions about content '
         'belong with the source that provides it; Panel cannot remove '
         'content from third-party sites.',

@@ -74,6 +74,14 @@ class DownloadedChapter {
 
 String downloadId(String entryId, String chapterKey) => '$entryId|$chapterKey';
 
+/// A download that belongs to Incognito: a title read privately (id starts
+/// `incognito:`) or one from an extension marked Incognito
+/// ([incognitoSourceIds]). "Delete all downloads" keeps these, and
+/// Incognito screens don't show them as downloaded.
+bool isIncognitoDownload(
+        String entryId, String sourceId, Set<String> incognitoSourceIds) =>
+    entryId.startsWith('incognito:') || incognitoSourceIds.contains(sourceId);
+
 /// Downloaded chapters live only on this phone, in Panel's own folder on
 /// the phone's storage:
 ///

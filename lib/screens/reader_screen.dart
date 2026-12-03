@@ -20,6 +20,7 @@ import '../services/page_prefetcher.dart';
 import '../services/reading_clock.dart';
 import '../services/sources/reader_source.dart';
 import '../state/downloads.dart';
+import '../state/extensions.dart' show incognitoSourceIdsProvider;
 import '../state/providers.dart';
 import '../state/reader.dart';
 import '../theme.dart';
@@ -435,7 +436,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       beforeEach: _pageCache.idle,
       load: (i) async {
         final url = pages[i].url;
-        if (url != null) await _pageCache.get(url, _loadPageBytes);
+        if (url == null) return;
+        await _pageCache.get(url, _loadPageBytes);
+        // Saved now: decode it ahead of time if it's near the page on screen.
+        if (mounted && (i - _page).abs() <= _decodeAhead) _precacheAround(_page);
       },
     );
     _prefetch = prefetch..start();
@@ -854,6 +858,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final width = _cacheWidth(context);
     for (final i in [for (var d = 1; d <= _decodeAhead; d++) page + d, page - 1]) {
       if (i < 0 || i >= pages.length) continue;
+      // Decode only pages already saved. Precaching an unsaved page starts
+      // its own priority download: up to 4 at once on a slow link, which
+      // starves the page on screen and blocks the prefetcher (PageCache.idle).
+      final url = pages[i].url;
+      if (url != null && !_pageCache.has(url)) continue;
       unawaited(precacheImage(_providerFor(pages[i], width), context,
           onError: (_, _) {}));
     }
@@ -1494,8 +1503,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   @override
   Widget build(BuildContext context) {
     final pages = _pages;
-    final downloaded = ref.watch(downloadsProvider
-        .select((s) => s.find(widget.entryId, _chapter.key) != null));
+    // Incognito titles never show as downloaded (the pages still load from disk).
+    final incognito = widget.entryId.startsWith(privateEntryPrefix) ||
+        ref.watch(incognitoSourceIdsProvider
+            .select((s) => s.contains(_source()?.id)));
+    final downloaded = !incognito &&
+        ref.watch(downloadsProvider
+            .select((s) => s.find(widget.entryId, _chapter.key) != null));
     final queued = ref.watch(downloadsProvider
         .select((s) => s.isQueued(widget.entryId, _chapter.key)));
 
@@ -1604,7 +1618,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                           Text(
                             [
                               _chapter.scanlatorLabel,
-                              if (_fromDownload) 'downloaded',
+                              if (_fromDownload && !incognito) 'downloaded',
                             ].join(' · '),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,

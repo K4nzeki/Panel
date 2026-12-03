@@ -123,6 +123,75 @@ void main() {
     });
   });
 
+  group('page loading stall', () {
+    test('idle waits for every page on screen, not just the first', () async {
+      final cache = PageCache();
+      final a = Completer<Uint8List>(), b = Completer<Uint8List>();
+      final fa = cache.get('a', (_) => a.future, priority: true);
+      final fb = cache.get('b', (_) => b.future, priority: true);
+      var idled = false;
+      unawaited(cache.idle().then((_) => idled = true));
+      a.complete(Uint8List.fromList([1]));
+      await fa;
+      await pumpEventQueue();
+      expect(idled, isFalse);
+      b.complete(Uint8List.fromList([2]));
+      await fb;
+      await pumpEventQueue();
+      expect(idled, isTrue);
+    });
+
+    test('burst: the window is ready after a pause, then one new page per move',
+        () async {
+      final loaded = <int>[];
+      final p = PagePrefetcher(
+        count: 10,
+        window: 2,
+        concurrency: 1,
+        load: (i) async => loaded.add(i),
+      )..start();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(loaded, [0, 1, 2]); // the "2-4 fast pages" after a pause
+      p.focus(1);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(loaded, [0, 1, 2, 3]); // then only one page per page turn
+      p.cancel();
+    });
+
+    test('pause/resume: a closed gate holds loads, opening it resumes them',
+        () async {
+      final loaded = <int>[];
+      var open = Completer<void>();
+      final p = PagePrefetcher(
+        count: 6,
+        window: 1,
+        concurrency: 1,
+        beforeEach: () => open.future,
+        load: (i) async => loaded.add(i),
+      )..start();
+      await pumpEventQueue();
+      expect(loaded, isEmpty);
+      open.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(loaded, [0, 1]);
+      open = Completer<void>(); // page on screen loading again
+      p.focus(3);
+      await pumpEventQueue();
+      expect(loaded, [0, 1]);
+      open.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      expect(loaded, [0, 1, 3, 4, 2]);
+      p.cancel();
+    });
+
+    test('decode-ahead never starts a download of its own', () {
+      final src = File('lib/screens/reader_screen.dart').readAsStringSync();
+      final fn = src.substring(src.indexOf('void _precacheAround'));
+      expect(fn.substring(0, fn.indexOf('\n  }\n')),
+          contains('!_pageCache.has(url)'));
+    });
+  });
+
   test('the reader keeps the lookahead small and loads one page at a time', () {
     final src = File('lib/screens/reader_screen.dart').readAsStringSync();
     expect(src, contains('static const _prefetchAhead = 2;'));

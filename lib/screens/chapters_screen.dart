@@ -220,8 +220,11 @@ class _ChaptersBody extends ConsumerWidget {
     // tile watches its own chapter's download).
     final waitingForConnection =
         ref.watch(downloadsProvider.select((s) => s.waitingForConnection));
-    final hasDownloads = ref.watch(downloadsProvider
-        .select((s) => s.forEntry(entry.id).isNotEmpty));
+    final inIncognito = entry.id.startsWith(privateEntryPrefix) ||
+        ref.watch(incognitoSourceIdsProvider.select((s) => s.contains(link.sourceId)));
+    // Incognito never shows downloaded chapters.
+    final hasDownloads = !inIncognito &&
+        ref.watch(downloadsProvider.select((s) => s.forEntry(entry.id).isNotEmpty));
     final autoDownload =
         ref.watch(autoDownloadProvider.select((s) => s.contains(entry.id)));
     // Read privately (Discover, Incognito extension): not in your list.
@@ -727,11 +730,13 @@ class _ChapterTile extends ConsumerWidget {
     // Just this chapter's download, so other chapters' progress doesn't
     // rebuild every tile in the list.
     final id = downloadId(entry.id, chapter.key);
+    final inIncognito = entry.id.startsWith(privateEntryPrefix) ||
+        ref.watch(incognitoSourceIdsProvider.select((s) => s.contains(link.sourceId)));
     final (:downloaded, :queued, :active, :failed, :progress) =
         ref.watch(downloadsProvider.select((dl) {
       final active = dl.activeId == id;
       return (
-        downloaded: dl.find(entry.id, chapter.key) != null,
+        downloaded: !inIncognito && dl.find(entry.id, chapter.key) != null,
         queued: dl.isQueued(entry.id, chapter.key),
         active: active,
         failed: dl.failed[id],

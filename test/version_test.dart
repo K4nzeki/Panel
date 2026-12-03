@@ -14,9 +14,14 @@ void main() {
     expect(File('README.md').readAsStringSync(), contains('Current: **$v**'));
   });
 
-  test('this release is 3.2.0+24', () {
+  test('this release is 3.2.1+25', () {
     expect(File('pubspec.yaml').readAsStringSync(),
-        contains('version: 3.2.0+24'));
+        contains('version: 3.2.1+25'));
+  });
+
+  test('README carries the copyright notice', () {
+    expect(File('README.md').readAsStringSync(),
+        contains('Copyright © 2026 Panel contributors'));
   });
 
   test('Android and iOS take the version from pubspec.yaml', () {
