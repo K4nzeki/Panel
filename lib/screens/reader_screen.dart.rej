@@ -1,0 +1,13 @@
+--- lib/screens/reader_screen.dart	2026-12-03 14:12:35.000000000 +0800
++++ lib/screens/reader_screen.dart	2026-12-03 20:20:28.129456961 +0800
+@@ -1507,6 +1520,10 @@
+   @override
+   Widget build(BuildContext context) {
+     final pages = _pages;
++    // Watched here, not inside a builder callback (ref.watch needs build()).
++    final showProgressBar = _mode.paged && ref.watch(readerProgressBarProvider);
++    final tapPreset = ref.watch(tapZonesProvider);
++    final blurChrome = ref.watch(blurChromeProvider);
+     final downloaded = ref.watch(downloadsProvider
+         .select((s) => s.find(widget.entryId, _chapter.key) != null));
+     final queued = ref.watch(downloadsProvider

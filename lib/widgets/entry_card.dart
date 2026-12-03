@@ -72,6 +72,9 @@ class EntryTile extends ConsumerWidget {
        child: Card(
         clipBehavior: Clip.antiAlias,
         child: InkWell(
+          // TactilePress is the press feedback; no ripple on top of it.
+          splashFactory: NoSplash.splashFactory,
+          highlightColor: Colors.transparent,
           onTap: sel.selecting
               ? sel.toggle
               : () => showEntrySheet(context, entry.id),
@@ -308,28 +311,9 @@ class EntryGridCard extends ConsumerWidget {
       onLongPress: selectScope != null
           ? sel.toggle
           : () => copyTitle(context, entry.title),
-      child: ClipRSuperellipse(
-        borderRadius: BorderRadius.circular(18),
-        child: AspectRatio(
-         aspectRatio: kCoverAspect,
-         child: Stack(
-          fit: StackFit.expand,
-          children: [
-            CoverImage(
-                url: entry.coverUrl,
-                title: entry.title,
-                entryId: entry.id,
-                radius: 0),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: [0.45, 1],
-                  colors: [Colors.transparent, Color(0xE6000000)],
-                ),
-              ),
-            ),
+      child: CoverCardFrame(
+        entry: entry,
+        children: [
             Positioned(
               top: 8,
               left: 8,
@@ -381,9 +365,7 @@ class EntryGridCard extends ConsumerWidget {
                 ],
               ),
             ),
-          ],
-        ),
-        ),
+        ],
       ),
      ),
      ),

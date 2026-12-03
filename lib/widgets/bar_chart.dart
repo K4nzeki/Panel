@@ -102,25 +102,29 @@ class _SimpleBarChartState extends State<SimpleBarChart> {
           ),
         ),
         const SizedBox(height: 6),
-        Row(
-          children: [
-            for (var i = 0; i < widget.data.length; i++)
-              Expanded(
-                child: Text(
-                  i % widget.labelEvery == 0 ||
-                          i == widget.data.length - 1
-                      ? widget.data[i].label
-                      : '',
-                  textAlign: TextAlign.center,
-                  maxLines: 1,
-                  overflow: TextOverflow.clip,
-                  style: context.text.labelSmall?.copyWith(
-                    color: c.onSurfaceVariant,
-                    fontSize: 10,
+        // 11sp (labelSmall), scaling with the user's text size up to 1.3x so
+        // the narrow columns don't clip.
+        MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.3,
+          child: Row(
+            children: [
+              for (var i = 0; i < widget.data.length; i++)
+                Expanded(
+                  child: Text(
+                    i % widget.labelEvery == 0 ||
+                            i == widget.data.length - 1
+                        ? widget.data[i].label
+                        : '',
+                    textAlign: TextAlign.center,
+                    maxLines: 1,
+                    softWrap: false,
+                    overflow: TextOverflow.clip,
+                    style: context.text.labelSmall
+                        ?.copyWith(color: c.onSurfaceVariant),
                   ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ],
     );

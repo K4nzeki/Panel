@@ -21,6 +21,7 @@ import '../state/language_filter.dart';
 import '../state/providers.dart';
 import '../state/reader.dart';
 import '../theme.dart';
+import '../utils/motion.dart';
 import '../utils/fuzzy.dart';
 import '../utils/genre_index.dart';
 import '../widgets/common.dart';
@@ -840,6 +841,7 @@ Future<void> showSourceSeriesPreview(
     {bool incognitoOnly = false}) {
   return showModalBottomSheet<void>(
     context: context,
+    sheetAnimationStyle: AppMotion.sheet(context),
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,

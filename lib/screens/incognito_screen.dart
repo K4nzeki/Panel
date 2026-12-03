@@ -16,6 +16,7 @@ import '../theme.dart';
 import '../services/downloads.dart' show DownloadStore;
 import '../utils/dates.dart';
 import '../utils/fuzzy.dart';
+import '../utils/motion.dart';
 import '../widgets/common.dart';
 import '../state/selection.dart';
 import '../widgets/entry_sheet.dart';
@@ -556,32 +557,18 @@ class _IncognitoGridCard extends ConsumerWidget {
     final sel = seriesSelection(ref, incognitoScope, entry.id);
     return SelectOverlay(
       selected: sel.selected,
-      child: GestureDetector(
+      child: TactilePress(
+        pressedScale: 0.96,
+        pressedOpacity: 1.0,
+        child: GestureDetector(
       // Tap: the series menu (or tick, while selecting). Long-press ticks.
       onTap: sel.selecting
           ? sel.toggle
           : () => showIncognitoSeriesMenu(context, entry),
       onLongPress: sel.toggle,
-      child: ClipRSuperellipse(
-        borderRadius: BorderRadius.circular(18),
-        child: AspectRatio(
-          aspectRatio: kCoverAspect,
-          child: Stack(fit: StackFit.expand, children: [
-            CoverImage(
-                url: entry.coverUrl,
-                title: entry.title,
-                entryId: entry.id,
-                radius: 0),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  stops: [0.45, 1],
-                  colors: [Colors.transparent, Color(0xE6000000)],
-                ),
-              ),
-            ),
+      child: CoverCardFrame(
+        entry: entry,
+        children: [
             Positioned(
               top: 8,
               left: 8,
@@ -620,9 +607,9 @@ class _IncognitoGridCard extends ConsumerWidget {
                 ],
               ),
             ),
-          ]),
-        ),
+        ],
       ),
+        ),
       ),
     );
   }
@@ -647,8 +634,12 @@ class _IncognitoEntryTile extends ConsumerWidget {
     return SelectOverlay(
       selected: sel.selected,
       radius: 12,
+      child: TactilePress(
+      pressedScale: 0.98,
+      pressedOpacity: 1.0,
       child: Card(
       child: ListTile(
+        splashColor: Colors.transparent, // TactilePress is the feedback
         contentPadding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
         leading: CoverImage(
           url: entry.coverUrl,
@@ -694,6 +685,7 @@ class _IncognitoEntryTile extends ConsumerWidget {
             : () => showIncognitoSeriesMenu(context, entry),
       ),
     ),
+    ),
     );
   }
 }
@@ -703,6 +695,7 @@ class _IncognitoEntryTile extends ConsumerWidget {
 Future<void> showIncognitoSeriesMenu(BuildContext context, Entry entry) {
   return showModalBottomSheet<void>(
     context: context,
+    sheetAnimationStyle: AppMotion.sheet(context),
     isScrollControlled: true,
     useSafeArea: true,
     showDragHandle: true,
@@ -711,6 +704,8 @@ Future<void> showIncognitoSeriesMenu(BuildContext context, Entry entry) {
       initialChildSize: 0.82,
       minChildSize: 0.5,
       maxChildSize: 0.95,
+      snap: true,
+      snapSizes: const [0.82],
       builder: (context, controller) => _IncognitoSeriesMenu(
           entryId: entry.id, controller: controller),
     ),
@@ -938,7 +933,13 @@ class _IncognitoSeriesMenu extends ConsumerWidget {
         // ---- New chapters ----
         if (e.type != EntryType.comic) ...[
           const SectionLabel('New chapters'),
-          _IncognitoSourceRow(entry: e, run: run),
+          SourceRow(
+            entry: e,
+            run: run,
+            linkSource: notifier.linkSource,
+            refreshLatest: notifier.refreshLatest,
+            unlinkSource: notifier.unlinkSource,
+          ),
         ],
 
         // ---- Auto-download ----
@@ -971,66 +972,6 @@ class _IncognitoSeriesMenu extends ConsumerWidget {
           label: const Text('Remove from list'),
         ),
       ],
-    );
-  }
-}
-
-class _IncognitoSourceRow extends ConsumerWidget {
-  const _IncognitoSourceRow({required this.entry, required this.run});
-  final Entry entry;
-  final Future<void> Function(Future<void> Function()) run;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.colors;
-    final notifier = ref.read(privateEntriesProvider.notifier);
-    Future<void> pick() => run(() async {
-          final m = await showSourcePicker(context, entry.title);
-          if (m == null) return;
-          await notifier.linkSource(entry, m);
-          if (context.mounted) showSnack(context, 'Linked to “${m.title}”');
-        });
-
-    if (!entry.isLinked) {
-      return OutlinedButton.icon(
-        onPressed: pick,
-        icon: const Icon(Icons.travel_explore_rounded),
-        label: Text(entry.sourceId == noSourceFound
-            ? 'No match found — pick the series'
-            : 'Find series (cover + new chapters)'),
-      );
-    }
-
-    final latest = entry.latestChapter;
-    final checked = entry.latestCheckedAt;
-    final unread = entry.unreadChapters;
-    return Card(
-      child: ListTile(
-        leading: Icon(
-          unread > 0 ? Icons.fiber_new_rounded : Icons.notifications_active_outlined,
-          color: unread > 0 ? c.tertiary : c.primary,
-        ),
-        title: Text(latest == null
-            ? 'MangaDex · no English chapters yet'
-            : unread > 0
-                ? 'Chapter $latest is out · $unread new'
-                : 'Up to date · latest is Ch $latest'),
-        subtitle: Text(checked == null
-            ? 'Checked every 5 hours'
-            : 'Checked ${relativeTime(checked)} · every 5 hours'),
-        trailing: PopupMenuButton<String>(
-          onSelected: (v) => switch (v) {
-            'refresh' => run(() => notifier.refreshLatest(entry)),
-            'change' => pick(),
-            _ => run(() => notifier.unlinkSource(entry)),
-          },
-          itemBuilder: (_) => const [
-            PopupMenuItem(value: 'refresh', child: Text('Check now')),
-            PopupMenuItem(value: 'change', child: Text('Change series / cover')),
-            PopupMenuItem(value: 'unlink', child: Text('Stop checking')),
-          ],
-        ),
-      ),
     );
   }
 }

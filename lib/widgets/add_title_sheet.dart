@@ -7,12 +7,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/entry.dart';
 import '../state/providers.dart';
 import '../theme.dart';
+import '../utils/motion.dart';
 import 'common.dart';
 
 Future<void> showAddTitleSheet(BuildContext context,
     {EntryStatus status = EntryStatus.reading}) {
   return showModalBottomSheet<void>(
     context: context,
+    sheetAnimationStyle: AppMotion.sheet(context),
     isScrollControlled: true,
     useSafeArea: true,
     builder: (_) => DraggableScrollableSheet(
@@ -20,6 +22,8 @@ Future<void> showAddTitleSheet(BuildContext context,
       initialChildSize: 0.92,
       minChildSize: 0.5,
       maxChildSize: 0.95,
+      snap: true,
+      snapSizes: const [0.92],
       builder: (context, controller) =>
           _AddTitleSheet(initialStatus: status, controller: controller),
     ),

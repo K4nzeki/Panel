@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -7,6 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/entry.dart';
 import '../state/providers.dart';
 import '../theme.dart';
+import '../utils/motion.dart';
 import '../utils/dates.dart';
 import '../widgets/add_title_sheet.dart';
 import '../widgets/common.dart';
@@ -271,6 +273,37 @@ class _ListScreenState extends ConsumerState<ListScreen> {
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
           sliver: SliverReorderableList(
             itemCount: visible.length,
+            onReorderStart: (_) => HapticFeedback.mediumImpact(),
+            onReorderEnd: (_) => HapticFeedback.selectionClick(),
+            // Lift: a hair bigger with a shadow (it floats while dragged).
+            proxyDecorator: (child, index, animation) => AnimatedBuilder(
+              animation: animation,
+              builder: (context, child) {
+                final t = AppMotion.reduceMotion(context)
+                    ? 0.0
+                    : Curves.easeOut.transform(animation.value);
+                return Transform.scale(
+                  scale: 1 + 0.02 * t,
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: DecoratedBox(
+                      decoration: ShapeDecoration(
+                        shape: AppMotion.squircle(12),
+                        shadows: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.35 * t),
+                            blurRadius: 18 * t,
+                            offset: Offset(0, 8 * t),
+                          ),
+                        ],
+                      ),
+                      child: child,
+                    ),
+                  ),
+                );
+              },
+              child: child,
+            ),
             // onReorderItem already adjusts newIndex for the removed item.
             onReorderItem: (oldIndex, newIndex) async {
               if (newIndex == oldIndex) return;
@@ -389,7 +422,6 @@ class _Header extends ConsumerWidget {
         if (!online)
           IconButton(
             tooltip: "Offline — tap to try again",
-            visualDensity: VisualDensity.compact,
             onPressed: () async {
               await ref.read(entriesProvider.notifier).refresh();
               if (context.mounted && !ref.read(onlineProvider)) {

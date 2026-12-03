@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +11,7 @@ import '../services/cover_cache.dart';
 import '../state/providers.dart';
 import '../state/reader.dart' show seriesTagsProvider;
 import '../theme.dart';
+import '../utils/motion.dart';
 
 /// Cover art with a tasteful placeholder (title initial on a tinted card)
 /// while loading, when missing, or when the image fails.
@@ -189,9 +191,9 @@ class StatusBadge extends StatelessWidget {
     return Container(
       padding: EdgeInsets.symmetric(
           horizontal: dense ? 7 : 9, vertical: dense ? 2 : 4),
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: color.withValues(alpha: 0.14),
-        borderRadius: BorderRadius.circular(999),
+        shape: AppMotion.squircle(12),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -273,9 +275,9 @@ class TagChip extends StatelessWidget {
     final c = context.colors;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
+      decoration: ShapeDecoration(
         color: c.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(999),
+        shape: AppMotion.squircle(12),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -309,8 +311,8 @@ class ThinProgress extends StatelessWidget {
     final v = value;
     if (v == null) return const SizedBox.shrink();
     final c = context.colors;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(999),
+    return SquircleClip(
+      radius: 2.5,
       child: TweenAnimationBuilder<double>(
         tween: Tween<double>(begin: 0, end: v),
         duration: const Duration(milliseconds: 400),
@@ -396,8 +398,8 @@ class SectionLabel extends StatelessWidget {
                 text.toUpperCase(),
                 style: context.text.labelMedium?.copyWith(
                   color: context.colors.onSurfaceVariant,
-                  letterSpacing: 1.1,
-                  fontWeight: FontWeight.w700,
+                  letterSpacing: 0.8,
+                  fontWeight: FontWeight.w600,
                 ),
               ),
             ),
@@ -450,24 +452,18 @@ void showOfflineToast(BuildContext context, {bool force = false}) {
   ));
 }
 
-/// Subtle pulsing skeleton placeholder for loading states (respects reduced motion).
-class SkeletonBox extends StatefulWidget {
-  const SkeletonBox({
-    super.key,
-    this.width,
-    this.height = 16,
-    this.radius = 8,
-  });
-
-  final double? width;
-  final double height;
-  final double radius;
+/// One pulse for a whole skeleton: every [SkeletonBox] below a
+/// [SkeletonGroup] reads the same controller, so a 30-box grid costs one
+/// ticker, not 30 (and they pulse in sync). Respects reduced motion.
+class SkeletonGroup extends StatefulWidget {
+  const SkeletonGroup({super.key, required this.child});
+  final Widget child;
 
   @override
-  State<SkeletonBox> createState() => _SkeletonBoxState();
+  State<SkeletonGroup> createState() => _SkeletonGroupState();
 }
 
-class _SkeletonBoxState extends State<SkeletonBox>
+class _SkeletonGroupState extends State<SkeletonGroup>
     with SingleTickerProviderStateMixin {
   late final AnimationController _c = AnimationController(
     vsync: this,
@@ -492,21 +488,51 @@ class _SkeletonBoxState extends State<SkeletonBox>
   }
 
   @override
+  Widget build(BuildContext context) =>
+      _SkeletonPulse(animation: _c, child: widget.child);
+}
+
+class _SkeletonPulse extends InheritedWidget {
+  const _SkeletonPulse({required this.animation, required super.child});
+  final Animation<double> animation;
+
+  // The controller never changes, so dependents never need a rebuild.
+  @override
+  bool updateShouldNotify(_SkeletonPulse old) => false;
+}
+
+/// Subtle pulsing skeleton placeholder for loading states. Inside a
+/// [SkeletonGroup] it shares that group's pulse; alone it makes its own.
+class SkeletonBox extends StatelessWidget {
+  const SkeletonBox({
+    super.key,
+    this.width,
+    this.height = 16,
+    this.radius = 8,
+  });
+
+  final double? width;
+  final double height;
+  final double radius;
+
+  @override
   Widget build(BuildContext context) {
+    final pulse = context.getInheritedWidgetOfExactType<_SkeletonPulse>();
+    if (pulse == null) return SkeletonGroup(child: this);
     final c = context.colors;
     return AnimatedBuilder(
-      animation: _c,
+      animation: pulse.animation,
       builder: (_, _) => Container(
-        width: widget.width,
-        height: widget.height,
+        width: width,
+        height: height,
         decoration: ShapeDecoration(
           color: Color.lerp(
             c.surfaceContainerLow,
             c.surfaceContainerHigh,
-            _c.value,
+            pulse.animation.value,
           ),
           shape: RoundedSuperellipseBorder(
-            borderRadius: BorderRadius.circular(widget.radius),
+            borderRadius: BorderRadius.circular(radius),
           ),
         ),
       ),
@@ -522,7 +548,8 @@ class SkeletonList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ListView.separated(
+    return SkeletonGroup(
+      child: ListView.separated(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -546,6 +573,7 @@ class SkeletonList extends StatelessWidget {
           ),
         ],
       ),
+    ),
     );
   }
 }
@@ -557,7 +585,8 @@ class SkeletonGrid extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GridView.builder(
+    return SkeletonGroup(
+      child: GridView.builder(
       shrinkWrap: true,
       physics: const NeverScrollableScrollPhysics(),
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -576,6 +605,7 @@ class SkeletonGrid extends StatelessWidget {
           SkeletonBox(height: 12, radius: 6),
         ],
       ),
+    ),
     );
   }
 }
@@ -588,7 +618,8 @@ class SkeletonChart extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const heights = [0.35, 0.6, 0.45, 0.85, 0.5, 0.7, 0.4, 0.9, 0.55, 0.65];
-    return SizedBox(
+    return SkeletonGroup(
+      child: SizedBox(
       height: height,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -612,6 +643,7 @@ class SkeletonChart extends StatelessWidget {
           ),
         ],
       ),
+    ),
     );
   }
 }
@@ -665,5 +697,67 @@ class CoverGrid extends StatelessWidget {
         itemBuilder: itemBuilder,
       );
     });
+  }
+}
+
+/// Grid card shell: squircle-clipped cover with a bottom scrim; [children]
+/// (badges, title, progress) are stacked on top. Shared by the library and
+/// Incognito grids.
+class CoverCardFrame extends StatelessWidget {
+  const CoverCardFrame({super.key, required this.entry, required this.children});
+  final Entry entry;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRSuperellipse(
+      borderRadius: BorderRadius.circular(18),
+      child: AspectRatio(
+        aspectRatio: kCoverAspect,
+        child: Stack(fit: StackFit.expand, children: [
+          CoverImage(
+              url: entry.coverUrl,
+              title: entry.title,
+              entryId: entry.id,
+              radius: 0),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: [0.45, 1],
+                colors: [Colors.transparent, Color(0xE6000000)],
+              ),
+            ),
+          ),
+          ...children,
+        ]),
+      ),
+    );
+  }
+}
+
+/// A floating bar: the plain translucent [color], or, when [blur] is on and
+/// the user hasn't asked for high contrast, a frosted backdrop blur.
+class FrostedBar extends StatelessWidget {
+  const FrostedBar(
+      {super.key, required this.blur, required this.color, required this.child});
+  final bool blur;
+  final Color color;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final frosted = blur && !MediaQuery.highContrastOf(context);
+    final bar = Material(
+        color: frosted ? color.withValues(alpha: color.a * 0.72) : color,
+        child: child);
+    if (!frosted) return bar;
+    return ClipRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
+        child: bar,
+      ),
+    );
   }
 }

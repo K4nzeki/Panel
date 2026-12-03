@@ -10,7 +10,44 @@ import 'package:material_ui/material_ui.dart';
 /// Every helper checks [MediaQuery.disableAnimationsOf] so users with
 /// `prefers-reduced-motion` / "Remove animations" enabled get instant,
 /// non-overshooting transitions.
+/// A critically damped spring as a [Curve]: a fast start that settles
+/// without overshoot (a sheet must not rise past its top edge).
+class SpringCurve extends Curve {
+  const SpringCurve({this.stiffness = 700});
+  final double stiffness;
+
+  @override
+  double transformInternal(double t) => SpringSimulation(
+        SpringDescription.withDampingRatio(
+            mass: 1, stiffness: stiffness, ratio: 1),
+        0,
+        1,
+        0,
+      ).x(t * 0.6);
+}
+
 abstract final class AppMotion {
+  /// Spring open, quick ease-in close for every modal bottom sheet.
+  static const AnimationStyle sheetStyle = AnimationStyle(
+    curve: SpringCurve(),
+    duration: Duration(milliseconds: 420),
+    reverseCurve: Curves.easeInCubic,
+    reverseDuration: Duration(milliseconds: 240),
+  );
+
+  /// [sheetStyle], or no animation under reduced motion.
+  static AnimationStyle sheet(BuildContext context) =>
+      reduceMotion(context) ? AnimationStyle.noAnimation : sheetStyle;
+
+  /// One timing vocabulary for non-spring transitions (fades, page turns).
+  static const Duration fast = Duration(milliseconds: 160);
+  static const Duration base = Duration(milliseconds: 220);
+  static const Curve ease = Curves.easeOutCubic;
+
+  /// [d], or zero when the user asked for reduced motion.
+  static Duration dur(BuildContext context, [Duration d = base]) =>
+      reduceMotion(context) ? Duration.zero : d;
+
   /// Brisk start with ~1.5% natural overshoot (`zeta = 0.8` -> `e^(-pi*0.8/0.6) ≈ 1.52%`).
   static const SpringDescription spring = SpringDescription(
     mass: 1.0,
@@ -91,7 +128,7 @@ class TactilePress extends StatefulWidget {
     super.key,
     required this.child,
     this.pressedScale = 0.97,
-    this.pressedOpacity = 0.88,
+    this.pressedOpacity = 1.0,
     this.enabled = true,
   });
 
@@ -172,15 +209,19 @@ class _TactilePressState extends State<TactilePress>
           final t = range > 0
               ? ((1.0 - s) / range).clamp(0.0, 1.0)
               : 0.0;
-          final opacity = 1.0 - t * (1.0 - widget.pressedOpacity);
+          final fade = widget.pressedOpacity < 1.0;
           if (AppMotion.reduceMotion(context)) {
-            return Opacity(opacity: _down ? widget.pressedOpacity : 1.0, child: child);
+            return fade
+                ? Opacity(
+                    opacity: _down ? widget.pressedOpacity : 1.0, child: child)
+                : child!;
           }
-          return Transform.scale(
-            scale: s,
-            alignment: Alignment.center,
-            child: Opacity(opacity: opacity, child: child),
-          );
+          // Scale only by default: a fade forces an offscreen layer per frame.
+          final scaled = Transform.scale(
+              scale: s, alignment: Alignment.center, child: child);
+          if (!fade) return scaled;
+          return Opacity(
+              opacity: 1.0 - t * (1.0 - widget.pressedOpacity), child: scaled);
         },
         child: widget.child,
       ),

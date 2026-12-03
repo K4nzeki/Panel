@@ -112,7 +112,10 @@ class StatsScreen extends ConsumerWidget {
                 // ---- Last 14 days ----
                 const SectionLabel('Last 14 days'),
                 _Panel(
+                  // Keep showing the chart during a reload: no skeleton flash,
+                  // no bar animation restart.
                   child: daily.when(
+                    skipLoadingOnReload: true,
                     loading: () => const SkeletonChart(height: 220),
                     error: (e, _) => _PanelError(
                         message: friendlyError(e),

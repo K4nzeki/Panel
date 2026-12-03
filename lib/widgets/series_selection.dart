@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/entry.dart';
 import '../state/selection.dart';
 import '../theme.dart';
+import '../utils/motion.dart';
 import 'common.dart';
 import 'entry_sheet.dart' show confirm;
 
@@ -111,6 +112,7 @@ class SeriesSelectionBar extends ConsumerWidget {
     Future<void> status() async {
       final s = await showModalBottomSheet<EntryStatus>(
         context: context,
+        sheetAnimationStyle: AppMotion.sheet(context),
         showDragHandle: true,
         builder: (ctx) => SafeArea(
           child: Column(mainAxisSize: MainAxisSize.min, children: [

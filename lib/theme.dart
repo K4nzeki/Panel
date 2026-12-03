@@ -1,3 +1,5 @@
+import 'dart:ui' show FontFeature;
+
 import 'package:material_ui/material_ui.dart';
 
 import 'models/entry.dart';
@@ -41,6 +43,12 @@ class StatusColors extends ThemeExtension<StatusColors> {
   }
 }
 
+/// Fixed-width digits, so counters, chapter numbers and stats don't jitter.
+extension TabularText on TextStyle {
+  TextStyle get tabular =>
+      copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
+}
+
 extension ThemeX on BuildContext {
   ThemeData get theme => Theme.of(this);
   ColorScheme get colors => Theme.of(this).colorScheme;
@@ -58,6 +66,8 @@ class AppTheme {
         ).copyWith(
           primary: const Color(0xFFB7791F),
           onPrimary: Colors.white,
+          tertiary: const Color(0xFFB7791F),
+          onTertiary: Colors.white,
           surface: const Color(0xFFFBF8F3),
           surfaceContainerLowest: Colors.white,
           surfaceContainerLow: const Color(0xFFF6F1E9),
@@ -75,6 +85,8 @@ class AppTheme {
         ).copyWith(
           primary: const Color(0xFFF5B54A),
           onPrimary: const Color(0xFF231703),
+          tertiary: const Color(0xFFF5B54A),
+          onTertiary: const Color(0xFF231703),
           surface: const Color(0xFF0B0E11),
           surfaceContainerLowest: const Color(0xFF0B0E11),
           surfaceContainerLow: const Color(0xFF11161A),
@@ -91,20 +103,31 @@ class AppTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: scheme.surface,
       visualDensity: VisualDensity.standard,
+      materialTapTargetSize: MaterialTapTargetSize.padded, // >= 44pt hit area
+      pageTransitionsTheme: const PageTransitionsTheme(builders: {
+        TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+      }),
     );
-    final text = base.textTheme.copyWith(
-      headlineMedium: base.textTheme.headlineMedium
-          ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5),
-      headlineSmall: base.textTheme.headlineSmall
-          ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.3),
-      titleLarge: base.textTheme.titleLarge
-          ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.2),
-      titleMedium:
-          base.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
-      titleSmall:
-          base.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-      labelLarge:
-          base.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+    final t = base.textTheme;
+    // Big text tightens, small text opens up a little; digits are tabular
+    // wherever a number is the point (stats, badges, counters).
+    final text = t.copyWith(
+      headlineMedium: t.headlineMedium?.copyWith(
+          fontWeight: FontWeight.w800, letterSpacing: -0.5, height: 1.15).tabular,
+      headlineSmall: t.headlineSmall
+          ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.3, height: 1.2),
+      titleLarge: t.titleLarge?.copyWith(
+          fontWeight: FontWeight.w700, letterSpacing: -0.2, height: 1.25).tabular,
+      titleMedium: t.titleMedium
+          ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.1),
+      titleSmall: t.titleSmall
+          ?.copyWith(fontWeight: FontWeight.w600, letterSpacing: -0.05),
+      bodyMedium: t.bodyMedium?.copyWith(letterSpacing: 0),
+      bodySmall: t.bodySmall?.copyWith(letterSpacing: 0.1),
+      labelLarge: t.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+      labelMedium: t.labelMedium?.copyWith(letterSpacing: 0.2).tabular,
+      labelSmall: t.labelSmall?.copyWith(letterSpacing: 0.3).tabular,
     );
     final radius = BorderRadius.circular(16);
     // Shapes are continuous-curvature (superellipse) corners: the curve
@@ -129,7 +152,7 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         shape: RoundedSuperellipseBorder(
           borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
+          side: BorderSide(color: scheme.outlineVariant),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
@@ -161,11 +184,11 @@ class AppTheme {
             const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
           borderRadius: radius,
-          borderSide: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
+          borderSide: BorderSide(color: scheme.outlineVariant),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: radius,
-          borderSide: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
+          borderSide: BorderSide(color: scheme.outlineVariant),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: radius,
@@ -183,7 +206,7 @@ class AppTheme {
         elevation: 6,
         shape: RoundedSuperellipseBorder(
           borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
+          side: BorderSide(color: scheme.outlineVariant),
         ),
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -208,7 +231,11 @@ class AppTheme {
         labelStyle: text.labelLarge,
         showCheckmark: false,
       ),
+      // Shadows only on what floats: sheets, popovers, the FAB, snack bars.
       bottomSheetTheme: BottomSheetThemeData(
+        elevation: 8,
+        modalElevation: 8,
+        shadowColor: Colors.black.withValues(alpha: 0.4),
         backgroundColor: scheme.surface,
         surfaceTintColor: Colors.transparent,
         showDragHandle: true,
@@ -231,10 +258,16 @@ class AppTheme {
         elevation: 2,
         shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(18)),
       ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          minimumSize: const Size(64, 44),
+          shape: RoundedSuperellipseBorder(borderRadius: radius),
+        ),
+      ),
       listTileTheme: ListTileThemeData(
         shape: RoundedSuperellipseBorder(borderRadius: radius),
       ),
-      dividerTheme: DividerThemeData(color: scheme.outlineVariant, space: 1),
+      dividerTheme: DividerThemeData(color: scheme.outlineVariant, space: 1, thickness: 1),
     );
   }
 }

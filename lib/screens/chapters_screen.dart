@@ -15,6 +15,7 @@ import '../state/extensions.dart' show incognitoSourceIdsProvider;
 import '../state/providers.dart';
 import '../state/reader.dart';
 import '../theme.dart';
+import '../utils/motion.dart';
 import '../utils/dates.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_sheet.dart' show confirm;
@@ -140,26 +141,34 @@ Future<bool> pickReadingSource(
   return true;
 }
 
-/// Shows a spinner if [f] takes more than a moment.
+/// Shows inline progress (a snack bar with a bar, not a blocking dialog) if
+/// [f] takes more than a moment.
 Future<T> _withSpinner<T>(BuildContext context, Future<T> f) async {
-  var done = false, shown = false;
+  final messenger = ScaffoldMessenger.maybeOf(context);
+  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? shown;
+  var done = false;
   final timer = Timer(const Duration(milliseconds: 350), () {
-    if (done || !context.mounted) return;
-    shown = true;
-    showDialog<void>(
-      context: context,
-      barrierDismissible: false,
-      // Back can't close it: this code closes it when the work is done.
-      builder: (_) => const PopScope(
-          canPop: false, child: Center(child: CircularProgressIndicator())),
-    );
+    if (done || messenger == null) return;
+    messenger.hideCurrentSnackBar();
+    shown = messenger.showSnackBar(const SnackBar(
+        duration: Duration(days: 1),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Loading chapters…'),
+            SizedBox(height: 8),
+            LinearProgressIndicator(),
+          ],
+        ),
+      ));
   });
   try {
     return await f;
   } finally {
     done = true;
     timer.cancel();
-    if (shown && context.mounted) Navigator.of(context, rootNavigator: true).pop();
+    shown?.close();
   }
 }
 
@@ -813,7 +822,6 @@ class _ChapterTile extends ConsumerWidget {
         ? const SizedBox.shrink()
         : IconButton(
       tooltip: favorite ? 'Remove from favorites' : 'Add to favorites',
-      visualDensity: VisualDensity.compact,
       onPressed: () => ref
           .read(favoriteChaptersProvider.notifier)
           .toggle(entry.id, chapter.key),
@@ -850,7 +858,7 @@ class _ChapterTile extends ConsumerWidget {
         style: TextStyle(
           color: read && !isLast ? c.onSurfaceVariant : null,
           fontWeight: isLast ? FontWeight.w700 : null,
-        ),
+        ).tabular,
       ),
       subtitle: sub.isEmpty ? null : Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis),
       trailing: Row(
@@ -866,6 +874,7 @@ class _ChapterTile extends ConsumerWidget {
     final entries = ref.read(entriesProvider.notifier);
     showModalBottomSheet<void>(
       context: context,
+      sheetAnimationStyle: AppMotion.sheet(context),
       showDragHandle: true,
       builder: (ctx) => SafeArea(
         child: Column(mainAxisSize: MainAxisSize.min, children: [

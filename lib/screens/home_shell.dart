@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -99,6 +100,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       ref.invalidate(chaptersPerDayProvider);
       ref.invalidate(readingDurationProvider);
     }
+    if (i != _index) HapticFeedback.selectionClick();
     setState(() {
       _index = i;
       _built.add(i);
@@ -170,7 +172,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     return Scaffold(
       body: IndexedStack(index: _index, children: [
         for (var i = 0; i < _pages.length; i++)
-          _built.contains(i) ? _pages[i] : const SizedBox.shrink(),
+          // Hidden tabs stay alive but stop ticking (skeletons, spinners).
+          TickerMode(
+            enabled: i == _index,
+            child: _built.contains(i) ? _pages[i] : const SizedBox.shrink(),
+          ),
       ]),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,

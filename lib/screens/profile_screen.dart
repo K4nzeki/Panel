@@ -11,6 +11,7 @@ import '../state/downloads.dart';
 import '../state/extensions.dart';
 import '../state/providers.dart';
 import '../theme.dart';
+import '../utils/motion.dart';
 import '../utils/import_merge.dart';
 import '../utils/import_parser.dart';
 import '../utils/sheet_import.dart';
@@ -247,6 +248,7 @@ class ProfileScreen extends ConsumerWidget {
   Future<void> _import(BuildContext context, WidgetRef ref) {
     return showModalBottomSheet<void>(
       context: context,
+      sheetAnimationStyle: AppMotion.sheet(context),
       isScrollControlled: true,
       useSafeArea: true,
       builder: (_) => const _ImportSheet(),

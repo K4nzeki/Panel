@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../utils/motion.dart';
 import '../utils/tap_zones.dart';
 
 /// Modular, self-contained 3x3 Tapping Guide Overlay decoupled from chapter
@@ -20,21 +21,20 @@ class TapZoneOverlay extends StatelessWidget {
   final VoidCallback onDismiss;
   final TapZoneGridConfig config;
 
-  static const _nextTint = Color(0x6622C55E); // ~40% green
-  static const _prevTint = Color(0x80F97316); // ~50% orange/coral
-  static const _neutralTint = Color(0x14FFFFFF);
+  // Soft tints: the page stays readable underneath the guide.
+  static const _nextTint = Color(0x3322C55E); // ~20% green
+  static const _prevTint = Color(0x33F97316); // ~20% orange/coral
+  static const _neutralTint = Color(0x0AFFFFFF);
 
   @override
   Widget build(BuildContext context) {
-    final reduce = MediaQuery.disableAnimationsOf(context);
     return RepaintBoundary(
       child: IgnorePointer(
         ignoring: !visible,
         child: AnimatedOpacity(
           opacity: visible ? 1.0 : 0.0,
-          duration:
-              reduce ? Duration.zero : const Duration(milliseconds: 220),
-          curve: Curves.easeOutCubic,
+          duration: AppMotion.dur(context),
+          curve: AppMotion.ease,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: visible ? onDismiss : null,
@@ -94,7 +94,7 @@ class _ZoneCell extends StatelessWidget {
       decoration: BoxDecoration(
         color: bg,
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.22),
+          color: Colors.white.withValues(alpha: 0.12),
           width: 0.75,
         ),
       ),
@@ -105,7 +105,7 @@ class _ZoneCell extends StatelessWidget {
                 label,
                 style: const TextStyle(
                   color: Colors.white,
-                  fontSize: 16,
+                  fontSize: 14,
                   fontWeight: FontWeight.w700,
                   letterSpacing: 0.3,
                   shadows: [

@@ -214,15 +214,22 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   String? _error;
   bool _offline = false;
   bool _fromDownload = false;
-  int _page = 0;
+  // _page and _ui live in notifiers: the HUD bars, scrubber and pill listen
+  // to them, so a page turn or HUD toggle doesn't rebuild the whole reader.
+  final _pageN = ValueNotifier<int>(0);
+  final _uiN = ValueNotifier<bool>(true);
+  int get _page => _pageN.value;
+  set _page(int v) => _pageN.value = v;
 
   /// How far down [_page] you are, 0..1.
   double _pageOffset = 0;
-  bool _ui = true;
+  bool get _ui => _uiN.value;
+  set _ui(bool v) => _uiN.value = v;
   bool _finished = false;
   bool _settling = false;
-  bool _showTapGuide = false;
-  bool _scrubFeedback = false;
+  // Notifiers, not setState: toggling these must not rebuild the whole reader.
+  final _tapGuide = ValueNotifier<bool>(false);
+  final _scrub = ValueNotifier<bool>(false);
   int _gen = 0;
   Timer? _saveTimer;
   Timer? _scrubTimer;
@@ -295,33 +302,29 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     try {
       final prefs = ref.read(sharedPrefsProvider);
       if (prefs.getBool(_tapGuideSeenKey) == true) return;
-      setState(() => _showTapGuide = true);
+      _tapGuide.value = true;
     } catch (_) {}
   }
 
   void _dismissTapGuide() {
-    if (!_showTapGuide) return;
-    setState(() => _showTapGuide = false);
+    if (!_tapGuide.value) return;
+    _tapGuide.value = false;
     try {
       unawaited(ref.read(sharedPrefsProvider).setBool(_tapGuideSeenKey, true));
     } catch (_) {}
   }
 
   void _showScrubFeedback() {
-    if (!_scrubFeedback) {
-      setState(() => _scrubFeedback = true);
-    }
+    _scrub.value = true;
     _scrubTimer?.cancel();
     _scrubTimer = Timer(const Duration(milliseconds: 1100), () {
-      if (mounted && _scrubFeedback) {
-        setState(() => _scrubFeedback = false);
-      }
+      _scrub.value = false;
     });
   }
 
   void _hideUi() {
     if (!_ui) return;
-    setState(() => _ui = false);
+    _ui = false;
     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
   }
 
@@ -330,6 +333,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     _lifecycle?.dispose();
     _saveTimer?.cancel();
     _scrubTimer?.cancel();
+    _scrub.dispose();
+    _tapGuide.dispose();
     _tapTimer?.cancel();
     _stopClock();
     // Providers can't change while the tree is being torn down: save right
@@ -983,7 +988,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   void _endJump(int p) {
     _settling = false;
-    if (_page != p) setState(() => _page = p);
+    if (_page != p) _page = p;
     _precacheAround(p);
     _scheduleSave();
   }
@@ -1129,7 +1134,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         _safely(() {
           _pageOffset = offset;
           if (current != _page) {
-            setState(() => _page = current);
+            _page = current;
             _precacheAround(current);
             _prefetch?.focus(current);
             _warmNeighbours();
@@ -1163,10 +1168,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         _precacheAround(p);
         _prefetch?.focus(p);
       }
-      setState(() {
-        _page = p;
-        _pageOffset = 0;
-      });
+      _page = p;
+      _pageOffset = 0;
       _scheduleSave();
       _warmNeighbours();
     }
@@ -1191,7 +1194,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       return;
     }
     unawaited(pager.animateToPage(target,
-        duration: const Duration(milliseconds: 220), curve: Curves.easeOut));
+        duration: AppMotion.dur(context), curve: AppMotion.ease));
   }
 
   /// +1 or -1 for a tap or arrow on the right ([right]) or left side: the
@@ -1258,8 +1261,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     unawaited(_scroll.animateTo(
         (pos.pixels + dir * pos.viewportDimension * 0.85)
             .clamp(pos.minScrollExtent, pos.maxScrollExtent),
-        duration: const Duration(milliseconds: 240),
-        curve: Curves.easeOutCubic));
+        duration: AppMotion.dur(context, const Duration(milliseconds: 240)),
+        curve: AppMotion.ease));
   }
 
   void _onZoom({required bool zoomed, required bool pinching}) {
@@ -1313,8 +1316,8 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             : 0.85);
     unawaited(_scroll.animateTo(
         (pos.pixels + dir * step).clamp(pos.minScrollExtent, pos.maxScrollExtent),
-        duration: const Duration(milliseconds: 180),
-        curve: Curves.easeOut));
+        duration: AppMotion.dur(context, AppMotion.fast),
+        curve: AppMotion.ease));
     return KeyEventResult.handled;
   }
 
@@ -1331,6 +1334,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final fallback = defaultReadingMode(type);
     await showModalBottomSheet<void>(
       context: context,
+      sheetAnimationStyle: AppMotion.sheet(context),
       showDragHandle: true,
       isScrollControlled: true,
       builder: (sheet) => Consumer(builder: (sheet, ref, _) {
@@ -1395,6 +1399,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 onChanged: (v) =>
                     ref.read(readerProgressBarProvider.notifier).set(v),
               ),
+              SwitchListTile(
+                secondary: const Icon(Icons.blur_on_rounded),
+                title: const Text('Frosted bars'),
+                subtitle: const Text('Blur behind the top and bottom bars. '
+                    'Uses more GPU, so leave off on slower phones'),
+                value: ref.watch(blurChromeProvider),
+                onChanged: (v) =>
+                    ref.read(blurChromeProvider.notifier).set(v),
+              ),
               const Divider(indent: 16, endIndent: 16),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
@@ -1441,7 +1454,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                 subtitle: const Text('Preview the 3×3 Next / Prev tap layout'),
                 onTap: () {
                   Navigator.of(sheet).pop();
-                  if (mounted) setState(() => _showTapGuide = true);
+                  _tapGuide.value = true;
                 },
               ),
               const SizedBox(height: 8),
@@ -1470,7 +1483,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   }
 
   void _toggleUi() {
-    setState(() => _ui = !_ui);
+    _ui = !_ui;
     unawaited(SystemChrome.setEnabledSystemUIMode(
         _ui ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky));
   }
@@ -1586,10 +1599,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               top: 0,
               left: 0,
               right: 0,
-              child: _HudSlide(
-                shown: _ui,
-                up: true,
-                child: Material(
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _uiN,
+                builder: (context, shown, child) =>
+                    _HudSlide(shown: shown, up: true, child: child!),
+                child: FrostedBar(
+                blur: blurChrome,
                 color: Colors.black.withValues(alpha: 0.82),
                 child: SafeArea(
                   bottom: false,
@@ -1681,10 +1696,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                     textDirection: _mode == ReadingMode.pagedRtl
                         ? TextDirection.rtl
                         : TextDirection.ltr,
-                    child: LinearProgressIndicator(
-                      value: ((_page + 1) / pages.length).clamp(0.0, 1.0),
-                      minHeight: 3,
-                      backgroundColor: Colors.white12,
+                    child: ValueListenableBuilder<int>(
+                      valueListenable: _pageN,
+                      builder: (context, page, _) => LinearProgressIndicator(
+                        value: ((page + 1) / pages.length).clamp(0.0, 1.0),
+                        minHeight: 3,
+                        backgroundColor: Colors.white12,
+                      ),
                     ),
                   ),
                 ),
@@ -1694,10 +1712,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               bottom: 0,
               left: 0,
               right: 0,
-              child: _HudSlide(
-                shown: _ui,
-                up: false,
-                child: Material(
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _uiN,
+                builder: (context, shown, child) =>
+                    _HudSlide(shown: shown, up: false, child: child!),
+                child: FrostedBar(
+                blur: blurChrome,
                 color: Colors.black.withValues(alpha: 0.82),
                 child: SafeArea(
                   top: false,
@@ -1719,16 +1739,18 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                                 textDirection: _mode == ReadingMode.pagedRtl
                                     ? TextDirection.rtl
                                     : TextDirection.ltr,
-                                child: Row(children: [
-                                Text('${_page + 1}',
+                                child: ValueListenableBuilder<int>(
+                                  valueListenable: _pageN,
+                                  builder: (context, page, _) => Row(children: [
+                                Text('${page + 1}',
                                     style: const TextStyle(color: Colors.white)),
                                 Expanded(
                                   child: Slider(
-                                    value: _page.toDouble(),
+                                    value: page.toDouble(),
                                     max: (pages.length - 1).toDouble(),
                                     divisions: pages.length - 1,
                                     onChanged: (v) {
-                                      setState(() => _page = v.round());
+                                      _page = v.round();
                                       _showScrubFeedback();
                                     },
                                     onChangeEnd: (v) {
@@ -1742,7 +1764,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                                 ),
                                 Text('${pages.length}',
                                     style: const TextStyle(color: Colors.white)),
-                              ])),
+                              ]))),
                       ),
                       IconButton(
                         tooltip: 'Next chapter',
@@ -1758,20 +1780,26 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
             ),
             // ---- Real-time scroll / scrub feedback pill ----
             if (pages != null && pages.isNotEmpty)
-              Positioned(
-                bottom: MediaQuery.paddingOf(context).bottom + (_ui ? 66 : 16),
-                left: 0,
-                right: 0,
+              Positioned.fill(
                 child: IgnorePointer(
-                  child: AnimatedOpacity(
-                    opacity: _scrubFeedback ||
-                            (_mode.paged && ref.watch(readerProgressBarProvider))
-                        ? 1.0
-                        : 0.0,
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : const Duration(milliseconds: 160),
-                    child: Center(
+                  child: ValueListenableBuilder<bool>(
+                    valueListenable: _scrub,
+                    builder: (context, scrubbing, child) => AnimatedOpacity(
+                    opacity: scrubbing || showProgressBar ? 1.0 : 0.0,
+                    duration: AppMotion.dur(context, AppMotion.fast),
+                    curve: AppMotion.ease,
+                    child: child),
+                    child: ValueListenableBuilder<bool>(
+                      valueListenable: _uiN,
+                      builder: (context, ui, child) => Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Padding(
+                          padding: EdgeInsets.only(
+                              bottom: MediaQuery.paddingOf(context).bottom +
+                                  (ui ? 66 : 16)),
+                          child: child,
+                        ),
+                      ),
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                             horizontal: 14, vertical: 8),
@@ -1787,16 +1815,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              _mode.paged
-                                  ? _chapter.progressLabel(_page + 1, pages.length)
-                                  : '${_chapter.shortLabel} · Page ${_page + 1} / ${pages.length} '
-                                      '(${(((_page + 1) / pages.length) * 100).round()}%)',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                fontFeatures: [FontFeature.tabularFigures()],
+                            ValueListenableBuilder<int>(
+                              valueListenable: _pageN,
+                              builder: (context, page, _) => Text(
+                                _mode.paged
+                                    ? _chapter.progressLabel(page + 1, pages.length)
+                                    : '${_chapter.shortLabel} · Page ${page + 1} / ${pages.length} '
+                                        '(${(((page + 1) / pages.length) * 100).round()}%)',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
                               ),
                             ),
 
@@ -1809,12 +1840,15 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               ),
             // ---- 3x3 Tapping Guide Overlay ----
             Positioned.fill(
-              child: TapZoneOverlay(
-                visible: _showTapGuide,
-                onDismiss: _dismissTapGuide,
-                config: TapZoneGridConfig(
-                  preset: ref.watch(tapZonesProvider),
-                  isRtl: _mode == ReadingMode.pagedRtl,
+              child: ValueListenableBuilder<bool>(
+                valueListenable: _tapGuide,
+                builder: (context, shown, _) => TapZoneOverlay(
+                  visible: shown,
+                  onDismiss: _dismissTapGuide,
+                  config: TapZoneGridConfig(
+                    preset: tapPreset,
+                    isRtl: _mode == ReadingMode.pagedRtl,
+                  ),
                 ),
               ),
             ),

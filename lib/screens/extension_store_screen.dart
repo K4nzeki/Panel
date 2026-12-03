@@ -7,6 +7,7 @@ import '../services/sources/apk_source.dart';
 import '../state/extensions.dart';
 import '../state/language_filter.dart';
 import '../theme.dart';
+import '../utils/motion.dart';
 import '../widgets/common.dart';
 import '../widgets/entry_sheet.dart' show confirm;
 
@@ -282,6 +283,7 @@ class _ExtensionStoreScreenState extends ConsumerState<ExtensionStoreScreen> {
   void _showRepos(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
+      sheetAnimationStyle: AppMotion.sheet(context),
       showDragHandle: true,
       builder: (_) => const _ReposSheet(),
     );
@@ -501,6 +503,7 @@ class _ExtensionTile extends ConsumerWidget {
   void _showDetails(BuildContext context, Extension e) {
     showModalBottomSheet<void>(
       context: context,
+      sheetAnimationStyle: AppMotion.sheet(context),
       showDragHandle: true,
       isScrollControlled: true,
       builder: (context) => DraggableScrollableSheet(

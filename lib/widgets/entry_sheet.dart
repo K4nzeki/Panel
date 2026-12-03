@@ -13,6 +13,7 @@ import '../state/downloads.dart';
 import '../state/providers.dart';
 import '../state/reader.dart';
 import '../theme.dart';
+import '../utils/motion.dart';
 import '../utils/dates.dart';
 import 'common.dart';
 import 'entry_card.dart';
@@ -24,6 +25,7 @@ Future<void> showEntrySheet(BuildContext context, String entryId,
     {bool allowRemove = true}) {
   return showModalBottomSheet<void>(
     context: context,
+    sheetAnimationStyle: AppMotion.sheet(context),
     isScrollControlled: true,
     useSafeArea: true,
     builder: (_) => DraggableScrollableSheet(
@@ -31,6 +33,8 @@ Future<void> showEntrySheet(BuildContext context, String entryId,
       initialChildSize: 0.82,
       minChildSize: 0.5,
       maxChildSize: 0.95,
+      snap: true,
+      snapSizes: const [0.82],
       builder: (context, controller) =>
           _EntrySheet(
               entryId: entryId,
@@ -52,12 +56,15 @@ class _EntrySheet extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final list = ref.watch(entriesProvider).value ?? const <Entry>[];
-    final matches = list.where((e) => e.id == entryId);
-    if (matches.isEmpty) {
+    final e = ref.watch(entriesProvider.select((s) {
+      for (final x in s.value ?? const <Entry>[]) {
+        if (x.id == entryId) return x;
+      }
+      return null;
+    }));
+    if (e == null) {
       return const SizedBox(height: 200);
     }
-    final e = matches.first;
     final c = context.colors;
     final notifier = ref.read(entriesProvider.notifier);
 
@@ -483,18 +490,35 @@ class _ReadOnRow extends StatelessWidget {
 }
 
 class SourceRow extends ConsumerWidget {
-  const SourceRow({super.key, required this.entry, required this.run});
+  const SourceRow({
+    super.key,
+    required this.entry,
+    required this.run,
+    this.linkSource,
+    this.refreshLatest,
+    this.unlinkSource,
+  });
   final Entry entry;
   final Future<void> Function(Future<void> Function()) run;
+
+  /// Overrides for a different store (Incognito). Null = the main list;
+  /// `??` keeps [entriesProvider] unread when an override is given.
+  final Future<void> Function(Entry, SourceManga)? linkSource;
+  final Future<void> Function(Entry)? refreshLatest;
+  final Future<void> Function(Entry)? unlinkSource;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
-    final notifier = ref.read(entriesProvider.notifier);
+    final link = linkSource ?? ref.read(entriesProvider.notifier).linkSource;
+    final refresh =
+        refreshLatest ?? ref.read(entriesProvider.notifier).refreshLatest;
+    final unlink =
+        unlinkSource ?? ref.read(entriesProvider.notifier).unlinkSource;
     Future<void> pick() => run(() async {
           final m = await showSourcePicker(context, entry.title);
           if (m == null) return;
-          await notifier.linkSource(entry, m);
+          await link(entry, m);
           if (context.mounted) showSnack(context, 'Linked to “${m.title}”');
         });
 
@@ -527,9 +551,9 @@ class SourceRow extends ConsumerWidget {
             : 'Checked ${relativeTime(checked)} · every 5 hours'),
         trailing: PopupMenuButton<String>(
           onSelected: (v) => switch (v) {
-            'refresh' => run(() => notifier.refreshLatest(entry)),
+            'refresh' => run(() => refresh(entry)),
             'change' => pick(),
-            _ => run(() => notifier.unlinkSource(entry)),
+            _ => run(() => unlink(entry)),
           },
           itemBuilder: (_) => const [
             PopupMenuItem(value: 'refresh', child: Text('Check now')),
@@ -547,6 +571,7 @@ class SourceRow extends ConsumerWidget {
 Future<SourceManga?> showSourcePicker(BuildContext context, String title) {
   return showModalBottomSheet<SourceManga>(
     context: context,
+    sheetAnimationStyle: AppMotion.sheet(context),
     isScrollControlled: true,
     useSafeArea: true,
     builder: (_) => DraggableScrollableSheet(

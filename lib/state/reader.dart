@@ -969,6 +969,24 @@ final readerProgressBarProvider =
     NotifierProvider<ReaderProgressBarNotifier, bool>(
         ReaderProgressBarNotifier.new);
 
+/// Frosted-glass reader bars. Off by default: a live backdrop blur costs GPU
+/// time and memory, which low-end phones don't have to spare.
+class BlurChromeNotifier extends Notifier<bool> {
+  static const _key = 'blur_chrome_v1';
+
+  @override
+  bool build() => ref.read(sharedPrefsProvider).getBool(_key) ?? false;
+
+  void set(bool on) {
+    if (state == on) return;
+    state = on;
+    unawaited(ref.read(sharedPrefsProvider).setBool(_key, on));
+  }
+}
+
+final blurChromeProvider =
+    NotifierProvider<BlurChromeNotifier, bool>(BlurChromeNotifier.new);
+
 // ---------------------------------------------------------------------------
 // Chapter lists (offline first)
 // ---------------------------------------------------------------------------

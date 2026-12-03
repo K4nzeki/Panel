@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../models/entry.dart';
 import '../services/sources/reader_source.dart' show BrowseSort;
 import '../theme.dart';
+import '../utils/motion.dart';
 import '../utils/genre_index.dart';
 import '../utils/metadata_filter.dart';
 
@@ -30,6 +31,7 @@ Future<FilterSheetResult?> showMetadataFilterSheet(
 }) =>
     showModalBottomSheet<FilterSheetResult>(
       context: context,
+      sheetAnimationStyle: AppMotion.sheet(context),
       isScrollControlled: true,
       showDragHandle: true,
       useSafeArea: true,
