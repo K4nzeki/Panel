@@ -155,8 +155,16 @@ class SeriesSelectionBar extends ConsumerWidget {
       }
     }
 
-    return Material(
-      color: c.surfaceContainerHigh,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.surfaceContainerHigh,
+        border: Border(
+          top: BorderSide(
+            color: c.outlineVariant.withValues(alpha: 0.5),
+            width: 0.5,
+          ),
+        ),
+      ),
       child: SafeArea(
         top: false,
         child: Row(children: [
