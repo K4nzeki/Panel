@@ -388,7 +388,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     if (fetcher != null) return (await fetcher.fetchImage(url)).bytes;
     final res = await _http
         .get(Uri.parse(url), headers: _headers)
-        
+
         // A big page takes a while at ~200 KB/s; 30 s cut those off.
         .timeout(const Duration(seconds: 90));
     if (res.statusCode < 200 || res.statusCode >= 300) {
@@ -1508,6 +1508,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   @override
   Widget build(BuildContext context) {
     final pages = _pages;
+    // Watched here, not inside a builder callback (ref.watch needs build()).
+    final showProgressBar = _mode.paged && ref.watch(readerProgressBarProvider);
+    final tapPreset = ref.watch(tapZonesProvider);
+    final blurChrome = ref.watch(blurChromeProvider);
     final link = ref.watch(readingLinksProvider)[widget.entryId];
     final incognito = widget.entryId.startsWith(privateEntryPrefix) ||
         ref.watch(incognitoSourceIdsProvider.select((s) => s.contains(link?.sourceId ?? '')));
@@ -1686,7 +1690,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
               )),
             ),
             // ---- Reading progress line (always along the bottom edge) ----
-            if (pages != null && pages.isNotEmpty && ref.watch(readerProgressBarProvider))
+            if (pages != null && pages.isNotEmpty && showProgressBar)
               Positioned(
                 bottom: 0,
                 left: 0,
