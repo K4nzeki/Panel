@@ -111,12 +111,14 @@ class ExtensionStoreNotifier extends Notifier<ExtensionStoreState> {
     final prefs = ref.read(sharedPrefsProvider);
     final urls = prefs.getStringList(_reposKey) ?? const <String>[];
     final cached = await _readCache();
+    if (!ref.mounted) return;
     state = state.copyWith(repoUrls: urls, repos: {
       for (final u in urls)
         if (cached[u] case final r?) u: r,
     }, loading: urls.isNotEmpty && cached.isEmpty);
     // Installed apps are on the phone: show them before the network answers.
     await refreshInstalled();
+    if (!ref.mounted) return;
     // Avoid downloading huge repo indexes on every single app launch when cached
     // copies are still fresh (user can always pull/tap Refresh manually).
     final lastMs = prefs.getInt(_reposSyncedKey) ?? 0;
