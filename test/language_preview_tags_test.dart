@@ -22,6 +22,7 @@ Future<ProviderContainer> container() async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
   group('English-only filtering', () {
     test('en takes en and its regions, nothing else', () {
       for (final ok in ['en', 'EN', 'en-GB', 'en_us', 'all']) {

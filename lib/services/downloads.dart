@@ -101,7 +101,8 @@ class DownloadStore {
 
   static Future<Directory?> root() async {
     if (!supported) return null;
-    if (_root != null) return _root;
+    // Re-made if the folder vanished (app data cleared, a test's temp dir).
+    if (_root != null && await _root!.exists()) return _root;
     Directory? base;
     if (Platform.isAndroid) {
       try {
