@@ -12,6 +12,7 @@ import '../services/background.dart';
 import '../services/connectivity.dart';
 import '../services/downloads.dart';
 import '../services/sources/reader_source.dart';
+import 'extensions.dart';
 import 'providers.dart';
 import 'reader.dart';
 
@@ -262,8 +263,16 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
 
   Future<void> deleteAll() async {
     cancelAll();
-    state = state.copyWith(done: const {});
-    await DownloadStore.deleteAll();
+    final incognitoSources = ref.read(incognitoSourceIdsProvider);
+    final kept = <String, DownloadedChapter>{};
+    for (final d in state.done.values) {
+      if (isIncognitoDownload(d.entryId, d.sourceId, incognitoSources)) {
+        kept[d.id] = d;
+      } else {
+        await DownloadStore.delete(d);
+      }
+    }
+    state = state.copyWith(done: kept);
   }
 
   Future<void> _run() async {

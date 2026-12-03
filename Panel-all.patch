@@ -1,0 +1,1683 @@
+diff -ru '--exclude=graphify-out' orig/Panel-master/android/app/src/main/AndroidManifest.xml panel/Panel-master/android/app/src/main/AndroidManifest.xml
+--- orig/Panel-master/android/app/src/main/AndroidManifest.xml	2026-12-03 14:12:35.000000000 +0800
++++ panel/Panel-master/android/app/src/main/AndroidManifest.xml	2026-12-03 20:20:28.129917198 +0800
+@@ -21,6 +21,7 @@
+     <uses-permission android:name="android.permission.USE_BIOMETRIC"/>
+     <uses-permission android:name="android.permission.USE_FINGERPRINT"/>
+     <application
++        android:enableOnBackInvokedCallback="true"
+         android:label="Panel"
+         android:name="${applicationName}"
+         android:icon="@mipmap/ic_launcher">
+diff -ru '--exclude=graphify-out' orig/Panel-master/lib/screens/chapters_screen.dart panel/Panel-master/lib/screens/chapters_screen.dart
+--- orig/Panel-master/lib/screens/chapters_screen.dart	2026-12-03 14:12:35.000000000 +0800
++++ panel/Panel-master/lib/screens/chapters_screen.dart	2026-12-03 20:21:44.106737818 +0800
+@@ -15,6 +15,7 @@
+ import '../state/providers.dart';
+ import '../state/reader.dart';
+ import '../theme.dart';
++import '../utils/motion.dart';
+ import '../utils/dates.dart';
+ import '../widgets/common.dart';
+ import '../widgets/entry_sheet.dart' show confirm;
+@@ -140,26 +141,34 @@
+   return true;
+ }
+ 
+-/// Shows a spinner if [f] takes more than a moment.
++/// Shows inline progress (a snack bar with a bar, not a blocking dialog) if
++/// [f] takes more than a moment.
+ Future<T> _withSpinner<T>(BuildContext context, Future<T> f) async {
+-  var done = false, shown = false;
++  final messenger = ScaffoldMessenger.maybeOf(context);
++  ScaffoldFeatureController<SnackBar, SnackBarClosedReason>? shown;
++  var done = false;
+   final timer = Timer(const Duration(milliseconds: 350), () {
+-    if (done || !context.mounted) return;
+-    shown = true;
+-    showDialog<void>(
+-      context: context,
+-      barrierDismissible: false,
+-      // Back can't close it: this code closes it when the work is done.
+-      builder: (_) => const PopScope(
+-          canPop: false, child: Center(child: CircularProgressIndicator())),
+-    );
++    if (done || messenger == null) return;
++    messenger.hideCurrentSnackBar();
++    shown = messenger.showSnackBar(const SnackBar(
++        duration: Duration(days: 1),
++        content: Column(
++          mainAxisSize: MainAxisSize.min,
++          crossAxisAlignment: CrossAxisAlignment.start,
++          children: [
++            Text('Loading chapters…'),
++            SizedBox(height: 8),
++            LinearProgressIndicator(),
++          ],
++        ),
++      ));
+   });
+   try {
+     return await f;
+   } finally {
+     done = true;
+     timer.cancel();
+-    if (shown && context.mounted) Navigator.of(context, rootNavigator: true).pop();
++    shown?.close();
+   }
+ }
+ 
+@@ -810,7 +819,6 @@
+         ? const SizedBox.shrink()
+         : IconButton(
+       tooltip: favorite ? 'Remove from favorites' : 'Add to favorites',
+-      visualDensity: VisualDensity.compact,
+       onPressed: () => ref
+           .read(favoriteChaptersProvider.notifier)
+           .toggle(entry.id, chapter.key),
+@@ -847,7 +855,7 @@
+         style: TextStyle(
+           color: read && !isLast ? c.onSurfaceVariant : null,
+           fontWeight: isLast ? FontWeight.w700 : null,
+-        ),
++        ).tabular,
+       ),
+       subtitle: sub.isEmpty ? null : Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis),
+       trailing: Row(
+@@ -863,6 +871,7 @@
+     final entries = ref.read(entriesProvider.notifier);
+     showModalBottomSheet<void>(
+       context: context,
++      sheetAnimationStyle: AppMotion.sheet(context),
+       showDragHandle: true,
+       builder: (ctx) => SafeArea(
+         child: Column(mainAxisSize: MainAxisSize.min, children: [
+diff -ru '--exclude=graphify-out' orig/Panel-master/lib/screens/discover_source_browser.dart panel/Panel-master/lib/screens/discover_source_browser.dart
+--- orig/Panel-master/lib/screens/discover_source_browser.dart	2026-12-03 14:12:35.000000000 +0800
++++ panel/Panel-master/lib/screens/discover_source_browser.dart	2026-12-03 20:20:28.126257199 +0800
+@@ -21,6 +21,7 @@
+ import '../state/providers.dart';
+ import '../state/reader.dart';
+ import '../theme.dart';
++import '../utils/motion.dart';
+ import '../utils/fuzzy.dart';
+ import '../utils/genre_index.dart';
+ import '../widgets/common.dart';
+@@ -840,6 +841,7 @@
+     {bool incognitoOnly = false}) {
+   return showModalBottomSheet<void>(
+     context: context,
++    sheetAnimationStyle: AppMotion.sheet(context),
+     isScrollControlled: true,
+     useSafeArea: true,
+     showDragHandle: true,
+diff -ru '--exclude=graphify-out' orig/Panel-master/lib/screens/extension_store_screen.dart panel/Panel-master/lib/screens/extension_store_screen.dart
+--- orig/Panel-master/lib/screens/extension_store_screen.dart	2026-12-03 14:12:35.000000000 +0800
++++ panel/Panel-master/lib/screens/extension_store_screen.dart	2026-12-03 20:20:28.126557756 +0800
+@@ -7,6 +7,7 @@
+ import '../state/extensions.dart';
+ import '../state/language_filter.dart';
+ import '../theme.dart';
++import '../utils/motion.dart';
+ import '../widgets/common.dart';
+ import '../widgets/entry_sheet.dart' show confirm;
+ 
+@@ -282,6 +283,7 @@
+   void _showRepos(BuildContext context) {
+     showModalBottomSheet<void>(
+       context: context,
++      sheetAnimationStyle: AppMotion.sheet(context),
+       showDragHandle: true,
+       builder: (_) => const _ReposSheet(),
+     );
+@@ -501,6 +503,7 @@
+   void _showDetails(BuildContext context, Extension e) {
+     showModalBottomSheet<void>(
+       context: context,
++      sheetAnimationStyle: AppMotion.sheet(context),
+       showDragHandle: true,
+       isScrollControlled: true,
+       builder: (context) => DraggableScrollableSheet(
+diff -ru '--exclude=graphify-out' orig/Panel-master/lib/screens/home_shell.dart panel/Panel-master/lib/screens/home_shell.dart
+--- orig/Panel-master/lib/screens/home_shell.dart	2026-12-03 14:12:35.000000000 +0800
++++ panel/Panel-master/lib/screens/home_shell.dart	2026-12-03 14:29:40.016086309 +0800
+@@ -1,3 +1,4 @@
++import 'package:flutter/services.dart';
+ import 'package:material_ui/material_ui.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ 
+@@ -99,6 +100,7 @@
+       ref.invalidate(chaptersPerDayProvider);
+       ref.invalidate(readingDurationProvider);
+     }
++    if (i != _index) HapticFeedback.selectionClick();
+     setState(() {
+       _index = i;
+       _built.add(i);
+@@ -170,7 +172,11 @@
+     return Scaffold(
+       body: IndexedStack(index: _index, children: [
+         for (var i = 0; i < _pages.length; i++)
+-          _built.contains(i) ? _pages[i] : const SizedBox.shrink(),
++          // Hidden tabs stay alive but stop ticking (skeletons, spinners).
++          TickerMode(
++            enabled: i == _index,
++            child: _built.contains(i) ? _pages[i] : const SizedBox.shrink(),
++          ),
+       ]),
+       bottomNavigationBar: NavigationBar(
+         selectedIndex: _index,
+diff -ru '--exclude=graphify-out' orig/Panel-master/lib/screens/incognito_screen.dart panel/Panel-master/lib/screens/incognito_screen.dart
+--- orig/Panel-master/lib/screens/incognito_screen.dart	2026-12-03 14:12:35.000000000 +0800
++++ panel/Panel-master/lib/screens/incognito_screen.dart	2026-12-03 20:20:28.125910726 +0800
+@@ -16,6 +16,7 @@
+ import '../services/downloads.dart' show DownloadStore;
+ import '../utils/dates.dart';
+ import '../utils/fuzzy.dart';
++import '../utils/motion.dart';
+ import '../widgets/common.dart';
+ import '../state/selection.dart';
+ import '../widgets/entry_sheet.dart';
+@@ -556,32 +557,18 @@
+     final sel = seriesSelection(ref, incognitoScope, entry.id);
+     return SelectOverlay(
+       selected: sel.selected,
+-      child: GestureDetector(
++      child: TactilePress(
++        pressedScale: 0.96,
++        pressedOpacity: 1.0,
++        child: GestureDetector(
+       // Tap: the series menu (or tick, while selecting). Long-press ticks.
+       onTap: sel.selecting
+           ? sel.toggle
+           : () => showIncognitoSeriesMenu(context, entry),
+       onLongPress: sel.toggle,
+-      child: ClipRSuperellipse(
+-        borderRadius: BorderRadius.circular(18),
+-        child: AspectRatio(
+-          aspectRatio: kCoverAspect,
+-          child: Stack(fit: StackFit.expand, children: [
+-            CoverImage(
+-                url: entry.coverUrl,
+-                title: entry.title,
+-                entryId: entry.id,
+-                radius: 0),
+-            const DecoratedBox(
+-              decoration: BoxDecoration(
+-                gradient: LinearGradient(
+-                  begin: Alignment.topCenter,
+-                  end: Alignment.bottomCenter,
+-                  stops: [0.45, 1],
+-                  colors: [Colors.transparent, Color(0xE6000000)],
+-                ),
+-              ),
+-            ),
++      child: CoverCardFrame(
++        entry: entry,
++        children: [
+             Positioned(
+               top: 8,
+               left: 8,
+@@ -620,9 +607,9 @@
+                 ],
+               ),
+             ),
+-          ]),
+-        ),
++        ],
+       ),
++        ),
+       ),
+     );
+   }
+@@ -647,8 +634,12 @@
+     return SelectOverlay(
+       selected: sel.selected,
+       radius: 12,
++      child: TactilePress(
++      pressedScale: 0.98,
++      pressedOpacity: 1.0,
+       child: Card(
+       child: ListTile(
++        splashColor: Colors.transparent, // TactilePress is the feedback
+         contentPadding: const EdgeInsets.fromLTRB(12, 6, 8, 6),
+         leading: CoverImage(
+           url: entry.coverUrl,
+@@ -694,6 +685,7 @@
+             : () => showIncognitoSeriesMenu(context, entry),
+       ),
+     ),
++    ),
+     );
+   }
+ }
+@@ -703,6 +695,7 @@
+ Future<void> showIncognitoSeriesMenu(BuildContext context, Entry entry) {
+   return showModalBottomSheet<void>(
+     context: context,
++    sheetAnimationStyle: AppMotion.sheet(context),
+     isScrollControlled: true,
+     useSafeArea: true,
+     showDragHandle: true,
+@@ -711,6 +704,8 @@
+       initialChildSize: 0.82,
+       minChildSize: 0.5,
+       maxChildSize: 0.95,
++      snap: true,
++      snapSizes: const [0.82],
+       builder: (context, controller) => _IncognitoSeriesMenu(
+           entryId: entry.id, controller: controller),
+     ),
+@@ -938,7 +933,13 @@
+         // ---- New chapters ----
+         if (e.type != EntryType.comic) ...[
+           const SectionLabel('New chapters'),
+-          _IncognitoSourceRow(entry: e, run: run),
++          SourceRow(
++            entry: e,
++            run: run,
++            linkSource: notifier.linkSource,
++            refreshLatest: notifier.refreshLatest,
++            unlinkSource: notifier.unlinkSource,
++          ),
+         ],
+ 
+         // ---- Auto-download ----
+@@ -974,63 +975,3 @@
+     );
+   }
+ }
+-
+-class _IncognitoSourceRow extends ConsumerWidget {
+-  const _IncognitoSourceRow({required this.entry, required this.run});
+-  final Entry entry;
+-  final Future<void> Function(Future<void> Function()) run;
+-
+-  @override
+-  Widget build(BuildContext context, WidgetRef ref) {
+-    final c = context.colors;
+-    final notifier = ref.read(privateEntriesProvider.notifier);
+-    Future<void> pick() => run(() async {
+-          final m = await showSourcePicker(context, entry.title);
+-          if (m == null) return;
+-          await notifier.linkSource(entry, m);
+-          if (context.mounted) showSnack(context, 'Linked to “${m.title}”');
+-        });
+-
+-    if (!entry.isLinked) {
+-      return OutlinedButton.icon(
+-        onPressed: pick,
+-        icon: const Icon(Icons.travel_explore_rounded),
+-        label: Text(entry.sourceId == noSourceFound
+-            ? 'No match found — pick the series'
+-            : 'Find series (cover + new chapters)'),
+-      );
+-    }
+-
+-    final latest = entry.latestChapter;
+-    final checked = entry.latestCheckedAt;
+-    final unread = entry.unreadChapters;
+-    return Card(
+-      child: ListTile(
+-        leading: Icon(
+-          unread > 0 ? Icons.fiber_new_rounded : Icons.notifications_active_outlined,
+-          color: unread > 0 ? c.tertiary : c.primary,
+-        ),
+-        title: Text(latest == null
+-            ? 'MangaDex · no English chapters yet'
+-            : unread > 0
+-                ? 'Chapter $latest is out · $unread new'
+-                : 'Up to date · latest is Ch $latest'),
+-        subtitle: Text(checked == null
+-            ? 'Checked every 5 hours'
+-            : 'Checked ${relativeTime(checked)} · every 5 hours'),
+-        trailing: PopupMenuButton<String>(
+-          onSelected: (v) => switch (v) {
+-            'refresh' => run(() => notifier.refreshLatest(entry)),
+-            'change' => pick(),
+-            _ => run(() => notifier.unlinkSource(entry)),
+-          },
+-          itemBuilder: (_) => const [
+-            PopupMenuItem(value: 'refresh', child: Text('Check now')),
+-            PopupMenuItem(value: 'change', child: Text('Change series / cover')),
+-            PopupMenuItem(value: 'unlink', child: Text('Stop checking')),
+-          ],
+-        ),
+-      ),
+-    );
+-  }
+-}
+diff -ru '--exclude=graphify-out' orig/Panel-master/lib/screens/list_screen.dart panel/Panel-master/lib/screens/list_screen.dart
+--- orig/Panel-master/lib/screens/list_screen.dart	2026-12-03 14:12:35.000000000 +0800
++++ panel/Panel-master/lib/screens/list_screen.dart	2026-12-03 20:20:28.129754693 +0800
+@@ -1,5 +1,6 @@
+ import 'dart:math' as math;
+ 
++import 'package:flutter/services.dart';
+ import 'package:material_ui/material_ui.dart';
+ import 'package:flutter_riverpod/flutter_riverpod.dart';
+ 
+@@ -7,6 +8,7 @@
+ import '../models/entry.dart';
+ import '../state/providers.dart';
+ import '../theme.dart';
++import '../utils/motion.dart';
+ import '../utils/dates.dart';
+ import '../widgets/add_title_sheet.dart';
+ import '../widgets/common.dart';
+@@ -271,6 +273,37 @@
+           padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+           sliver: SliverReorderableList(
+             itemCount: visible.length,
++            onReorderStart: (_) => HapticFeedback.mediumImpact(),
++            onReorderEnd: (_) => HapticFeedback.selectionClick(),
++            // Lift: a hair bigger with a shadow (it floats while dragged).
++            proxyDecorator: (child, index, animation) => AnimatedBuilder(
++              animation: animation,
++              builder: (context, child) {
++                final t = AppMotion.reduceMotion(context)
++                    ? 0.0
++                    : Curves.easeOut.transform(animation.value);
++                return Transform.scale(
++                  scale: 1 + 0.02 * t,
++                  child: Material(
++                    type: MaterialType.transparency,
++                    child: DecoratedBox(
++                      decoration: ShapeDecoration(
++                        shape: AppMotion.squircle(12),
++                        shadows: [
++                          BoxShadow(
++                            color: Colors.black.withValues(alpha: 0.35 * t),
++                            blurRadius: 18 * t,
++                            offset: Offset(0, 8 * t),
++                          ),
++                        ],
++                      ),
++                      child: child,
++                    ),
++                  ),
++                );
++              },
++              child: child,
++            ),
+             // onReorderItem already adjusts newIndex for the removed item.
+             onReorderItem: (oldIndex, newIndex) async {
+               if (newIndex == oldIndex) return;
+@@ -389,7 +422,6 @@
+         if (!online)
+           IconButton(
+             tooltip: "Offline — tap to try again",
+-            visualDensity: VisualDensity.compact,
+             onPressed: () async {
+               await ref.read(entriesProvider.notifier).refresh();
+               if (context.mounted && !ref.read(onlineProvider)) {
+diff -ru '--exclude=graphify-out' orig/Panel-master/lib/screens/profile_screen.dart panel/Panel-master/lib/screens/profile_screen.dart
+--- orig/Panel-master/lib/screens/profile_screen.dart	2026-12-03 14:12:35.000000000 +0800
++++ panel/Panel-master/lib/screens/profile_screen.dart	2026-12-03 20:20:28.125563277 +0800
+@@ -11,6 +11,7 @@
+ import '../state/extensions.dart';
+ import '../state/providers.dart';
+ import '../theme.dart';
++import '../utils/motion.dart';
+ import '../utils/import_merge.dart';
+ import '../utils/import_parser.dart';
+ import '../utils/sheet_import.dart';
+@@ -247,6 +248,7 @@
+   Future<void> _import(BuildContext context, WidgetRef ref) {
+     return showModalBottomSheet<void>(
+       context: context,
++      sheetAnimationStyle: AppMotion.sheet(context),
+       isScrollControlled: true,
+       useSafeArea: true,
+       builder: (_) => const _ImportSheet(),
+diff -ru '--exclude=graphify-out' orig/Panel-master/lib/screens/reader_screen.dart panel/Panel-master/lib/screens/reader_screen.dart
+--- orig/Panel-master/lib/screens/reader_screen.dart	2026-12-03 14:12:35.000000000 +0800
++++ panel/Panel-master/lib/screens/reader_screen.dart	2026-12-03 20:20:28.129456961 +0800
+@@ -213,15 +213,22 @@
+   String? _error;
+   bool _offline = false;
+   bool _fromDownload = false;
+-  int _page = 0;
++  // _page and _ui live in notifiers: the HUD bars, scrubber and pill listen
++  // to them, so a page turn or HUD toggle doesn't rebuild the whole reader.
++  final _pageN = ValueNotifier<int>(0);
++  final _uiN = ValueNotifier<bool>(true);
++  int get _page => _pageN.value;
++  set _page(int v) => _pageN.value = v;
+ 
+   /// How far down [_page] you are, 0..1.
+   double _pageOffset = 0;
+-  bool _ui = true;
++  bool get _ui => _uiN.value;
++  set _ui(bool v) => _uiN.value = v;
+   bool _finished = false;
+   bool _settling = false;
+-  bool _showTapGuide = false;
+-  bool _scrubFeedback = false;
++  // Notifiers, not setState: toggling these must not rebuild the whole reader.
++  final _tapGuide = ValueNotifier<bool>(false);
++  final _scrub = ValueNotifier<bool>(false);
+   int _gen = 0;
+   Timer? _saveTimer;
+   Timer? _scrubTimer;
+@@ -294,33 +301,29 @@
+     try {
+       final prefs = ref.read(sharedPrefsProvider);
+       if (prefs.getBool(_tapGuideSeenKey) == true) return;
+-      setState(() => _showTapGuide = true);
++      _tapGuide.value = true;
+     } catch (_) {}
+   }
+ 
+   void _dismissTapGuide() {
+-    if (!_showTapGuide) return;
+-    setState(() => _showTapGuide = false);
++    if (!_tapGuide.value) return;
++    _tapGuide.value = false;
+     try {
+       unawaited(ref.read(sharedPrefsProvider).setBool(_tapGuideSeenKey, true));
+     } catch (_) {}
+   }
+ 
+   void _showScrubFeedback() {
+-    if (!_scrubFeedback) {
+-      setState(() => _scrubFeedback = true);
+-    }
++    _scrub.value = true;
+     _scrubTimer?.cancel();
+     _scrubTimer = Timer(const Duration(milliseconds: 1100), () {
+-      if (mounted && _scrubFeedback) {
+-        setState(() => _scrubFeedback = false);
+-      }
++      _scrub.value = false;
+     });
+   }
+ 
+   void _hideUi() {
+     if (!_ui) return;
+-    setState(() => _ui = false);
++    _ui = false;
+     unawaited(SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky));
+   }
+ 
+@@ -329,6 +332,8 @@
+     _lifecycle?.dispose();
+     _saveTimer?.cancel();
+     _scrubTimer?.cancel();
++    _scrub.dispose();
++    _tapGuide.dispose();
+     _tapTimer?.cancel();
+     _stopClock();
+     // Providers can't change while the tree is being torn down: save right
+@@ -982,7 +987,7 @@
+ 
+   void _endJump(int p) {
+     _settling = false;
+-    if (_page != p) setState(() => _page = p);
++    if (_page != p) _page = p;
+     _precacheAround(p);
+     _scheduleSave();
+   }
+@@ -1128,7 +1133,7 @@
+         _safely(() {
+           _pageOffset = offset;
+           if (current != _page) {
+-            setState(() => _page = current);
++            _page = current;
+             _precacheAround(current);
+             _prefetch?.focus(current);
+             _warmNeighbours();
+@@ -1162,10 +1167,8 @@
+         _precacheAround(p);
+         _prefetch?.focus(p);
+       }
+-      setState(() {
+-        _page = p;
+-        _pageOffset = 0;
+-      });
++      _page = p;
++      _pageOffset = 0;
+       _scheduleSave();
+       _warmNeighbours();
+     }
+@@ -1190,7 +1193,7 @@
+       return;
+     }
+     unawaited(pager.animateToPage(target,
+-        duration: const Duration(milliseconds: 220), curve: Curves.easeOut));
++        duration: AppMotion.dur(context), curve: AppMotion.ease));
+   }
+ 
+   /// +1 or -1 for a tap or arrow on the right ([right]) or left side: the
+@@ -1257,8 +1260,8 @@
+     unawaited(_scroll.animateTo(
+         (pos.pixels + dir * pos.viewportDimension * 0.85)
+             .clamp(pos.minScrollExtent, pos.maxScrollExtent),
+-        duration: const Duration(milliseconds: 240),
+-        curve: Curves.easeOutCubic));
++        duration: AppMotion.dur(context, const Duration(milliseconds: 240)),
++        curve: AppMotion.ease));
+   }
+ 
+   void _onZoom({required bool zoomed, required bool pinching}) {
+@@ -1312,8 +1315,8 @@
+             : 0.85);
+     unawaited(_scroll.animateTo(
+         (pos.pixels + dir * step).clamp(pos.minScrollExtent, pos.maxScrollExtent),
+-        duration: const Duration(milliseconds: 180),
+-        curve: Curves.easeOut));
++        duration: AppMotion.dur(context, AppMotion.fast),
++        curve: AppMotion.ease));
+     return KeyEventResult.handled;
+   }
+ 
+@@ -1330,6 +1333,7 @@
+     final fallback = defaultReadingMode(type);
+     await showModalBottomSheet<void>(
+       context: context,
++      sheetAnimationStyle: AppMotion.sheet(context),
+       showDragHandle: true,
+       isScrollControlled: true,
+       builder: (sheet) => Consumer(builder: (sheet, ref, _) {
+@@ -1394,6 +1398,15 @@
+                 onChanged: (v) =>
+                     ref.read(readerProgressBarProvider.notifier).set(v),
+               ),
++              SwitchListTile(
++                secondary: const Icon(Icons.blur_on_rounded),
++                title: const Text('Frosted bars'),
++                subtitle: const Text('Blur behind the top and bottom bars. '
++                    'Uses more GPU, so leave off on slower phones'),
++                value: ref.watch(blurChromeProvider),
++                onChanged: (v) =>
++                    ref.read(blurChromeProvider.notifier).set(v),
++              ),
+               const Divider(indent: 16, endIndent: 16),
+               Padding(
+                 padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+@@ -1440,7 +1453,7 @@
+                 subtitle: const Text('Preview the 3×3 Next / Prev tap layout'),
+                 onTap: () {
+                   Navigator.of(sheet).pop();
+-                  if (mounted) setState(() => _showTapGuide = true);
++                  _tapGuide.value = true;
+                 },
+               ),
+               const SizedBox(height: 8),
+@@ -1469,7 +1482,7 @@
+   }
+ 
+   void _toggleUi() {
+-    setState(() => _ui = !_ui);
++    _ui = !_ui;
+     unawaited(SystemChrome.setEnabledSystemUIMode(
+         _ui ? SystemUiMode.edgeToEdge : SystemUiMode.immersiveSticky));
+   }
+@@ -1494,6 +1507,10 @@
+   @override
+   Widget build(BuildContext context) {
+     final pages = _pages;
++    // Watched here, not inside a builder callback (ref.watch needs build()).
++    final showProgressBar = _mode.paged && ref.watch(readerProgressBarProvider);
++    final tapPreset = ref.watch(tapZonesProvider);
++    final blurChrome = ref.watch(blurChromeProvider);
+     final downloaded = ref.watch(downloadsProvider
+         .select((s) => s.find(widget.entryId, _chapter.key) != null));
+     final queued = ref.watch(downloadsProvider
+@@ -1582,10 +1599,12 @@
+               top: 0,
+               left: 0,
+               right: 0,
+-              child: _HudSlide(
+-                shown: _ui,
+-                up: true,
+-                child: Material(
++              child: ValueListenableBuilder<bool>(
++                valueListenable: _uiN,
++                builder: (context, shown, child) =>
++                    _HudSlide(shown: shown, up: true, child: child!),
++                child: FrostedBar(
++                blur: blurChrome,
+                 color: Colors.black.withValues(alpha: 0.82),
+                 child: SafeArea(
+                   bottom: false,
+@@ -1677,10 +1696,13 @@
+                     textDirection: _mode == ReadingMode.pagedRtl
+                         ? TextDirection.rtl
+                         : TextDirection.ltr,
+-                    child: LinearProgressIndicator(
+-                      value: ((_page + 1) / pages.length).clamp(0.0, 1.0),
+-                      minHeight: 3,
+-                      backgroundColor: Colors.white12,
++                    child: ValueListenableBuilder<int>(
++                      valueListenable: _pageN,
++                      builder: (context, page, _) => LinearProgressIndicator(
++                        value: ((page + 1) / pages.length).clamp(0.0, 1.0),
++                        minHeight: 3,
++                        backgroundColor: Colors.white12,
++                      ),
+                     ),
+                   ),
+                 ),
+@@ -1690,10 +1712,12 @@
+               bottom: 0,
+               left: 0,
+               right: 0,
+-              child: _HudSlide(
+-                shown: _ui,
+-                up: false,
+-                child: Material(
++              child: ValueListenableBuilder<bool>(
++                valueListenable: _uiN,
++                builder: (context, shown, child) =>
++                    _HudSlide(shown: shown, up: false, child: child!),
++                child: FrostedBar(
++                blur: blurChrome,
+                 color: Colors.black.withValues(alpha: 0.82),
+                 child: SafeArea(
+                   top: false,
+@@ -1715,16 +1739,18 @@
+                                 textDirection: _mode == ReadingMode.pagedRtl
+                                     ? TextDirection.rtl
+                                     : TextDirection.ltr,
+-                                child: Row(children: [
+-                                Text('${_page + 1}',
++                                child: ValueListenableBuilder<int>(
++                                  valueListenable: _pageN,
++                                  builder: (context, page, _) => Row(children: [
++                                Text('${page + 1}',
+                                     style: const TextStyle(color: Colors.white)),
+                                 Expanded(
+                                   child: Slider(
+-                                    value: _page.toDouble(),
++                                    value: page.toDouble(),
+                                     max: (pages.length - 1).toDouble(),
+                                     divisions: pages.length - 1,
+                                     onChanged: (v) {
+-                                      setState(() => _page = v.round());
++                                      _page = v.round();
+                                       _showScrubFeedback();
+                                     },
+                                     onChangeEnd: (v) {
+@@ -1738,7 +1764,7 @@
+                                 ),
+                                 Text('${pages.length}',
+                                     style: const TextStyle(color: Colors.white)),
+-                              ])),
++                              ]))),
+                       ),
+                       IconButton(
+                         tooltip: 'Next chapter',
+@@ -1754,20 +1780,26 @@
+             ),
+             // ---- Real-time scroll / scrub feedback pill ----
+             if (pages != null && pages.isNotEmpty)
+-              Positioned(
+-                bottom: MediaQuery.paddingOf(context).bottom + (_ui ? 66 : 16),
+-                left: 0,
+-                right: 0,
++              Positioned.fill(
+                 child: IgnorePointer(
+-                  child: AnimatedOpacity(
+-                    opacity: _scrubFeedback ||
+-                            (_mode.paged && ref.watch(readerProgressBarProvider))
+-                        ? 1.0
+-                        : 0.0,
+-                    duration: MediaQuery.disableAnimationsOf(context)
+-                        ? Duration.zero
+-                        : const Duration(milliseconds: 160),
+-                    child: Center(
++                  child: ValueListenableBuilder<bool>(
++                    valueListenable: _scrub,
++                    builder: (context, scrubbing, child) => AnimatedOpacity(
++                    opacity: scrubbing || showProgressBar ? 1.0 : 0.0,
++                    duration: AppMotion.dur(context, AppMotion.fast),
++                    curve: AppMotion.ease,
++                    child: child),
++                    child: ValueListenableBuilder<bool>(
++                      valueListenable: _uiN,
++                      builder: (context, ui, child) => Align(
++                        alignment: Alignment.bottomCenter,
++                        child: Padding(
++                          padding: EdgeInsets.only(
++                              bottom: MediaQuery.paddingOf(context).bottom +
++                                  (ui ? 66 : 16)),
++                          child: child,
++                        ),
++                      ),
+                       child: Container(
+                         padding: const EdgeInsets.symmetric(
+                             horizontal: 14, vertical: 8),
+@@ -1783,16 +1815,19 @@
+                         child: Column(
+                           mainAxisSize: MainAxisSize.min,
+                           children: [
+-                            Text(
+-                              _mode.paged
+-                                  ? _chapter.progressLabel(_page + 1, pages.length)
+-                                  : '${_chapter.shortLabel} · Page ${_page + 1} / ${pages.length} '
+-                                      '(${(((_page + 1) / pages.length) * 100).round()}%)',
+-                              style: const TextStyle(
+-                                color: Colors.white,
+-                                fontSize: 12,
+-                                fontWeight: FontWeight.w600,
+-                                fontFeatures: [FontFeature.tabularFigures()],
++                            ValueListenableBuilder<int>(
++                              valueListenable: _pageN,
++                              builder: (context, page, _) => Text(
++                                _mode.paged
++                                    ? _chapter.progressLabel(page + 1, pages.length)
++                                    : '${_chapter.shortLabel} · Page ${page + 1} / ${pages.length} '
++                                        '(${(((page + 1) / pages.length) * 100).round()}%)',
++                                style: const TextStyle(
++                                  color: Colors.white,
++                                  fontSize: 12,
++                                  fontWeight: FontWeight.w600,
++                                  fontFeatures: [FontFeature.tabularFigures()],
++                                ),
+                               ),
+                             ),
+ 
+@@ -1805,12 +1840,15 @@
+               ),
+             // ---- 3x3 Tapping Guide Overlay ----
+             Positioned.fill(
+-              child: TapZoneOverlay(
+-                visible: _showTapGuide,
+-                onDismiss: _dismissTapGuide,
+-                config: TapZoneGridConfig(
+-                  preset: ref.watch(tapZonesProvider),
+-                  isRtl: _mode == ReadingMode.pagedRtl,
++              child: ValueListenableBuilder<bool>(
++                valueListenable: _tapGuide,
++                builder: (context, shown, _) => TapZoneOverlay(
++                  visible: shown,
++                  onDismiss: _dismissTapGuide,
++                  config: TapZoneGridConfig(
++                    preset: tapPreset,
++                    isRtl: _mode == ReadingMode.pagedRtl,
++                  ),
+                 ),
+               ),
+             ),
+diff -ru '--exclude=graphify-out' orig/Panel-master/lib/screens/stats_screen.dart panel/Panel-master/lib/screens/stats_screen.dart
+--- orig/Panel-master/lib/screens/stats_screen.dart	2026-12-03 14:12:35.000000000 +0800
++++ panel/Panel-master/lib/screens/stats_screen.dart	2026-12-03 20:21:38.905991579 +0800
+@@ -112,7 +112,10 @@
+                 // ---- Last 14 days ----
+                 const SectionLabel('Last 14 days'),
+                 _Panel(
++                  // Keep showing the chart during a reload: no skeleton flash,
++                  // no bar animation restart.
+                   child: daily.when(
++                    skipLoadingOnReload: true,
+                     loading: () => const SkeletonChart(height: 220),
+                     error: (e, _) => _PanelError(
+                         message: friendlyError(e),
+diff -ru '--exclude=graphify-out' orig/Panel-master/lib/state/reader.dart panel/Panel-master/lib/state/reader.dart
+--- orig/Panel-master/lib/state/reader.dart	2026-12-03 14:12:35.000000000 +0800
++++ panel/Panel-master/lib/state/reader.dart	2026-12-03 20:20:28.128742900 +0800
+@@ -969,6 +969,24 @@
+     NotifierProvider<ReaderProgressBarNotifier, bool>(
+         ReaderProgressBarNotifier.new);
+ 
++/// Frosted-glass reader bars. Off by default: a live backdrop blur costs GPU
++/// time and memory, which low-end phones don't have to spare.
++class BlurChromeNotifier extends Notifier<bool> {
++  static const _key = 'blur_chrome_v1';
++
++  @override
++  bool build() => ref.read(sharedPrefsProvider).getBool(_key) ?? false;
++
++  void set(bool on) {
++    if (state == on) return;
++    state = on;
++    unawaited(ref.read(sharedPrefsProvider).setBool(_key, on));
++  }
++}
++
++final blurChromeProvider =
++    NotifierProvider<BlurChromeNotifier, bool>(BlurChromeNotifier.new);
++
+ // ---------------------------------------------------------------------------
+ // Chapter lists (offline first)
+ // ---------------------------------------------------------------------------
+diff -ru '--exclude=graphify-out' orig/Panel-master/lib/theme.dart panel/Panel-master/lib/theme.dart
+--- orig/Panel-master/lib/theme.dart	2026-12-03 14:12:35.000000000 +0800
++++ panel/Panel-master/lib/theme.dart	2026-12-03 20:20:28.128469553 +0800
+@@ -1,3 +1,5 @@
++import 'dart:ui' show FontFeature;
++
+ import 'package:material_ui/material_ui.dart';
+ 
+ import 'models/entry.dart';
+@@ -41,6 +43,12 @@
+   }
+ }
+ 
++/// Fixed-width digits, so counters, chapter numbers and stats don't jitter.
++extension TabularText on TextStyle {
++  TextStyle get tabular =>
++      copyWith(fontFeatures: const [FontFeature.tabularFigures()]);
++}
++
+ extension ThemeX on BuildContext {
+   ThemeData get theme => Theme.of(this);
+   ColorScheme get colors => Theme.of(this).colorScheme;
+@@ -58,6 +66,8 @@
+         ).copyWith(
+           primary: const Color(0xFFB7791F),
+           onPrimary: Colors.white,
++          tertiary: const Color(0xFFB7791F),
++          onTertiary: Colors.white,
+           surface: const Color(0xFFFBF8F3),
+           surfaceContainerLowest: Colors.white,
+           surfaceContainerLow: const Color(0xFFF6F1E9),
+@@ -75,6 +85,8 @@
+         ).copyWith(
+           primary: const Color(0xFFF5B54A),
+           onPrimary: const Color(0xFF231703),
++          tertiary: const Color(0xFFF5B54A),
++          onTertiary: const Color(0xFF231703),
+           surface: const Color(0xFF0B0E11),
+           surfaceContainerLowest: const Color(0xFF0B0E11),
+           surfaceContainerLow: const Color(0xFF11161A),
+@@ -91,20 +103,31 @@
+       colorScheme: scheme,
+       scaffoldBackgroundColor: scheme.surface,
+       visualDensity: VisualDensity.standard,
++      materialTapTargetSize: MaterialTapTargetSize.padded, // >= 44pt hit area
++      pageTransitionsTheme: const PageTransitionsTheme(builders: {
++        TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
++        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
++      }),
+     );
+-    final text = base.textTheme.copyWith(
+-      headlineMedium: base.textTheme.headlineMedium
+-          ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.5),
+-      headlineSmall: base.textTheme.headlineSmall
+-          ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.3),
+-      titleLarge: base.textTheme.titleLarge
+-          ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.2),
+-      titleMedium:
+-          base.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+-      titleSmall:
+-          base.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+-      labelLarge:
+-          base.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
++    final t = base.textTheme;
++    // Big text tightens, small text opens up a little; digits are tabular
++    // wherever a number is the point (stats, badges, counters).
++    final text = t.copyWith(
++      headlineMedium: t.headlineMedium?.copyWith(
++          fontWeight: FontWeight.w800, letterSpacing: -0.5, height: 1.15).tabular,
++      headlineSmall: t.headlineSmall
++          ?.copyWith(fontWeight: FontWeight.w800, letterSpacing: -0.3, height: 1.2),
++      titleLarge: t.titleLarge?.copyWith(
++          fontWeight: FontWeight.w700, letterSpacing: -0.2, height: 1.25).tabular,
++      titleMedium: t.titleMedium
++          ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.1),
++      titleSmall: t.titleSmall
++          ?.copyWith(fontWeight: FontWeight.w600, letterSpacing: -0.05),
++      bodyMedium: t.bodyMedium?.copyWith(letterSpacing: 0),
++      bodySmall: t.bodySmall?.copyWith(letterSpacing: 0.1),
++      labelLarge: t.labelLarge?.copyWith(fontWeight: FontWeight.w600),
++      labelMedium: t.labelMedium?.copyWith(letterSpacing: 0.2).tabular,
++      labelSmall: t.labelSmall?.copyWith(letterSpacing: 0.3).tabular,
+     );
+     final radius = BorderRadius.circular(16);
+     // Shapes are continuous-curvature (superellipse) corners: the curve
+@@ -129,7 +152,7 @@
+         surfaceTintColor: Colors.transparent,
+         shape: RoundedSuperellipseBorder(
+           borderRadius: BorderRadius.circular(20),
+-          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
++          side: BorderSide(color: scheme.outlineVariant),
+         ),
+       ),
+       navigationBarTheme: NavigationBarThemeData(
+@@ -161,11 +184,11 @@
+             const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+         border: OutlineInputBorder(
+           borderRadius: radius,
+-          borderSide: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
++          borderSide: BorderSide(color: scheme.outlineVariant),
+         ),
+         enabledBorder: OutlineInputBorder(
+           borderRadius: radius,
+-          borderSide: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
++          borderSide: BorderSide(color: scheme.outlineVariant),
+         ),
+         focusedBorder: OutlineInputBorder(
+           borderRadius: radius,
+@@ -183,7 +206,7 @@
+         elevation: 6,
+         shape: RoundedSuperellipseBorder(
+           borderRadius: BorderRadius.circular(14),
+-          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.6)),
++          side: BorderSide(color: scheme.outlineVariant),
+         ),
+       ),
+       filledButtonTheme: FilledButtonThemeData(
+@@ -208,7 +231,11 @@
+         labelStyle: text.labelLarge,
+         showCheckmark: false,
+       ),
++      // Shadows only on what floats: sheets, popovers, the FAB, snack bars.
+       bottomSheetTheme: BottomSheetThemeData(
++        elevation: 8,
++        modalElevation: 8,
++        shadowColor: Colors.black.withValues(alpha: 0.4),
+         backgroundColor: scheme.surface,
+         surfaceTintColor: Colors.transparent,
+         showDragHandle: true,
+@@ -231,10 +258,16 @@
+         elevation: 2,
+         shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(18)),
+       ),
++      textButtonTheme: TextButtonThemeData(
++        style: TextButton.styleFrom(
++          minimumSize: const Size(64, 44),
++          shape: RoundedSuperellipseBorder(borderRadius: radius),
++        ),
++      ),
+       listTileTheme: ListTileThemeData(
+         shape: RoundedSuperellipseBorder(borderRadius: radius),
+       ),
+-      dividerTheme: DividerThemeData(color: scheme.outlineVariant, space: 1),
++      dividerTheme: DividerThemeData(color: scheme.outlineVariant, space: 1, thickness: 1),
+     );
+   }
+ }
+diff -ru '--exclude=graphify-out' orig/Panel-master/lib/utils/motion.dart panel/Panel-master/lib/utils/motion.dart
+--- orig/Panel-master/lib/utils/motion.dart	2026-12-03 14:12:35.000000000 +0800
++++ panel/Panel-master/lib/utils/motion.dart	2026-12-03 20:20:28.123659550 +0800
+@@ -10,7 +10,44 @@
+ /// Every helper checks [MediaQuery.disableAnimationsOf] so users with
+ /// `prefers-reduced-motion` / "Remove animations" enabled get instant,
+ /// non-overshooting transitions.
++/// A critically damped spring as a [Curve]: a fast start that settles
++/// without overshoot (a sheet must not rise past its top edge).
++class SpringCurve extends Curve {
++  const SpringCurve({this.stiffness = 700});
++  final double stiffness;
++
++  @override
++  double transformInternal(double t) => SpringSimulation(
++        SpringDescription.withDampingRatio(
++            mass: 1, stiffness: stiffness, ratio: 1),
++        0,
++        1,
++        0,
++      ).x(t * 0.6);
++}
++
+ abstract final class AppMotion {
++  /// Spring open, quick ease-in close for every modal bottom sheet.
++  static const AnimationStyle sheetStyle = AnimationStyle(
++    curve: SpringCurve(),
++    duration: Duration(milliseconds: 420),
++    reverseCurve: Curves.easeInCubic,
++    reverseDuration: Duration(milliseconds: 240),
++  );
++
++  /// [sheetStyle], or no animation under reduced motion.
++  static AnimationStyle sheet(BuildContext context) =>
++      reduceMotion(context) ? AnimationStyle.noAnimation : sheetStyle;
++
++  /// One timing vocabulary for non-spring transitions (fades, page turns).
++  static const Duration fast = Duration(milliseconds: 160);
++  static const Duration base = Duration(milliseconds: 220);
++  static const Curve ease = Curves.easeOutCubic;
++
++  /// [d], or zero when the user asked for reduced motion.
++  static Duration dur(BuildContext context, [Duration d = base]) =>
++      reduceMotion(context) ? Duration.zero : d;
++
+   /// Brisk start with ~1.5% natural overshoot (`zeta = 0.8` -> `e^(-pi*0.8/0.6) ≈ 1.52%`).
+   static const SpringDescription spring = SpringDescription(
+     mass: 1.0,
+@@ -91,7 +128,7 @@
+     super.key,
+     required this.child,
+     this.pressedScale = 0.97,
+-    this.pressedOpacity = 0.88,
++    this.pressedOpacity = 1.0,
+     this.enabled = true,
+   });
+ 
+@@ -172,15 +209,19 @@
+           final t = range > 0
+               ? ((1.0 - s) / range).clamp(0.0, 1.0)
+               : 0.0;
+-          final opacity = 1.0 - t * (1.0 - widget.pressedOpacity);
++          final fade = widget.pressedOpacity < 1.0;
+           if (AppMotion.reduceMotion(context)) {
+-            return Opacity(opacity: _down ? widget.pressedOpacity : 1.0, child: child);
++            return fade
++                ? Opacity(
++                    opacity: _down ? widget.pressedOpacity : 1.0, child: child)
++                : child!;
+           }
+-          return Transform.scale(
+-            scale: s,
+-            alignment: Alignment.center,
+-            child: Opacity(opacity: opacity, child: child),
+-          );
++          // Scale only by default: a fade forces an offscreen layer per frame.
++          final scaled = Transform.scale(
++              scale: s, alignment: Alignment.center, child: child);
++          if (!fade) return scaled;
++          return Opacity(
++              opacity: 1.0 - t * (1.0 - widget.pressedOpacity), child: scaled);
+         },
+         child: widget.child,
+       ),
+diff -ru '--exclude=graphify-out' orig/Panel-master/lib/widgets/add_title_sheet.dart panel/Panel-master/lib/widgets/add_title_sheet.dart
+--- orig/Panel-master/lib/widgets/add_title_sheet.dart	2026-12-03 14:12:35.000000000 +0800
++++ panel/Panel-master/lib/widgets/add_title_sheet.dart	2026-12-03 20:20:28.128269977 +0800
+@@ -7,12 +7,14 @@
+ import '../models/entry.dart';
+ import '../state/providers.dart';
+ import '../theme.dart';
++import '../utils/motion.dart';
+ import 'common.dart';
+ 
+ Future<void> showAddTitleSheet(BuildContext context,
+     {EntryStatus status = EntryStatus.reading}) {
+   return showModalBottomSheet<void>(
+     context: context,
++    sheetAnimationStyle: AppMotion.sheet(context),
+     isScrollControlled: true,
+     useSafeArea: true,
+     builder: (_) => DraggableScrollableSheet(
+@@ -20,6 +22,8 @@
+       initialChildSize: 0.92,
+       minChildSize: 0.5,
+       maxChildSize: 0.95,
++      snap: true,
++      snapSizes: const [0.92],
+       builder: (context, controller) =>
+           _AddTitleSheet(initialStatus: status, controller: controller),
+     ),
+diff -ru '--exclude=graphify-out' orig/Panel-master/lib/widgets/bar_chart.dart panel/Panel-master/lib/widgets/bar_chart.dart
+--- orig/Panel-master/lib/widgets/bar_chart.dart	2026-12-03 14:12:35.000000000 +0800
++++ panel/Panel-master/lib/widgets/bar_chart.dart	2026-12-03 20:21:38.905802882 +0800
+@@ -102,25 +102,29 @@
+           ),
+         ),
+         const SizedBox(height: 6),
+-        Row(
+-          children: [
+-            for (var i = 0; i < widget.data.length; i++)
+-              Expanded(
+-                child: Text(
+-                  i % widget.labelEvery == 0 ||
+-                          i == widget.data.length - 1
+-                      ? widget.data[i].label
+-                      : '',
+-                  textAlign: TextAlign.center,
+-                  maxLines: 1,
+-                  overflow: TextOverflow.clip,
+-                  style: context.text.labelSmall?.copyWith(
+-                    color: c.onSurfaceVariant,
+-                    fontSize: 10,
++        // 11sp (labelSmall), scaling with the user's text size up to 1.3x so
++        // the narrow columns don't clip.
++        MediaQuery.withClampedTextScaling(
++          maxScaleFactor: 1.3,
++          child: Row(
++            children: [
++              for (var i = 0; i < widget.data.length; i++)
++                Expanded(
++                  child: Text(
++                    i % widget.labelEvery == 0 ||
++                            i == widget.data.length - 1
++                        ? widget.data[i].label
++                        : '',
++                    textAlign: TextAlign.center,
++                    maxLines: 1,
++                    softWrap: false,
++                    overflow: TextOverflow.clip,
++                    style: context.text.labelSmall
++                        ?.copyWith(color: c.onSurfaceVariant),
+                   ),
+                 ),
+-              ),
+-          ],
++            ],
++          ),
+         ),
+       ],
+     );
+diff -ru '--exclude=graphify-out' orig/Panel-master/lib/widgets/common.dart panel/Panel-master/lib/widgets/common.dart
+--- orig/Panel-master/lib/widgets/common.dart	2026-12-03 14:12:35.000000000 +0800
++++ panel/Panel-master/lib/widgets/common.dart	2026-12-03 20:21:38.905490790 +0800
+@@ -1,5 +1,6 @@
+ import 'dart:async';
+ import 'dart:math' as math;
++import 'dart:ui' show ImageFilter;
+ 
+ import 'package:flutter/services.dart';
+ import 'package:material_ui/material_ui.dart';
+@@ -10,6 +11,7 @@
+ import '../state/providers.dart';
+ import '../state/reader.dart' show seriesTagsProvider;
+ import '../theme.dart';
++import '../utils/motion.dart';
+ 
+ /// Cover art with a tasteful placeholder (title initial on a tinted card)
+ /// while loading, when missing, or when the image fails.
+@@ -189,9 +191,9 @@
+     return Container(
+       padding: EdgeInsets.symmetric(
+           horizontal: dense ? 7 : 9, vertical: dense ? 2 : 4),
+-      decoration: BoxDecoration(
++      decoration: ShapeDecoration(
+         color: color.withValues(alpha: 0.14),
+-        borderRadius: BorderRadius.circular(999),
++        shape: AppMotion.squircle(12),
+       ),
+       child: Row(
+         mainAxisSize: MainAxisSize.min,
+@@ -273,9 +275,9 @@
+     final c = context.colors;
+     return Container(
+       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+-      decoration: BoxDecoration(
++      decoration: ShapeDecoration(
+         color: c.surfaceContainerHigh,
+-        borderRadius: BorderRadius.circular(999),
++        shape: AppMotion.squircle(12),
+       ),
+       child: Row(
+         mainAxisSize: MainAxisSize.min,
+@@ -309,8 +311,8 @@
+     final v = value;
+     if (v == null) return const SizedBox.shrink();
+     final c = context.colors;
+-    return ClipRRect(
+-      borderRadius: BorderRadius.circular(999),
++    return SquircleClip(
++      radius: 2.5,
+       child: TweenAnimationBuilder<double>(
+         tween: Tween<double>(begin: 0, end: v),
+         duration: const Duration(milliseconds: 400),
+@@ -396,8 +398,8 @@
+                 text.toUpperCase(),
+                 style: context.text.labelMedium?.copyWith(
+                   color: context.colors.onSurfaceVariant,
+-                  letterSpacing: 1.1,
+-                  fontWeight: FontWeight.w700,
++                  letterSpacing: 0.8,
++                  fontWeight: FontWeight.w600,
+                 ),
+               ),
+             ),
+@@ -450,24 +452,18 @@
+   ));
+ }
+ 
+-/// Subtle pulsing skeleton placeholder for loading states (respects reduced motion).
+-class SkeletonBox extends StatefulWidget {
+-  const SkeletonBox({
+-    super.key,
+-    this.width,
+-    this.height = 16,
+-    this.radius = 8,
+-  });
+-
+-  final double? width;
+-  final double height;
+-  final double radius;
++/// One pulse for a whole skeleton: every [SkeletonBox] below a
++/// [SkeletonGroup] reads the same controller, so a 30-box grid costs one
++/// ticker, not 30 (and they pulse in sync). Respects reduced motion.
++class SkeletonGroup extends StatefulWidget {
++  const SkeletonGroup({super.key, required this.child});
++  final Widget child;
+ 
+   @override
+-  State<SkeletonBox> createState() => _SkeletonBoxState();
++  State<SkeletonGroup> createState() => _SkeletonGroupState();
+ }
+ 
+-class _SkeletonBoxState extends State<SkeletonBox>
++class _SkeletonGroupState extends State<SkeletonGroup>
+     with SingleTickerProviderStateMixin {
+   late final AnimationController _c = AnimationController(
+     vsync: this,
+@@ -492,21 +488,51 @@
+   }
+ 
+   @override
++  Widget build(BuildContext context) =>
++      _SkeletonPulse(animation: _c, child: widget.child);
++}
++
++class _SkeletonPulse extends InheritedWidget {
++  const _SkeletonPulse({required this.animation, required super.child});
++  final Animation<double> animation;
++
++  // The controller never changes, so dependents never need a rebuild.
++  @override
++  bool updateShouldNotify(_SkeletonPulse old) => false;
++}
++
++/// Subtle pulsing skeleton placeholder for loading states. Inside a
++/// [SkeletonGroup] it shares that group's pulse; alone it makes its own.
++class SkeletonBox extends StatelessWidget {
++  const SkeletonBox({
++    super.key,
++    this.width,
++    this.height = 16,
++    this.radius = 8,
++  });
++
++  final double? width;
++  final double height;
++  final double radius;
++
++  @override
+   Widget build(BuildContext context) {
++    final pulse = context.getInheritedWidgetOfExactType<_SkeletonPulse>();
++    if (pulse == null) return SkeletonGroup(child: this);
+     final c = context.colors;
+     return AnimatedBuilder(
+-      animation: _c,
++      animation: pulse.animation,
+       builder: (_, _) => Container(
+-        width: widget.width,
+-        height: widget.height,
++        width: width,
++        height: height,
+         decoration: ShapeDecoration(
+           color: Color.lerp(
+             c.surfaceContainerLow,
+             c.surfaceContainerHigh,
+-            _c.value,
++            pulse.animation.value,
+           ),
+           shape: RoundedSuperellipseBorder(
+-            borderRadius: BorderRadius.circular(widget.radius),
++            borderRadius: BorderRadius.circular(radius),
+           ),
+         ),
+       ),
+@@ -522,7 +548,8 @@
+ 
+   @override
+   Widget build(BuildContext context) {
+-    return ListView.separated(
++    return SkeletonGroup(
++      child: ListView.separated(
+       shrinkWrap: true,
+       physics: const NeverScrollableScrollPhysics(),
+       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+@@ -546,6 +573,7 @@
+           ),
+         ],
+       ),
++    ),
+     );
+   }
+ }
+@@ -557,7 +585,8 @@
+ 
+   @override
+   Widget build(BuildContext context) {
+-    return GridView.builder(
++    return SkeletonGroup(
++      child: GridView.builder(
+       shrinkWrap: true,
+       physics: const NeverScrollableScrollPhysics(),
+       padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+@@ -576,6 +605,7 @@
+           SkeletonBox(height: 12, radius: 6),
+         ],
+       ),
++    ),
+     );
+   }
+ }
+@@ -588,7 +618,8 @@
+   @override
+   Widget build(BuildContext context) {
+     const heights = [0.35, 0.6, 0.45, 0.85, 0.5, 0.7, 0.4, 0.9, 0.55, 0.65];
+-    return SizedBox(
++    return SkeletonGroup(
++      child: SizedBox(
+       height: height,
+       child: Column(
+         crossAxisAlignment: CrossAxisAlignment.start,
+@@ -612,6 +643,7 @@
+           ),
+         ],
+       ),
++    ),
+     );
+   }
+ }
+@@ -667,3 +699,65 @@
+     });
+   }
+ }
++
++/// Grid card shell: squircle-clipped cover with a bottom scrim; [children]
++/// (badges, title, progress) are stacked on top. Shared by the library and
++/// Incognito grids.
++class CoverCardFrame extends StatelessWidget {
++  const CoverCardFrame({super.key, required this.entry, required this.children});
++  final Entry entry;
++  final List<Widget> children;
++
++  @override
++  Widget build(BuildContext context) {
++    return ClipRSuperellipse(
++      borderRadius: BorderRadius.circular(18),
++      child: AspectRatio(
++        aspectRatio: kCoverAspect,
++        child: Stack(fit: StackFit.expand, children: [
++          CoverImage(
++              url: entry.coverUrl,
++              title: entry.title,
++              entryId: entry.id,
++              radius: 0),
++          const DecoratedBox(
++            decoration: BoxDecoration(
++              gradient: LinearGradient(
++                begin: Alignment.topCenter,
++                end: Alignment.bottomCenter,
++                stops: [0.45, 1],
++                colors: [Colors.transparent, Color(0xE6000000)],
++              ),
++            ),
++          ),
++          ...children,
++        ]),
++      ),
++    );
++  }
++}
++
++/// A floating bar: the plain translucent [color], or, when [blur] is on and
++/// the user hasn't asked for high contrast, a frosted backdrop blur.
++class FrostedBar extends StatelessWidget {
++  const FrostedBar(
++      {super.key, required this.blur, required this.color, required this.child});
++  final bool blur;
++  final Color color;
++  final Widget child;
++
++  @override
++  Widget build(BuildContext context) {
++    final frosted = blur && !MediaQuery.highContrastOf(context);
++    final bar = Material(
++        color: frosted ? color.withValues(alpha: color.a * 0.72) : color,
++        child: child);
++    if (!frosted) return bar;
++    return ClipRect(
++      child: BackdropFilter(
++        filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
++        child: bar,
++      ),
++    );
++  }
++}
+diff -ru '--exclude=graphify-out' orig/Panel-master/lib/widgets/entry_card.dart panel/Panel-master/lib/widgets/entry_card.dart
+--- orig/Panel-master/lib/widgets/entry_card.dart	2026-12-03 14:12:35.000000000 +0800
++++ panel/Panel-master/lib/widgets/entry_card.dart	2026-12-03 20:00:00.518255622 +0800
+@@ -72,6 +72,9 @@
+        child: Card(
+         clipBehavior: Clip.antiAlias,
+         child: InkWell(
++          // TactilePress is the press feedback; no ripple on top of it.
++          splashFactory: NoSplash.splashFactory,
++          highlightColor: Colors.transparent,
+           onTap: sel.selecting
+               ? sel.toggle
+               : () => showEntrySheet(context, entry.id),
+@@ -308,28 +311,9 @@
+       onLongPress: selectScope != null
+           ? sel.toggle
+           : () => copyTitle(context, entry.title),
+-      child: ClipRSuperellipse(
+-        borderRadius: BorderRadius.circular(18),
+-        child: AspectRatio(
+-         aspectRatio: kCoverAspect,
+-         child: Stack(
+-          fit: StackFit.expand,
+-          children: [
+-            CoverImage(
+-                url: entry.coverUrl,
+-                title: entry.title,
+-                entryId: entry.id,
+-                radius: 0),
+-            const DecoratedBox(
+-              decoration: BoxDecoration(
+-                gradient: LinearGradient(
+-                  begin: Alignment.topCenter,
+-                  end: Alignment.bottomCenter,
+-                  stops: [0.45, 1],
+-                  colors: [Colors.transparent, Color(0xE6000000)],
+-                ),
+-              ),
+-            ),
++      child: CoverCardFrame(
++        entry: entry,
++        children: [
+             Positioned(
+               top: 8,
+               left: 8,
+@@ -381,9 +365,7 @@
+                 ],
+               ),
+             ),
+-          ],
+-        ),
+-        ),
++        ],
+       ),
+      ),
+      ),
+diff -ru '--exclude=graphify-out' orig/Panel-master/lib/widgets/entry_sheet.dart panel/Panel-master/lib/widgets/entry_sheet.dart
+--- orig/Panel-master/lib/widgets/entry_sheet.dart	2026-12-03 14:12:35.000000000 +0800
++++ panel/Panel-master/lib/widgets/entry_sheet.dart	2026-12-03 20:20:28.127979471 +0800
+@@ -13,6 +13,7 @@
+ import '../state/providers.dart';
+ import '../state/reader.dart';
+ import '../theme.dart';
++import '../utils/motion.dart';
+ import '../utils/dates.dart';
+ import 'common.dart';
+ import 'entry_card.dart';
+@@ -24,6 +25,7 @@
+     {bool allowRemove = true}) {
+   return showModalBottomSheet<void>(
+     context: context,
++    sheetAnimationStyle: AppMotion.sheet(context),
+     isScrollControlled: true,
+     useSafeArea: true,
+     builder: (_) => DraggableScrollableSheet(
+@@ -31,6 +33,8 @@
+       initialChildSize: 0.82,
+       minChildSize: 0.5,
+       maxChildSize: 0.95,
++      snap: true,
++      snapSizes: const [0.82],
+       builder: (context, controller) =>
+           _EntrySheet(
+               entryId: entryId,
+@@ -52,12 +56,15 @@
+ 
+   @override
+   Widget build(BuildContext context, WidgetRef ref) {
+-    final list = ref.watch(entriesProvider).value ?? const <Entry>[];
+-    final matches = list.where((e) => e.id == entryId);
+-    if (matches.isEmpty) {
++    final e = ref.watch(entriesProvider.select((s) {
++      for (final x in s.value ?? const <Entry>[]) {
++        if (x.id == entryId) return x;
++      }
++      return null;
++    }));
++    if (e == null) {
+       return const SizedBox(height: 200);
+     }
+-    final e = matches.first;
+     final c = context.colors;
+     final notifier = ref.read(entriesProvider.notifier);
+ 
+@@ -483,18 +490,35 @@
+ }
+ 
+ class SourceRow extends ConsumerWidget {
+-  const SourceRow({super.key, required this.entry, required this.run});
++  const SourceRow({
++    super.key,
++    required this.entry,
++    required this.run,
++    this.linkSource,
++    this.refreshLatest,
++    this.unlinkSource,
++  });
+   final Entry entry;
+   final Future<void> Function(Future<void> Function()) run;
+ 
++  /// Overrides for a different store (Incognito). Null = the main list;
++  /// `??` keeps [entriesProvider] unread when an override is given.
++  final Future<void> Function(Entry, SourceManga)? linkSource;
++  final Future<void> Function(Entry)? refreshLatest;
++  final Future<void> Function(Entry)? unlinkSource;
++
+   @override
+   Widget build(BuildContext context, WidgetRef ref) {
+     final c = context.colors;
+-    final notifier = ref.read(entriesProvider.notifier);
++    final link = linkSource ?? ref.read(entriesProvider.notifier).linkSource;
++    final refresh =
++        refreshLatest ?? ref.read(entriesProvider.notifier).refreshLatest;
++    final unlink =
++        unlinkSource ?? ref.read(entriesProvider.notifier).unlinkSource;
+     Future<void> pick() => run(() async {
+           final m = await showSourcePicker(context, entry.title);
+           if (m == null) return;
+-          await notifier.linkSource(entry, m);
++          await link(entry, m);
+           if (context.mounted) showSnack(context, 'Linked to “${m.title}”');
+         });
+ 
+@@ -527,9 +551,9 @@
+             : 'Checked ${relativeTime(checked)} · every 5 hours'),
+         trailing: PopupMenuButton<String>(
+           onSelected: (v) => switch (v) {
+-            'refresh' => run(() => notifier.refreshLatest(entry)),
++            'refresh' => run(() => refresh(entry)),
+             'change' => pick(),
+-            _ => run(() => notifier.unlinkSource(entry)),
++            _ => run(() => unlink(entry)),
+           },
+           itemBuilder: (_) => const [
+             PopupMenuItem(value: 'refresh', child: Text('Check now')),
+@@ -547,6 +571,7 @@
+ Future<SourceManga?> showSourcePicker(BuildContext context, String title) {
+   return showModalBottomSheet<SourceManga>(
+     context: context,
++    sheetAnimationStyle: AppMotion.sheet(context),
+     isScrollControlled: true,
+     useSafeArea: true,
+     builder: (_) => DraggableScrollableSheet(
+diff -ru '--exclude=graphify-out' orig/Panel-master/lib/widgets/metadata_filter_sheet.dart panel/Panel-master/lib/widgets/metadata_filter_sheet.dart
+--- orig/Panel-master/lib/widgets/metadata_filter_sheet.dart	2026-12-03 14:12:35.000000000 +0800
++++ panel/Panel-master/lib/widgets/metadata_filter_sheet.dart	2026-12-03 20:20:28.127478379 +0800
+@@ -7,6 +7,7 @@
+ import '../models/entry.dart';
+ import '../services/sources/reader_source.dart' show BrowseSort;
+ import '../theme.dart';
++import '../utils/motion.dart';
+ import '../utils/genre_index.dart';
+ import '../utils/metadata_filter.dart';
+ 
+@@ -30,6 +31,7 @@
+ }) =>
+     showModalBottomSheet<FilterSheetResult>(
+       context: context,
++      sheetAnimationStyle: AppMotion.sheet(context),
+       isScrollControlled: true,
+       showDragHandle: true,
+       useSafeArea: true,
+diff -ru '--exclude=graphify-out' orig/Panel-master/lib/widgets/series_selection.dart panel/Panel-master/lib/widgets/series_selection.dart
+--- orig/Panel-master/lib/widgets/series_selection.dart	2026-12-03 14:12:35.000000000 +0800
++++ panel/Panel-master/lib/widgets/series_selection.dart	2026-12-03 20:20:28.127697174 +0800
+@@ -4,6 +4,7 @@
+ import '../models/entry.dart';
+ import '../state/selection.dart';
+ import '../theme.dart';
++import '../utils/motion.dart';
+ import 'common.dart';
+ import 'entry_sheet.dart' show confirm;
+ 
+@@ -111,6 +112,7 @@
+     Future<void> status() async {
+       final s = await showModalBottomSheet<EntryStatus>(
+         context: context,
++        sheetAnimationStyle: AppMotion.sheet(context),
+         showDragHandle: true,
+         builder: (ctx) => SafeArea(
+           child: Column(mainAxisSize: MainAxisSize.min, children: [
+diff -ru '--exclude=graphify-out' orig/Panel-master/lib/widgets/tap_zone_overlay.dart panel/Panel-master/lib/widgets/tap_zone_overlay.dart
+--- orig/Panel-master/lib/widgets/tap_zone_overlay.dart	2026-12-03 14:12:35.000000000 +0800
++++ panel/Panel-master/lib/widgets/tap_zone_overlay.dart	2026-12-03 14:31:00.186206220 +0800
+@@ -1,5 +1,6 @@
+ import 'package:material_ui/material_ui.dart';
+ 
++import '../utils/motion.dart';
+ import '../utils/tap_zones.dart';
+ 
+ /// Modular, self-contained 3x3 Tapping Guide Overlay decoupled from chapter
+@@ -20,21 +21,20 @@
+   final VoidCallback onDismiss;
+   final TapZoneGridConfig config;
+ 
+-  static const _nextTint = Color(0x6622C55E); // ~40% green
+-  static const _prevTint = Color(0x80F97316); // ~50% orange/coral
+-  static const _neutralTint = Color(0x14FFFFFF);
++  // Soft tints: the page stays readable underneath the guide.
++  static const _nextTint = Color(0x3322C55E); // ~20% green
++  static const _prevTint = Color(0x33F97316); // ~20% orange/coral
++  static const _neutralTint = Color(0x0AFFFFFF);
+ 
+   @override
+   Widget build(BuildContext context) {
+-    final reduce = MediaQuery.disableAnimationsOf(context);
+     return RepaintBoundary(
+       child: IgnorePointer(
+         ignoring: !visible,
+         child: AnimatedOpacity(
+           opacity: visible ? 1.0 : 0.0,
+-          duration:
+-              reduce ? Duration.zero : const Duration(milliseconds: 220),
+-          curve: Curves.easeOutCubic,
++          duration: AppMotion.dur(context),
++          curve: AppMotion.ease,
+           child: GestureDetector(
+             behavior: HitTestBehavior.opaque,
+             onTap: visible ? onDismiss : null,
+@@ -94,7 +94,7 @@
+       decoration: BoxDecoration(
+         color: bg,
+         border: Border.all(
+-          color: Colors.white.withValues(alpha: 0.22),
++          color: Colors.white.withValues(alpha: 0.12),
+           width: 0.75,
+         ),
+       ),
+@@ -105,7 +105,7 @@
+                 label,
+                 style: const TextStyle(
+                   color: Colors.white,
+-                  fontSize: 16,
++                  fontSize: 14,
+                   fontWeight: FontWeight.w700,
+                   letterSpacing: 0.3,
+                   shadows: [

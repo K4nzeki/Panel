@@ -9,6 +9,11 @@ import '../config.dart';
 import '../models/reader.dart';
 import 'sources/reader_source.dart';
 
+bool isIncognitoDownload(
+    String entryId, String sourceId, Set<String> incognitoSources) {
+  return entryId.startsWith('incognito:') || incognitoSources.contains(sourceId);
+}
+
 /// A chapter saved on the phone.
 class DownloadedChapter {
   const DownloadedChapter({

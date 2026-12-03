@@ -20,6 +20,7 @@ import '../services/page_prefetcher.dart';
 import '../services/reading_clock.dart';
 import '../services/sources/reader_source.dart';
 import '../state/downloads.dart';
+import '../state/extensions.dart' show incognitoSourceIdsProvider;
 import '../state/providers.dart';
 import '../state/reader.dart';
 import '../theme.dart';
@@ -1494,7 +1495,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   @override
   Widget build(BuildContext context) {
     final pages = _pages;
-    final downloaded = ref.watch(downloadsProvider
+    final link = ref.watch(readingLinksProvider)[widget.entryId];
+    final incognito = widget.entryId.startsWith(privateEntryPrefix) ||
+        ref.watch(incognitoSourceIdsProvider.select((s) => s.contains(link?.sourceId ?? '')));
+    final downloaded = !incognito && ref.watch(downloadsProvider
         .select((s) => s.find(widget.entryId, _chapter.key) != null));
     final queued = ref.watch(downloadsProvider
         .select((s) => s.isQueued(widget.entryId, _chapter.key)));
@@ -1604,7 +1608,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                           Text(
                             [
                               _chapter.scanlatorLabel,
-                              if (_fromDownload) 'downloaded',
+                              if (_fromDownload && !incognito) 'downloaded',
                             ].join(' · '),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
