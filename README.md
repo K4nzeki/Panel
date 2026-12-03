@@ -34,7 +34,7 @@ from it. The format is `MAJOR.MINOR.PATCH+BUILD`. Bump it in every release:
   Android refuses to install an update whose build number isn't higher than
   the installed one.
 
-Current: **3.2.1+25**. New: fixed the reader page-loading stall (pages ahead no longer download in parallel and starve the page you are reading; they load one at a time through the prefetcher), "Delete all downloads" keeps Incognito downloads, and Incognito never shows downloaded chapters.
+Current: **3.3.0+26**. New: titles you type (manual Add a title, Rename) get Title Case, and Incognito and source-provided titles are left as they are; also fixed the reader page-loading stall (pages ahead no longer download in parallel and starve the page you are reading; they load one at a time through the prefetcher), "Delete all downloads" keeps Incognito downloads, and Incognito never shows downloaded chapters.
 
 Previous: **3.2.0+24**. New: Discover has one **Filters** sheet (genres and tags included) instead of separate Genre and Filters chips, in both Main and Incognito; sources hidden by your language filter are named as such instead of as "can’t filter by genre", and repeated source names are listed once; Incognito Discover follows your reading language.
 
