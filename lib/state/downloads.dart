@@ -12,7 +12,6 @@ import '../services/background.dart';
 import '../services/connectivity.dart';
 import '../services/downloads.dart';
 import '../services/sources/reader_source.dart';
-import 'extensions.dart' show incognitoSourceIdsProvider;
 import 'providers.dart';
 import 'reader.dart';
 
@@ -261,31 +260,10 @@ class DownloadsNotifier extends Notifier<DownloadsState> {
     }
   }
 
-  /// Removes every download except Incognito ones (kept: they're deleted
-  /// from Incognito only), and stops the non-Incognito queue.
   Future<void> deleteAll() async {
-    final keep = ref.read(incognitoSourceIdsProvider);
-    bool priv(String entryId, String sourceId) =>
-        isIncognitoDownload(entryId, sourceId, keep);
-    final queue = [
-      for (final t in state.queue)
-        if (priv(t.entryId, t.link.sourceId)) t
-    ];
-    final active = state.queue.where((t) => t.id == state.activeId).firstOrNull;
-    if (active != null && !priv(active.entryId, active.link.sourceId)) {
-      _cancel = active.id;
-    }
-    state = state.copyWith(queue: queue);
-    _saveQueue();
-    final gone = [
-      for (final d in state.done.values)
-        if (!priv(d.entryId, d.sourceId)) d
-    ];
-    state = state.copyWith(
-        done: {...state.done}..removeWhere((id, _) => gone.any((d) => d.id == id)));
-    for (final d in gone) {
-      await DownloadStore.delete(d);
-    }
+    cancelAll();
+    state = state.copyWith(done: const {});
+    await DownloadStore.deleteAll();
   }
 
   Future<void> _run() async {

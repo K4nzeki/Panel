@@ -34,11 +34,7 @@ from it. The format is `MAJOR.MINOR.PATCH+BUILD`. Bump it in every release:
   Android refuses to install an update whose build number isn't higher than
   the installed one.
 
-Current: **3.3.1+27**. New: fixed test-suite failures (the downloads folder is re-made if it vanishes; the extension store stops loading once its provider is disposed).
-
-Previous: **3.3.0+26**. New: titles you type (manual Add a title, Rename) get Title Case, and Incognito and source-provided titles are left as they are; also fixed the reader page-loading stall (pages ahead no longer download in parallel and starve the page you are reading; they load one at a time through the prefetcher), "Delete all downloads" keeps Incognito downloads, and Incognito never shows downloaded chapters.
-
-Previous: **3.2.0+24**. New: Discover has one **Filters** sheet (genres and tags included) instead of separate Genre and Filters chips, in both Main and Incognito; sources hidden by your language filter are named as such instead of as "can’t filter by genre", and repeated source names are listed once; Incognito Discover follows your reading language.
+Current: **3.2.0+24**. New: Discover has one **Filters** sheet (genres and tags included) instead of separate Genre and Filters chips, in both Main and Incognito; sources hidden by your language filter are named as such instead of as "can’t filter by genre", and repeated source names are listed once; Incognito Discover follows your reading language.
 
 Previous: **3.1.0+23**. New: redesigned Incognito series detail bottom sheet with full entry management capabilities (cover display, inline title renaming, chapter stepper, rereads counter, new chapters tracking, auto-download, and reading links, fully isolated in Incognito mode).
 
@@ -240,8 +236,6 @@ to save battery) and also when the app is opened if 5 hours have passed.
 No database changes. Run `flutter pub get` once (adds the `html` package).
 
 ## Support, Contact & Legal Notices
-
-- **Copyright:** Copyright © 2026 Panel contributors. All rights reserved. Third-party code and content remain under their own licenses and owners (see below).
 
 - **Contact & Support Email:** `kanzeki69@gmail.com` ([mailto:kanzeki69@gmail.com](mailto:kanzeki69@gmail.com))
 - **Attribution & Third-Party Code:** Ported extension loader and bridge interfaces (`eu.kanade.tachiyomi`, `mihon.core`) derived from [Mihon](https://github.com/mihonapp/mihon) (Copyright Mihon Open Source Project, Apache License 2.0).

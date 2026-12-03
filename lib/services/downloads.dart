@@ -74,14 +74,6 @@ class DownloadedChapter {
 
 String downloadId(String entryId, String chapterKey) => '$entryId|$chapterKey';
 
-/// A download that belongs to Incognito: a title read privately (id starts
-/// `incognito:`) or one from an extension marked Incognito
-/// ([incognitoSourceIds]). "Delete all downloads" keeps these, and
-/// Incognito screens don't show them as downloaded.
-bool isIncognitoDownload(
-        String entryId, String sourceId, Set<String> incognitoSourceIds) =>
-    entryId.startsWith('incognito:') || incognitoSourceIds.contains(sourceId);
-
 /// Downloaded chapters live only on this phone, in Panel's own folder on
 /// the phone's storage:
 ///
@@ -101,8 +93,7 @@ class DownloadStore {
 
   static Future<Directory?> root() async {
     if (!supported) return null;
-    // Re-made if the folder vanished (app data cleared, a test's temp dir).
-    if (_root != null && await _root!.exists()) return _root;
+    if (_root != null) return _root;
     Directory? base;
     if (Platform.isAndroid) {
       try {

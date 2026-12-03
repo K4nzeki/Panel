@@ -14,7 +14,6 @@ import '../state/providers.dart';
 import '../state/reader.dart';
 import '../theme.dart';
 import '../utils/dates.dart';
-import '../utils/title_case.dart';
 import 'common.dart';
 import 'entry_card.dart';
 
@@ -99,9 +98,8 @@ class _EntrySheet extends ConsumerWidget {
                       if (t == null || t.trim().isEmpty || t.trim() == e.title) {
                         return;
                       }
-                      final name = e.isPrivate ? t.trim() : titleCase(t.trim());
                       await notifier.save(
-                          e, e.copyWith(title: name), {'title': name});
+                          e, e.copyWith(title: t.trim()), {'title': t.trim()});
                     }),
                     child: Text.rich(
                       TextSpan(children: [

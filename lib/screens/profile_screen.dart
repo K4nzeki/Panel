@@ -144,14 +144,12 @@ class ProfileScreen extends ConsumerWidget {
                     ListTile(
                       leading: Icon(Icons.delete_sweep_outlined, color: c.error),
                       title: const Text('Delete all downloads'),
-                      enabled: downloads.done.values.any((d) => !isIncognitoDownload(
-                          d.entryId, d.sourceId, ref.watch(incognitoSourceIdsProvider))),
+                      enabled: downloads.done.isNotEmpty,
                       onTap: () async {
                         final ok = await confirm(context,
                             title: 'Delete all downloaded chapters?',
                             message: 'They are removed from this phone. '
-                                'Your list and progress are kept. '
-                                'Incognito downloads are not deleted.',
+                                'Your list and progress are kept.',
                             action: 'Delete',
                             destructive: true);
                         if (ok == true) {
