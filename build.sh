@@ -4,11 +4,12 @@
 set -e
 cd "$(dirname "$0")"
 
-flutter clean
-flutter pub get
+
 flutter upgrade
 flutter analyze
 flutter test
+flutter pub get
+flutter clean
 flutter build apk --release
 
 VERSION=$(grep '^version:' pubspec.yaml | awk '{print $2}' | cut -d'+' -f1)

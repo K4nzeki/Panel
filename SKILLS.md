@@ -8,7 +8,6 @@
 /rtk-tdd
 /unslop
 
-
 # Contributor and agent rules
 
 Run `flutter analyze && flutter test` before every commit. `build.sh` does both.

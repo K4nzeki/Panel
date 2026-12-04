@@ -774,3 +774,23 @@ class FrostedBar extends StatelessWidget {
     );
   }
 }
+
+/// Shared Apple-style sheet helper with spring physics and friction.
+Future<T?> showPanelSheet<T>({
+  required BuildContext context,
+  required WidgetBuilder builder,
+  bool isScrollControlled = true,
+  Color? backgroundColor,
+}) {
+  return showModalBottomSheet<T>(
+    context: context,
+    isScrollControlled: isScrollControlled,
+    backgroundColor: backgroundColor ?? context.colors.surface,
+    transitionAnimationController: AnimationController(
+      vsync: Navigator.of(context),
+      duration: const Duration(milliseconds: 420),
+      reverseDuration: const Duration(milliseconds: 220),
+    ),
+    builder: builder,
+  );
+}

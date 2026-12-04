@@ -22,7 +22,9 @@ from it. The format is `MAJOR.MINOR.PATCH+BUILD`. Bump it in every release:
   Android refuses to install an update whose build number isn't higher than
   the installed one.
 
-Current: **3.5.0+31**. New: Native Apple iOS UI/UX overhaul featuring translucent frosted tab bar, tactile press micro-interactions with spring physics, splash-free NoSplash theme, tonal layering surfaces, and iOS-style navigation chrome.
+Current: **3.5.1+32**. New: Refined shared sheet helper (`showPanelSheet`) with Apple spring transitions, touch feedback polish, and test suite updates.
+
+Previous: **3.5.0+31**. New: Native Apple iOS UI/UX overhaul featuring translucent frosted tab bar, tactile press micro-interactions with spring physics, splash-free NoSplash theme, tonal layering surfaces, and iOS-style navigation chrome.
 
 Previous: **3.4.0+30**. New: Apple-inspired dark/light theme tokens, optical typography and tabular numbers, reduced-motion support across motion primitives and reader HUD, `ValueNotifier`-driven `ReaderZoom`, edge-to-edge system bars and launch backgrounds on Android and iOS, squircle surfaces, `TactilePress` micro-interactions, and safe-area sheet padding.
 
