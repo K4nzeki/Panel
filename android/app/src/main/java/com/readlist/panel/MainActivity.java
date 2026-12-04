@@ -11,8 +11,6 @@ import android.provider.Settings;
 import androidx.annotation.NonNull;
 import androidx.core.content.FileProvider;
 
-import com.readlist.panel.ext.ExtensionBridge;
-
 import java.io.File;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -33,10 +31,9 @@ public class MainActivity extends FlutterFragmentActivity {
     @Override
     public void configureFlutterEngine(@NonNull FlutterEngine flutterEngine) {
         super.configureFlutterEngine(flutterEngine);
-        // Mihon extension APKs, run natively (see android/app/src/main/kotlin).
-        ExtensionBridge extensions = new ExtensionBridge(this);
-        extensions.register(flutterEngine.getDartExecutor().getBinaryMessenger());
-        extensions.warmUp();
+        // The extension host is sideload-only. Reflection keeps the Play
+        // variant free of the extension runtime and its dependencies.
+        registerSideloadExtensionBridge(flutterEngine);
         new MethodChannel(flutterEngine.getDartExecutor().getBinaryMessenger(), CHANNEL)
                 .setMethodCallHandler((call, result) -> {
                     try {
@@ -155,6 +152,23 @@ public class MainActivity extends FlutterFragmentActivity {
             out.add(m);
         }
         return out;
+    }
+
+    private void registerSideloadExtensionBridge(@NonNull FlutterEngine engine) {
+        if ("play".equals(BuildConfig.FLAVOR)) return;
+        try {
+            Class<?> bridgeClass = Class.forName("com.readlist.panel.ext.ExtensionBridge");
+            Object bridge = bridgeClass.getConstructor(android.content.Context.class)
+                    .newInstance(this);
+            java.lang.reflect.Method register = bridgeClass.getMethod(
+                    "register", io.flutter.plugin.common.BinaryMessenger.class);
+            register.invoke(bridge, engine.getDartExecutor().getBinaryMessenger());
+            bridgeClass.getMethod("warmUp").invoke(bridge);
+        } catch (ClassNotFoundException ignored) {
+            // Expected in the Play variant.
+        } catch (ReflectiveOperationException ignored) {
+            // A sideload build without the optional bridge still opens safely.
+        }
     }
 
     @Override

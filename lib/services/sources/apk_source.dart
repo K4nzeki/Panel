@@ -5,6 +5,7 @@ import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 
+import '../../app_flavor.dart';
 import '../../models/reader.dart';
 import '../mangadex.dart' show normalizeTitle;
 import '../series_tags.dart';
@@ -779,7 +780,8 @@ class ApkExtensions {
 abstract final class ApkBridge {
   static const channel = MethodChannel('com.readlist.panel/extensions');
 
-  static bool get supported => !kIsWeb && Platform.isAndroid;
+  static bool get supported =>
+      AppFlavor.isSideload && !kIsWeb && Platform.isAndroid;
 
   static Future<ApkExtensions> load({bool reload = false}) async {
     if (!supported) return const ApkExtensions();

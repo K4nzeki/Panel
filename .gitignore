@@ -33,6 +33,9 @@ migrate_working_dir/
 /build/
 /coverage/
 
+# Local Android release signing credentials
+/android/key.properties
+
 # Symbolication related
 app.*.symbols
 

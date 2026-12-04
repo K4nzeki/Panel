@@ -6,6 +6,8 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
+import '../app_flavor.dart';
+
 /// Checks the GitHub repo's latest release and installs its APK.
 ///
 /// To ship an update: bump `version:` in pubspec.yaml, build the APK
@@ -21,7 +23,8 @@ class Updater {
   final http.Client _client;
 
   /// In-app install only works on Android.
-  static bool get supported => !kIsWeb && Platform.isAndroid;
+  static bool get supported =>
+      AppFlavor.isSideload && !kIsWeb && Platform.isAndroid;
 
   /// The installed version, e.g. "1.7.0".
   Future<String> currentVersion() async =>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <exclude domain="file" path="Panel Downloads" />
+    <exclude domain="file" path="covers" />
+    <exclude domain="file" path="chapter_cache" />
+    <exclude domain="file" path="ext_repos_v1.json" />
+</full-backup-content>

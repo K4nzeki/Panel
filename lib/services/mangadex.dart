@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
+import '../app_flavor.dart';
 import 'series_tags.dart';
 
 /// A series on MangaDex.
@@ -162,7 +163,9 @@ class MangaDexService {
   /// Chapter language used for "latest chapter".
   static const language = 'en';
 
-  static const _ratings = ['safe', 'suggestive', 'erotica', 'pornographic'];
+  static List<String> get _ratings => AppFlavor.isPlay
+      ? const ['safe', 'suggestive']
+      : const ['safe', 'suggestive', 'erotica', 'pornographic'];
 
   static String? idFrom(String? sourceId) =>
       (sourceId != null && sourceId.startsWith(prefix))

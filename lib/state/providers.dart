@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+import '../app_flavor.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -932,6 +934,9 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     try {
       final link = ref.read(readingLinksProvider)[e.id];
       if (link != null) {
+        if (AppFlavor.isPlay && link.sourceId != MangaDexSource.sourceId) {
+          return null;
+        }
         final source = ref.read(readerSourcesProvider).forLink(link);
         final found = await SourceCovers.find(source, link.seriesKey, e.title);
         if (found != null) return found;
@@ -990,7 +995,9 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     _filling = true;
     final ExtensionCoverFinder ext;
     try {
-      ext = await ExtensionCoverFinder.load();
+      ext = AppFlavor.isPlay
+          ? ExtensionCoverFinder.empty
+          : await ExtensionCoverFinder.load();
     } catch (_) {
       _filling = false;
       return;

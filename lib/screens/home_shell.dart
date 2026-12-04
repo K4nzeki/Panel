@@ -11,6 +11,7 @@ import 'updates_screen.dart';
 import '../models/entry.dart';
 import '../services/background.dart';
 import '../services/inbox.dart';
+import '../services/updater.dart';
 import '../state/inbox.dart';
 import '../state/providers.dart';
 import '../theme.dart';
@@ -55,8 +56,9 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       }
       // First run: what Panel is and isn't responsible for.
       if (mounted) await showLegalNoticeOnce(context, ref);
-      // Quietly look for a new GitHub release (at most every 12 hours).
-      if (mounted) checkForUpdates(context, ref);
+      if (mounted && Updater.supported) {
+        checkForUpdates(context, ref);
+      }
     });
   }
 

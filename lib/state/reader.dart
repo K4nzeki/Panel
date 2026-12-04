@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
+import '../app_flavor.dart';
 import '../models/entry.dart';
 import '../models/reader.dart';
 import '../models/release_prediction.dart' show mergeReleaseDates;
@@ -64,6 +65,10 @@ class ReaderSourceRegistry {
   /// uninstalled or the repos can't be reached: the link remembers the site.
   ReaderSource forLink(ReadingLink l) {
     if (l.sourceId == MangaDexSource.sourceId) return mangadex;
+    if (AppFlavor.isPlay) {
+      return UnavailableSource(
+          name: l.sourceName, lang: l.sourceLang, reason: 'This source is not available in this build.');
+    }
     final known = _byId[l.sourceId];
     if (known != null) return known;
     if (l.sourceId.startsWith(ApkSource.prefix)) {
@@ -116,6 +121,11 @@ String? _notNativeReason(ApkExtensions apk, Extension e) {
 }
 
 final readerSourcesProvider = Provider<ReaderSourceRegistry>((ref) {
+  final mangadex = MangaDexSource(ref.read(mangaDexProvider));
+  if (AppFlavor.isPlay) {
+    return ReaderSourceRegistry(
+        mangadex: mangadex, installed: const [], available: const []);
+  }
   // Only rebuild when repos or installed apps change (not on APK progress).
   ref.watch(extensionStoreProvider
       .select((s) => (s.repoUrls, s.repos, s.installed)));
@@ -160,8 +170,8 @@ final readerSourcesProvider = Provider<ReaderSourceRegistry>((ref) {
   installed.sort(order);
   available.sort(order);
   return ReaderSourceRegistry(
-    mangadex: MangaDexSource(ref.read(mangaDexProvider)),
-    installed: installed,
+    mangadex: mangadex,
+           installed: installed,
     available: available,
   );
 });

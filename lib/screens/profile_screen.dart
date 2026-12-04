@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../config.dart';
+import '../services/background.dart';
+import '../services/updater.dart';
 import '../models/entry.dart';
 import '../services/downloads.dart';
 import '../services/sheet_file.dart';
@@ -74,24 +76,25 @@ class ProfileScreen extends ConsumerWidget {
                 ),
               ),
 
-              // ---- Extensions ----
-              const SectionLabel('Sources & extensions'),
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.extension_outlined),
-                  title: const Text('Extension store'),
-                  subtitle: Text(switch (ref.watch(extensionStoreProvider)) {
-                    final s when s.repoUrls.isEmpty =>
-                      'Add a repo to read from more sites (MangaDex is built in)',
-                    final s =>
-                      '${s.extensions.where(s.isInstalled).length} installed · '
-                          '${s.repoUrls.length} repo${s.repoUrls.length == 1 ? '' : 's'}',
-                  }),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => const ExtensionStoreScreen())),
+              if (ExtensionStoreNotifier.supported) ...[
+                const SectionLabel('Sources & extensions'),
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.extension_outlined),
+                    title: const Text('Extension store'),
+                    subtitle: Text(switch (ref.watch(extensionStoreProvider)) {
+                      final s when s.repoUrls.isEmpty =>
+                        'Add a repo to read from more sites (MangaDex is built in)',
+                      final s =>
+                        '${s.extensions.where(s.isInstalled).length} installed · '
+                            '${s.repoUrls.length} repo${s.repoUrls.length == 1 ? '' : 's'}',
+                    }),
+                    trailing: const Icon(Icons.chevron_right_rounded),
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => const ExtensionStoreScreen())),
+                  ),
                 ),
-              ),
+              ],
 
               // ---- Incognito ----
               const SectionLabel('Privacy'),
@@ -106,6 +109,27 @@ class ProfileScreen extends ConsumerWidget {
                       builder: (_) => const IncognitoScreen())),
                 ),
               ),
+
+              if (Background.supported) ...[
+                const SectionLabel('Notifications'),
+                Card(
+                  child: ListTile(
+                    leading: const Icon(Icons.notifications_none_rounded),
+                    title: const Text('New chapter notifications'),
+                    subtitle: const Text('Ask Android for notification access'),
+                    onTap: () async {
+                      final ok = await confirm(
+                        context,
+                        title: 'Enable new chapter notifications?',
+                        message: 'Panel checks your reading list in the background '
+                            'and notifies you when a new chapter is found.',
+                        action: 'Continue',
+                      );
+                      if (ok == true) await Background.requestPermission();
+                    },
+                  ),
+                ),
+              ],
 
               // ---- Downloads ----
               if (DownloadStore.supported) ...[
@@ -195,16 +219,18 @@ class ProfileScreen extends ConsumerWidget {
               const SectionLabel('About'),
               Card(
                 child: Column(children: [
-                  ListTile(
-                    leading: const Icon(Icons.system_update_rounded),
-                    title: const Text('Check for updates'),
-                    subtitle: Text(switch (ref.watch(appVersionProvider).value) {
-                      final v? => 'Version $v',
-                      null => 'Get the latest version from GitHub',
-                    }),
-                    onTap: () => checkForUpdates(context, ref, manual: true),
-                  ),
-                  const Divider(indent: 16, endIndent: 16),
+                  if (Updater.supported) ...[
+                    ListTile(
+                      leading: const Icon(Icons.system_update_rounded),
+                      title: const Text('Check for updates'),
+                      subtitle: Text(switch (ref.watch(appVersionProvider).value) {
+                        final v? => 'Version $v',
+                        null => 'Get the latest version from GitHub',
+                      }),
+                      onTap: () => checkForUpdates(context, ref, manual: true),
+                    ),
+                    const Divider(indent: 16, endIndent: 16),
+                  ],
                   ListTile(
                     leading: const Icon(Icons.help_outline_rounded),
                     title: const Text('Contact support'),

@@ -37,7 +37,7 @@ class Background {
     await Notifications.init();
   }
 
-  /// Asks for notification permission (Android 13+). Needs the app on screen.
+  /// Asks for notification permission after the user chooses this feature.
   static Future<void> requestPermission() async {
     if (!supported) return;
     await Notifications.plugin

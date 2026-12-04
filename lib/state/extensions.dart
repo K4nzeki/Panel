@@ -9,6 +9,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:http/http.dart' as http;
 import 'package:path_provider/path_provider.dart';
 
+import '../app_flavor.dart';
 import '../services/extension_covers.dart';
 import '../services/extension_repo.dart';
 import '../services/sources/apk_source.dart';
@@ -89,7 +90,8 @@ class ExtensionStoreNotifier extends Notifier<ExtensionStoreState> {
   static const _autoRefreshInterval = Duration(hours: 6);
   static const _channel = MethodChannel('com.readlist.panel/updater');
 
-  static bool get supported => !kIsWeb && Platform.isAndroid;
+  static bool get supported =>
+      AppFlavor.isSideload && !kIsWeb && Platform.isAndroid;
 
   final _service = ExtensionRepoService();
   final _client = http.Client();
@@ -97,6 +99,7 @@ class ExtensionStoreNotifier extends Notifier<ExtensionStoreState> {
 
   @override
   ExtensionStoreState build() {
+    if (!supported) return const ExtensionStoreState();
     // Back from the installer / uninstaller: see what changed.
     _lifecycle?.dispose();
     try {
@@ -462,6 +465,7 @@ final incognitoExtensionsProvider =
 final incognitoSourceIdsProvider = Provider<Set<String>>((ref) {
   final marked = ref.watch(incognitoExtensionsProvider);
   if (marked.isEmpty) return const {};
+  if (AppFlavor.isPlay) return marked;
   final out = <String>{...marked};
   final apk = ref.watch(apkExtensionsProvider);
   final incognitoPkgs = <String>{...marked};

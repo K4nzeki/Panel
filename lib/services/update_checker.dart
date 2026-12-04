@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../app_flavor.dart';
 import '../models/entry.dart';
 import 'anilist.dart';
 import 'connectivity.dart';
@@ -180,7 +181,9 @@ class UpdateChecker {
       void Function(int done, int total)? onProgress}) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.reload();
-    final ext = extensions ?? ExtensionCoverFinder.empty;
+    final ext = AppFlavor.isPlay
+        ? ExtensionCoverFinder.empty
+        : (extensions ?? ExtensionCoverFinder.empty);
     if (prefs.getString(_noCoverSigKey) != ext.signature) {
       await prefs.remove(_noCoverKey);
       await prefs.setString(_noCoverSigKey, ext.signature);

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<data-extraction-rules>
+    <cloud-backup>
+        <exclude domain="file" path="Panel Downloads" />
+        <exclude domain="file" path="covers" />
+        <exclude domain="file" path="chapter_cache" />
+        <exclude domain="file" path="ext_repos_v1.json" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="Panel Downloads" />
+        <exclude domain="file" path="covers" />
+        <exclude domain="file" path="chapter_cache" />
+        <exclude domain="file" path="ext_repos_v1.json" />
+    </device-transfer>
+</data-extraction-rules>

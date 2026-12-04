@@ -27,8 +27,7 @@ Future<void> main() async {
     try {
       await Background.init();
     } catch (_) {}
-    Background.requestPermission().catchError((_) {});
-  });
+    });
   runApp(ProviderScope(
     overrides: [sharedPrefsProvider.overrideWithValue(prefs)],
     child: const MyReadListApp(),

@@ -180,6 +180,39 @@ Set<String> unsupportedFields(MetadataFilter f, {bool appliedFirstTag = false}) 
       if (f.types.isNotEmpty) 'Types',
     };
 
+/// A previously saved link that is intentionally unavailable in the Play build.
+class UnavailableSource implements ReaderSource {
+  UnavailableSource({
+    required this.name,
+    required this.lang,
+    required this.reason,
+  });
+
+  @override
+  final String name;
+  @override
+  final String lang;
+  final String reason;
+
+  @override
+  String get id => 'unavailable:$name';
+
+  @override
+  Map<String, String> get imageHeaders => const {};
+
+  @override
+  Future<List<SourceSeries>> search(String query) =>
+      Future.error(SourceException(reason));
+
+  @override
+  Future<List<ChapterInfo>> chapters(String seriesKey) =>
+      Future.error(SourceException(reason));
+
+  @override
+  Future<List<String>> pages(ChapterInfo chapter) =>
+      Future.error(SourceException(reason));
+}
+
 /// A source that can tell the cover of one of its series.
 abstract interface class CoverSource {
   /// The cover of [seriesKey] (named [title] in your list), or null.

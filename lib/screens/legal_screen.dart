@@ -1,88 +1,103 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../app_flavor.dart';
 import '../state/providers.dart';
 import '../theme.dart';
 
-/// Bump when the terms change in a way people should see again: the
-/// first-run notice then shows once more.
-const legalTermsVersion = 2;
+/// Bump when the terms change in a way people should see again.
+const legalTermsVersion = 3;
 const _ackKey = 'legal_terms_ack_v';
 
-/// The sections of Panel's legal terms. Shared by [LegalScreen] and the
-/// first-run notice so both always say the same thing.
-const legalSections = <(String, String)>[
+const _playLegalSections = <(String, String)>[
+  (
+    'What Panel is',
+    'Panel is a personal reading tracker and reader. It does not host, '
+        'upload, own, sell or distribute manga, comics, or other content. '
+        'Your library, reading progress, and preferences are stored locally.',
+  ),
+  (
+    'Content and services',
+    'Panel uses official public APIs and services to retrieve metadata, '
+        'covers, and reading content. Panel does not claim ownership of any '
+        'content. All titles, artwork, trademarks, and chapters belong to '
+        'their respective owners and providers.',
+  ),
+  (
+    'Your responsibility',
+    'You are responsible for using Panel lawfully and respecting the rights '
+        'and terms of the providers whose services you access. Panel does not '
+        'control the availability, accuracy, or legality of third-party content.',
+  ),
+  (
+    'Privacy',
+    'Panel has no user account, advertising, analytics, or crash-reporting '
+        'service. Requests to content providers may include ordinary network '
+        'metadata such as your IP address. App data is stored on this device.',
+  ),
+  (
+    'Downloads',
+    'Optional chapter downloads are stored locally for offline reading. '
+        'Downloaded content remains subject to the rights and terms of its '
+        'provider and is not uploaded by Panel.',
+  ),
+  (
+    'Copyright and contact',
+    'All titles, artwork, names, and trademarks belong to their owners. '
+        'For support or legal inquiries regarding Panel, contact '
+        'kanzeki69@gmail.com.',
+  ),
+  (
+    'No warranty',
+    'Panel is provided as is and as available, without warranties of any kind. '
+        'Providers can change, restrict, or remove their services at any time.',
+  ),
+];
+
+const _sideloadLegalSections = <(String, String)>[
   (
     'What Panel is',
     'Panel is a personal reading tracker and reader. It does not host, '
         'upload, own, sell or distribute any manga, manhwa, manhua, comics '
-        'or other content. Everything you track is saved on this device '
-        'only with no external servers or user tracking.',
+        'or other content.',
   ),
   (
     'Third-party extensions and sources',
-    'Chapters, covers and titles shown in Panel come from third-party '
-        'sources you choose: MangaDex API, AniList API, websites listed by extension repos '
-        'you add, and Mihon / Tachiyomi-compatible extension APKs you install. They are not made, run, '
-        'checked or endorsed by Panel. Their content, accuracy, '
-        'availability, safety and legality are the responsibility of '
-        'those sources, and their own terms apply.',
+    'Chapters, covers and titles come from sources you choose, including the '
+        'MangaDex API, AniList API, websites listed by extension repositories, '
+        'and Mihon / Tachiyomi-compatible extension APKs. Panel does not make, '
+        'run, check, or endorse those sources.',
   ),
   (
-    'Attribution & Third-Party Notices',
-    'Panel incorporates open-source interfaces and bridge code ported from '
-        'Mihon (Copyright the Mihon Open Source Project, Apache License 2.0). '
-        'All third-party services (MangaDex, AniList, extension repositories) '
-        'are credited to their respective open-source developers and operators.',
+    'Attribution',
+    'Panel includes bridge code derived from the Mihon Open Source Project, '
+        'Copyright the Mihon Open Source Project, under the Apache License 2.0.',
   ),
   (
-    'Local & Incognito Data Handling',
-    'Your library, reading progress, and preferences are stored exclusively on '
-        'your device. Incognito mode isolates reading sessions, clears temporary '
-        'browsing caches upon locking or exiting, and prevents adult or private '
-        'extension history from being saved to your main list.',
+    'Local and Incognito data',
+    'Your library, reading progress, preferences, and Incognito data are '
+        'stored on this device. Incognito isolates private reading sessions.',
   ),
   (
     'Your responsibility',
-    'You decide which repos, extensions and sources to use and what to '
-        'read or download. You are responsible for making sure that doing '
-        'so is legal where you live and respects the rights of the people '
-        'who made the work. Please support creators by reading through '
-        'official releases when you can.',
+    'You decide which repositories, extensions, sources, and content to use. '
+        'You are responsible for lawful use and respecting creators’ rights.',
   ),
   (
-    'Copyright',
-    'All titles, artwork and trademarks belong to their owners. Panel does '
-        'not claim any rights to them. Copyright questions about content '
-        'belong with the source that provides it; Panel cannot remove '
-        'content from third-party sites.',
+    'Copyright and contact',
+    'All titles, artwork, and trademarks belong to their owners. For support '
+        'or legal inquiries regarding Panel, contact kanzeki69@gmail.com.',
   ),
   (
     'No warranty',
-    'Panel is provided "as is" and "as available", without warranties of '
-        'any kind, express or implied, including fitness for a particular '
-        'purpose, accuracy and non-infringement. Sources can stop working, '
-        'change or show wrong information at any time.',
-  ),
-  (
-    'No liability',
-    'To the fullest extent the law allows, the developers of Panel are not '
-        'liable for any damage or loss arising from using the app or any '
-        'third-party extension, source or content, including lost data, '
-        'device problems or legal claims.',
-  ),
-  (
-    'Contact & Support',
-    'For support, feedback, or legal inquiries regarding Panel, please contact: kanzeki69@gmail.com',
-  ),
-  (
-    'Changes',
-    'These terms may be updated with new versions of the app. Continuing '
-        'to use Panel after an update means you accept the updated terms.',
+    'Panel is provided as is and as available. Third-party sources can change '
+        'or stop working at any time.',
   ),
 ];
 
-/// Settings → Legal terms & disclaimer.
+List<(String, String)> get legalSections =>
+    AppFlavor.isPlay ? _playLegalSections : _sideloadLegalSections;
+
 class LegalScreen extends StatelessWidget {
   const LegalScreen({super.key});
 
@@ -95,9 +110,8 @@ class LegalScreen extends StatelessWidget {
         padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
         children: [
           Text(
-            'Last updated: November 2026\n'
-            'Please read this so you know what Panel is responsible for — '
-            'and what it isn’t.',
+            'Last updated: December 2026\n'
+            'Please read this so you know what Panel is responsible for.',
             style: context.text.bodyMedium?.copyWith(color: c.onSurfaceVariant),
           ),
           for (final (title, body) in legalSections) ...[
@@ -115,12 +129,17 @@ class LegalScreen extends StatelessWidget {
 Future<void> openLegalTerms(BuildContext context) => Navigator.of(context)
     .push(MaterialPageRoute<void>(builder: (_) => const LegalScreen()));
 
-/// Shows the disclaimer once (and again after [legalTermsVersion] goes up),
-/// until it's acknowledged.
 Future<void> showLegalNoticeOnce(BuildContext context, WidgetRef ref) async {
   final prefs = ref.read(sharedPrefsProvider);
   if ((prefs.getInt(_ackKey) ?? 0) >= legalTermsVersion) return;
   if (!context.mounted) return;
+  const notice = AppFlavor.isPlay
+      ? 'Panel does not host content. Metadata, covers, and chapters come '
+          'from third-party providers. All content belongs to its owners. '
+          'You are responsible for lawful use.'
+      : 'Panel does not host content. Titles, covers, and chapters come from '
+          'third-party sources and extensions you choose. You are responsible '
+          'for using them legally where you live.';
   final ok = await showDialog<bool>(
     context: context,
     barrierDismissible: false,
@@ -134,14 +153,7 @@ Future<void> showLegalNoticeOnce(BuildContext context, WidgetRef ref) async {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Panel doesn’t host any content. Titles, covers and chapters '
-                'come from third-party sources and extensions you choose, '
-                'which Panel doesn’t control or endorse.\n\n'
-                'You’re responsible for using them legally where you live. '
-                'Panel is provided as is, with no warranty and no liability '
-                'for third-party content.',
-              ),
+              const Text(notice),
               const SizedBox(height: 8),
               TextButton(
                 style: TextButton.styleFrom(padding: EdgeInsets.zero),
