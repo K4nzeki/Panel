@@ -14,6 +14,7 @@ import '../services/inbox.dart';
 import '../state/inbox.dart';
 import '../state/providers.dart';
 import '../theme.dart';
+import '../utils/motion.dart';
 import '../widgets/common.dart';
 import '../widgets/update_dialog.dart';
 import '../widgets/updates_button.dart';
@@ -135,42 +136,16 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       if (was == true && !now) showOfflineToast(context);
     });
 
-    final destinations = <NavigationDestination>[
-          const NavigationDestination(
-            icon: Icon(Icons.collections_bookmark_outlined),
-            selectedIcon: Icon(Icons.collections_bookmark_rounded),
-            label: 'Library',
-          ),
-          NavigationDestination(
-            icon: Badge(
-              isLabelVisible: toReadCount > 0,
-              label: Text('$toReadCount', style: const TextStyle().tabular),
-              child: const Icon(Icons.bookmark_border_rounded),
-            ),
-            selectedIcon: Badge(
-              isLabelVisible: toReadCount > 0,
-              label: Text('$toReadCount', style: const TextStyle().tabular),
-              child: const Icon(Icons.bookmark_rounded),
-            ),
-            label: 'To Read',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.explore_outlined),
-            selectedIcon: Icon(Icons.explore_rounded),
-            label: 'Discover',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.insights_outlined),
-            selectedIcon: Icon(Icons.insights_rounded),
-            label: 'Stats',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings_rounded),
-            label: 'Settings',
-          ),
+    final items = [
+      (label: 'Library', icon: Icons.collections_bookmark_outlined, activeIcon: Icons.collections_bookmark_rounded, badge: 0),
+      (label: 'To Read', icon: Icons.bookmark_border_rounded, activeIcon: Icons.bookmark_rounded, badge: toReadCount),
+      (label: 'Discover', icon: Icons.explore_outlined, activeIcon: Icons.explore_rounded, badge: 0),
+      (label: 'Stats', icon: Icons.insights_outlined, activeIcon: Icons.insights_rounded, badge: 0),
+      (label: 'Settings', icon: Icons.settings_outlined, activeIcon: Icons.settings_rounded, badge: 0),
     ];
+
     return Scaffold(
+      extendBody: true,
       body: IndexedStack(index: _index, children: [
         for (var i = 0; i < _pages.length; i++)
           // Hidden tabs stay alive but stop ticking (skeletons, spinners).
@@ -179,19 +154,72 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             child: _built.contains(i) ? _pages[i] : const SizedBox.shrink(),
           ),
       ]),
-      bottomNavigationBar: DecoratedBox(
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(
-              color: context.colors.outlineVariant,
-              width: 1,
+      bottomNavigationBar: FrostedBar(
+        blur: true,
+        color: context.colors.surfaceContainerLow,
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            border: Border(
+              top: BorderSide(
+                color: context.colors.outlineVariant.withValues(alpha: 0.5),
+                width: 0.5,
+              ),
             ),
           ),
-        ),
-        child: NavigationBar(
-          selectedIndex: _index,
-          onDestinationSelected: _select,
-          destinations: destinations,
+          child: SafeArea(
+            child: SizedBox(
+              height: 52,
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  for (var i = 0; i < items.length; i++)
+                    Expanded(
+                      child: TactilePress(
+                        pressedScale: 0.94,
+                        child: GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onTap: () => _select(i),
+                          child: Semantics(
+                            selected: _index == i,
+                            label: items[i].label,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                SizedBox(
+                                  height: 24,
+                                  child: Badge(
+                                    isLabelVisible: items[i].badge > 0,
+                                    label: Text('${items[i].badge}', style: const TextStyle().tabular),
+                                    child: Icon(
+                                      _index == i ? items[i].activeIcon : items[i].icon,
+                                      size: 22,
+                                      color: _index == i
+                                          ? context.colors.primary
+                                          : context.colors.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  items[i].label,
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: _index == i ? FontWeight.w600 : FontWeight.w500,
+                                    color: _index == i
+                                        ? context.colors.primary
+                                        : context.colors.onSurfaceVariant,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
         ),
       ),
     );

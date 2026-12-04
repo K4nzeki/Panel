@@ -133,6 +133,7 @@ class AppTheme {
       colorScheme: scheme,
       scaffoldBackgroundColor: scheme.surface,
       visualDensity: VisualDensity.standard,
+      splashFactory: NoSplash.splashFactory,
       materialTapTargetSize: MaterialTapTargetSize.padded, // >= 44pt hit area
       pageTransitionsTheme: const PageTransitionsTheme(builders: {
         TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
@@ -187,7 +188,6 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         shape: RoundedSuperellipseBorder(
           borderRadius: BorderRadius.circular(18),
-          side: hairline,
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
