@@ -22,7 +22,9 @@ from it. The format is `MAJOR.MINOR.PATCH+BUILD`. Bump it in every release:
   Android refuses to install an update whose build number isn't higher than
   the installed one.
 
-Current: **3.6.0+33**. New: Play/sideload flavor split, Play-safe permissions and extension isolation, release signing/AAB scaffolding, and backup exclusions.
+Current: **3.7.0+34**. New: Design tokens, adaptive navigation, and WCAG contrast updates.
+
+Previous: **3.6.0+33**. New: Play/sideload flavor split, Play-safe permissions and extension isolation, release signing/AAB scaffolding, and backup exclusions.
 
 Previous: **3.5.0+31**. New: Native Apple iOS UI/UX overhaul featuring translucent frosted tab bar, tactile press micro-interactions with spring physics, splash-free NoSplash theme, tonal layering surfaces, and iOS-style navigation chrome.
 
