@@ -16,6 +16,7 @@ import '../state/inbox.dart';
 import '../state/providers.dart';
 import '../theme.dart';
 import '../utils/motion.dart';
+import '../utils/window_class.dart';
 import '../widgets/common.dart';
 import '../widgets/update_dialog.dart';
 import '../widgets/updates_button.dart';
@@ -145,18 +146,58 @@ class _HomeShellState extends ConsumerState<HomeShell> {
       (label: 'Stats', icon: Icons.insights_outlined, activeIcon: Icons.insights_rounded, badge: 0),
       (label: 'Settings', icon: Icons.settings_outlined, activeIcon: Icons.settings_rounded, badge: 0),
     ];
+    final size = MediaQuery.sizeOf(context);
+    final useRail = windowClassOf(context) != WindowClass.compact ||
+        size.width > size.height;
+
+    Widget tabIcon(int i, {required bool selected}) => Badge(
+          isLabelVisible: items[i].badge > 0,
+          label: Text(
+            '${items[i].badge}',
+            style: const TextStyle().tabular,
+          ),
+          child: Icon(
+            selected ? items[i].activeIcon : items[i].icon,
+            size: 22,
+          ),
+        );
 
     return Scaffold(
-      extendBody: true,
-      body: IndexedStack(index: _index, children: [
-        for (var i = 0; i < _pages.length; i++)
-          // Hidden tabs stay alive but stop ticking (skeletons, spinners).
-          TickerMode(
-            enabled: i == _index,
-            child: _built.contains(i) ? _pages[i] : const SizedBox.shrink(),
+      extendBody: !useRail,
+      body: Row(
+        children: [
+          if (useRail)
+            SafeArea(
+              child: NavigationRail(
+                backgroundColor: context.colors.surfaceContainerLow,
+                selectedIndex: _index,
+                onDestinationSelected: _select,
+                labelType: NavigationRailLabelType.all,
+                indicatorColor: context.colors.primary.withValues(alpha: 0.14),
+                indicatorShape: AppMotion.squircle(AppRadius.md),
+                destinations: [
+                  for (var i = 0; i < items.length; i++)
+                    NavigationRailDestination(
+                      icon: tabIcon(i, selected: false),
+                      selectedIcon: tabIcon(i, selected: true),
+                      label: Text(items[i].label),
+                    ),
+                ],
+              ),
+            ),
+          Expanded(
+            child: IndexedStack(index: _index, children: [
+              for (var i = 0; i < _pages.length; i++)
+                // Hidden tabs stay alive but stop ticking (skeletons, spinners).
+                TickerMode(
+                  enabled: i == _index,
+                  child: _built.contains(i) ? _pages[i] : const SizedBox.shrink(),
+                ),
+            ]),
           ),
-      ]),
-      bottomNavigationBar: FrostedBar(
+        ],
+      ),
+      bottomNavigationBar: useRail ? null : FrostedBar(
         blur: true,
         color: context.colors.surfaceContainerLow,
         child: DecoratedBox(
@@ -170,7 +211,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
           ),
           child: SafeArea(
             child: SizedBox(
-              height: 52,
+              height: 56,
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
@@ -182,6 +223,7 @@ class _HomeShellState extends ConsumerState<HomeShell> {
                           behavior: HitTestBehavior.opaque,
                           onTap: () => _select(i),
                           child: Semantics(
+                            button: true,
                             selected: _index == i,
                             label: items[i].label,
                             child: Column(

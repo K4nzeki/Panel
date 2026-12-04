@@ -32,6 +32,7 @@ class _ListScreenState extends ConsumerState<ListScreen> {
   final _scroll = ScrollController();
   static const _topButtonAfter = 600.0;
   bool _showTop = false;
+  final _animatedEntryIds = <String>{};
 
   @override
   void initState() {
@@ -333,15 +334,19 @@ class _ListScreenState extends ConsumerState<ListScreen> {
               return Padding(
                 key: ValueKey(e.id),
                 padding: const EdgeInsets.only(bottom: 10),
-                child: EntryTile(
-                  entry: e,
-                  selectScope: widget.tab.name,
-                  dragHandle: ReorderableDragStartListener(
-                    index: i,
-                    child: Padding(
-                      padding: const EdgeInsets.all(12),
-                      child: Icon(Icons.drag_indicator_rounded,
-                          color: context.colors.onSurfaceVariant),
+                child: StaggerIn(
+                  index: i,
+                  animate: i < 10 && _animatedEntryIds.add(e.id),
+                  child: EntryTile(
+                    entry: e,
+                    selectScope: widget.tab.name,
+                    dragHandle: ReorderableDragStartListener(
+                      index: i,
+                      child: Padding(
+                        padding: const EdgeInsets.all(12),
+                        child: Icon(Icons.drag_indicator_rounded,
+                            color: context.colors.onSurfaceVariant),
+                      ),
                     ),
                   ),
                 ),
@@ -360,7 +365,11 @@ class _ListScreenState extends ConsumerState<ListScreen> {
           itemBuilder: (_, i) => Padding(
             key: ValueKey(visible[i].id),
             padding: const EdgeInsets.only(bottom: 10),
-            child: EntryTile(entry: visible[i], selectScope: widget.tab.name),
+            child: StaggerIn(
+              index: i,
+              animate: i < 10 && _animatedEntryIds.add(visible[i].id),
+              child: EntryTile(entry: visible[i], selectScope: widget.tab.name),
+            ),
           ),
         ),
       ),

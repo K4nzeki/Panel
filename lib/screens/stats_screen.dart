@@ -20,6 +20,8 @@ class StatsScreen extends ConsumerWidget {
     final daily = ref.watch(chaptersPerDayProvider);
     final c = context.colors;
     final sc = context.statusColors;
+    final inset = (MediaQuery.sizeOf(context).width - 840) / 2;
+    final horizontalInset = inset > 16 ? inset : 16.0;
 
     // Every title's chapters, earlier read-throughs included: deleting a
     // title or lowering its chapter takes them off; a reread keeps them.
@@ -61,7 +63,7 @@ class StatsScreen extends ConsumerWidget {
               actions: const [UpdatesButton(), SizedBox(width: 8)],
             ),
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 32),
+              padding: EdgeInsets.fromLTRB(horizontalInset, 0, horizontalInset, 32),
               sliver: SliverList.list(children: [
                 // ---- One primary hero metric + three compact secondary metrics ----
                 _PrimaryHeroStat(

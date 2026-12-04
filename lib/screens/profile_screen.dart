@@ -35,6 +35,8 @@ class ProfileScreen extends ConsumerWidget {
     final c = context.colors;
     final downloads = ref.watch(downloadsProvider);
     final size = ref.watch(downloadsSizeProvider).value;
+    final inset = (MediaQuery.sizeOf(context).width - 840) / 2;
+    final horizontalInset = inset > 16 ? inset : 16.0;
 
     return Scaffold(
       body: CustomScrollView(
@@ -46,7 +48,7 @@ class ProfileScreen extends ConsumerWidget {
             title: Text('Settings'),
           ),
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 40),
+            padding: EdgeInsets.fromLTRB(horizontalInset, 0, horizontalInset, 40),
             sliver: SliverList.list(children: [
               // ---- Appearance ----
               const SectionLabel('Appearance'),

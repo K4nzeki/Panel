@@ -16,11 +16,11 @@ class StatusColors extends ThemeExtension<StatusColors> {
   Color of(EntryStatus s) => colors[s]!;
 
   static const light = StatusColors({
-    EntryStatus.toRead: Color(0xFF8B5CF6),
-    EntryStatus.reading: Color(0xFF2563EB),
-    EntryStatus.finished: Color(0xFF16A34A),
-    EntryStatus.dropped: Color(0xFFDC2626),
-    EntryStatus.cancelled: Color(0xFF64748B),
+    EntryStatus.toRead: Color(0xFF6D28D9),
+    EntryStatus.reading: Color(0xFF1D4ED8),
+    EntryStatus.finished: Color(0xFF166534),
+    EntryStatus.dropped: Color(0xFFB91C1C),
+    EntryStatus.cancelled: Color(0xFF475569),
   });
 
   static const dark = StatusColors({
@@ -39,8 +39,7 @@ class StatusColors extends ThemeExtension<StatusColors> {
   StatusColors lerp(ThemeExtension<StatusColors>? other, double t) {
     if (other is! StatusColors) return this;
     return StatusColors({
-      for (final s in EntryStatus.values)
-        s: Color.lerp(of(s), other.of(s), t)!,
+      for (final s in EntryStatus.values) s: Color.lerp(of(s), other.of(s), t)!,
     });
   }
 }
@@ -56,6 +55,23 @@ extension ThemeX on BuildContext {
   ColorScheme get colors => Theme.of(this).colorScheme;
   TextTheme get text => Theme.of(this).textTheme;
   StatusColors get statusColors => Theme.of(this).extension<StatusColors>()!;
+}
+
+abstract final class AppRadius {
+  static const double sm = 12;
+  static const double md = 14;
+  static const double lg = 18;
+  static const double xl = 22;
+  static const double sheet = 26;
+  static const double pill = 999;
+}
+
+abstract final class AppSpace {
+  static const double xs = 4;
+  static const double sm = 8;
+  static const double md = 12;
+  static const double lg = 16;
+  static const double xl = 24;
 }
 
 class AppTheme {
@@ -76,56 +92,56 @@ class AppTheme {
   }
 
   static ThemeData light() => _build(
-        ColorScheme.fromSeed(
-          seedColor: _seed,
-          brightness: Brightness.light,
-        ).copyWith(
-          primary: const Color(0xFFB57414),
-          onPrimary: Colors.white,
-          secondary: const Color(0xFF475569),
-          onSecondary: Colors.white,
-          secondaryContainer: const Color(0xFFECEAE4),
-          onSecondaryContainer: const Color(0xFF1E242B),
-          tertiary: const Color(0xFFB57414),
-          onTertiary: Colors.white,
-          surface: const Color(0xFFF9F8F5),
-          surfaceContainerLowest: const Color(0xFFFFFFFF),
-          surfaceContainerLow: const Color(0xFFF3F1EC),
-          surfaceContainer: const Color(0xFFECEAE3),
-          surfaceContainerHigh: const Color(0xFFE4E1D9),
-          onSurface: const Color(0xFF141619),
-          onSurfaceVariant: const Color(0xFF5D636C),
-          outline: const Color(0xFFC9C5BC),
-          outlineVariant: const Color(0xFFE3E0D8),
-        ),
-        StatusColors.light,
-      );
+    ColorScheme.fromSeed(
+      seedColor: _seed,
+      brightness: Brightness.light,
+    ).copyWith(
+      primary: const Color(0xFF9A6208),
+      onPrimary: Colors.white,
+      secondary: const Color(0xFF475569),
+      onSecondary: Colors.white,
+      secondaryContainer: const Color(0xFFECEAE4),
+      onSecondaryContainer: const Color(0xFF1E242B),
+      tertiary: const Color(0xFFB57414),
+      onTertiary: Colors.white,
+      surface: const Color(0xFFF9F8F5),
+      surfaceContainerLowest: const Color(0xFFFFFFFF),
+      surfaceContainerLow: const Color(0xFFF3F1EC),
+      surfaceContainer: const Color(0xFFECEAE3),
+      surfaceContainerHigh: const Color(0xFFE4E1D9),
+      onSurface: const Color(0xFF141619),
+      onSurfaceVariant: const Color(0xFF5D636C),
+      outline: const Color(0xFFC9C5BC),
+      outlineVariant: const Color(0xFFE3E0D8),
+    ),
+    StatusColors.light,
+  );
 
   static ThemeData dark() => _build(
-        ColorScheme.fromSeed(
-          seedColor: _seed,
-          brightness: Brightness.dark,
-        ).copyWith(
-          primary: const Color(0xFFF5B54A),
-          onPrimary: const Color(0xFF231703),
-          secondary: const Color(0xFF94A3B8),
-          onSecondary: const Color(0xFF0F141A),
-          secondaryContainer: const Color(0xFF1B2027),
-          onSecondaryContainer: const Color(0xFFE2E6EC),
-          tertiary: const Color(0xFFF5B54A),
-          onTertiary: const Color(0xFF231703),
-          surface: const Color(0xFF0A0C0F),
-          surfaceContainerLowest: const Color(0xFF07090B),
-          surfaceContainerLow: const Color(0xFF12161B),
-          surfaceContainer: const Color(0xFF171C22),
-          surfaceContainerHigh: const Color(0xFF1F252D),
-          onSurface: const Color(0xFFF2F4F7),
-          onSurfaceVariant: const Color(0xFF949CA6),
-          outline: const Color(0xFF343B46),
-          outlineVariant: const Color(0xFF222830),
-        ),
-        StatusColors.dark,
-      );
+    ColorScheme.fromSeed(
+      seedColor: _seed,
+      brightness: Brightness.dark,
+    ).copyWith(
+      primary: const Color(0xFFF5B54A),
+      onPrimary: const Color(0xFF231703),
+      secondary: const Color(0xFF94A3B8),
+      onSecondary: const Color(0xFF0F141A),
+      secondaryContainer: const Color(0xFF1B2027),
+      onSecondaryContainer: const Color(0xFFE2E6EC),
+      tertiary: const Color(0xFFF5B54A),
+      onTertiary: const Color(0xFF231703),
+      surface: const Color(0xFF0A0C0F),
+      surfaceContainerLowest: const Color(0xFF07090B),
+      surfaceContainerLow: const Color(0xFF12161B),
+      surfaceContainer: const Color(0xFF171C22),
+      surfaceContainerHigh: const Color(0xFF1F252D),
+      onSurface: const Color(0xFFF2F4F7),
+      onSurfaceVariant: const Color(0xFF949CA6),
+      outline: const Color(0xFF343B46),
+      outlineVariant: const Color(0xFF222830),
+    ),
+    StatusColors.dark,
+  );
 
   static ThemeData _build(ColorScheme scheme, StatusColors status) {
     final base = ThemeData(
@@ -135,38 +151,69 @@ class AppTheme {
       visualDensity: VisualDensity.standard,
       splashFactory: NoSplash.splashFactory,
       materialTapTargetSize: MaterialTapTargetSize.padded, // >= 44pt hit area
-      pageTransitionsTheme: const PageTransitionsTheme(builders: {
-        TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
-        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-      }),
+      pageTransitionsTheme: const PageTransitionsTheme(
+        builders: {
+          TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        },
+      ),
     );
     final t = base.textTheme;
     // Optical tracking: negative on display/headers, neutral on body, slightly
     // open on small metadata; tabular figures on every numeric role.
     final text = t.copyWith(
-      displaySmall: t.displaySmall
-          ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.6, height: 1.1)
-          .tabular,
-      headlineMedium: t.headlineMedium
-          ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.5, height: 1.12)
-          .tabular,
-      headlineSmall: t.headlineSmall
-          ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.35, height: 1.18)
-          .tabular,
-      titleLarge: t.titleLarge
-          ?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.25, height: 1.22)
-          .tabular,
-      titleMedium: t.titleMedium
-          ?.copyWith(fontWeight: FontWeight.w600, letterSpacing: -0.15, height: 1.25),
-      titleSmall: t.titleSmall
-          ?.copyWith(fontWeight: FontWeight.w600, letterSpacing: -0.05, height: 1.25),
+      displaySmall:
+          t.displaySmall
+              ?.copyWith(
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.6,
+                height: 1.1,
+              )
+              .tabular,
+      headlineMedium:
+          t.headlineMedium
+              ?.copyWith(
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.5,
+                height: 1.12,
+              )
+              .tabular,
+      headlineSmall:
+          t.headlineSmall
+              ?.copyWith(
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.35,
+                height: 1.18,
+              )
+              .tabular,
+      titleLarge:
+          t.titleLarge
+              ?.copyWith(
+                fontWeight: FontWeight.w700,
+                letterSpacing: -0.25,
+                height: 1.22,
+              )
+              .tabular,
+      titleMedium: t.titleMedium?.copyWith(
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.15,
+        height: 1.25,
+      ),
+      titleSmall: t.titleSmall?.copyWith(
+        fontWeight: FontWeight.w600,
+        letterSpacing: -0.05,
+        height: 1.25,
+      ),
       bodyMedium: t.bodyMedium?.copyWith(letterSpacing: 0, height: 1.4),
       bodySmall: t.bodySmall?.copyWith(letterSpacing: 0.1, height: 1.35),
-      labelLarge: t.labelLarge?.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0),
+      labelLarge: t.labelLarge?.copyWith(
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0,
+      ),
       labelMedium: t.labelMedium?.copyWith(letterSpacing: 0.15).tabular,
       labelSmall: t.labelSmall?.copyWith(letterSpacing: 0.25).tabular,
     );
-    final controlRadius = BorderRadius.circular(14);
+    final controlRadius = BorderRadius.circular(AppRadius.md);
     final hairline = BorderSide(color: scheme.outlineVariant, width: 1);
 
     return base.copyWith(
@@ -187,7 +234,7 @@ class AppTheme {
         color: scheme.surfaceContainerLow,
         surfaceTintColor: Colors.transparent,
         shape: RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(18),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
@@ -197,29 +244,37 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         indicatorColor: scheme.primary.withValues(alpha: 0.14),
         indicatorShape: RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
         ),
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-        iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
-              color: states.contains(WidgetState.selected)
-                  ? scheme.primary
-                  : scheme.onSurfaceVariant,
-            )),
-        labelTextStyle: WidgetStateProperty.resolveWith((states) =>
-            text.labelSmall?.copyWith(
-              fontWeight: states.contains(WidgetState.selected)
-                  ? FontWeight.w600
-                  : FontWeight.w500,
-              color: states.contains(WidgetState.selected)
-                  ? scheme.onSurface
-                  : scheme.onSurfaceVariant,
-            )),
+        iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(
+            color:
+                states.contains(WidgetState.selected)
+                    ? scheme.primary
+                    : scheme.onSurfaceVariant,
+          ),
+        ),
+        labelTextStyle: WidgetStateProperty.resolveWith(
+          (states) => text.labelSmall?.copyWith(
+            fontWeight:
+                states.contains(WidgetState.selected)
+                    ? FontWeight.w600
+                    : FontWeight.w500,
+            color:
+                states.contains(WidgetState.selected)
+                    ? scheme.onSurface
+                    : scheme.onSurfaceVariant,
+          ),
+        ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: scheme.surfaceContainerLow,
-        contentPadding:
-            const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 14,
+          vertical: AppSpace.md,
+        ),
         border: OutlineInputBorder(
           borderRadius: controlRadius,
           borderSide: hairline,
@@ -243,7 +298,7 @@ class AppTheme {
         surfaceTintColor: Colors.transparent,
         elevation: 6,
         shape: RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(14),
+          borderRadius: BorderRadius.circular(AppRadius.md),
           side: hairline,
         ),
       ),
@@ -264,7 +319,7 @@ class AppTheme {
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: SegmentedButton.styleFrom(
           shape: RoundedSuperellipseBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(AppRadius.sm),
           ),
           side: hairline,
           selectedBackgroundColor: scheme.primary.withValues(alpha: 0.16),
@@ -272,7 +327,9 @@ class AppTheme {
         ),
       ),
       chipTheme: base.chipTheme.copyWith(
-        shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+        ),
         side: hairline,
         backgroundColor: scheme.surfaceContainerLow,
         selectedColor: scheme.primary.withValues(alpha: 0.15),
@@ -291,26 +348,32 @@ class AppTheme {
         dragHandleColor: scheme.outline,
         dragHandleSize: const Size(36, 4),
         shape: const RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.vertical(top: Radius.circular(26)),
+          borderRadius: BorderRadius.vertical(
+            top: Radius.circular(AppRadius.sheet),
+          ),
         ),
       ),
       dialogTheme: DialogThemeData(
         backgroundColor: scheme.surfaceContainerLow,
         surfaceTintColor: Colors.transparent,
         shape: RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(22),
+          borderRadius: BorderRadius.circular(AppRadius.xl),
           side: hairline,
         ),
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(14)),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
         elevation: 2,
-        shape: RoundedSuperellipseBorder(borderRadius: BorderRadius.circular(16)),
+        shape: RoundedSuperellipseBorder(
+          borderRadius: BorderRadius.circular(AppRadius.md),
+        ),
       ),
       textButtonTheme: TextButtonThemeData(
         style: TextButton.styleFrom(
@@ -321,7 +384,11 @@ class AppTheme {
       listTileTheme: ListTileThemeData(
         shape: RoundedSuperellipseBorder(borderRadius: controlRadius),
       ),
-      dividerTheme: DividerThemeData(color: scheme.outlineVariant, space: 1, thickness: 1),
+      dividerTheme: DividerThemeData(
+        color: scheme.outlineVariant,
+        space: 1,
+        thickness: 1,
+      ),
     );
   }
 }

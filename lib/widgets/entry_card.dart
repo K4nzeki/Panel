@@ -26,8 +26,12 @@ String chapterLabel(Entry e) {
 /// opens the reader where you stopped. Swipe left → delete, after a
 /// confirmation (with Undo).
 class EntryTile extends ConsumerWidget {
-  const EntryTile(
-      {super.key, required this.entry, this.dragHandle, this.selectScope});
+  const EntryTile({
+    super.key,
+    required this.entry,
+    this.dragHandle,
+    this.selectScope,
+  });
 
   final Entry entry;
   final Widget? dragHandle;
@@ -43,9 +47,10 @@ class EntryTile extends ConsumerWidget {
 
     return Dismissible(
       key: ValueKey('dismiss-${entry.id}'),
-      direction: sel.selecting
-          ? DismissDirection.none
-          : DismissDirection.endToStart, // swipe left only
+      direction:
+          sel.selecting
+              ? DismissDirection.none
+              : DismissDirection.endToStart, // swipe left only
       background: _SwipeBg(
         color: c.error,
         icon: Icons.delete_outline_rounded,
@@ -53,132 +58,157 @@ class EntryTile extends ConsumerWidget {
         alignLeft: false,
       ),
       confirmDismiss: (_) async {
-        final ok = await confirm(context,
-            title: 'Delete “${entry.title}”?',
-            message: 'It will be removed from your list. You can undo right after.',
-            action: 'Delete',
-            destructive: true);
+        final ok = await confirm(
+          context,
+          title: 'Delete “${entry.title}”?',
+          message:
+              'It will be removed from your list. You can undo right after.',
+          action: 'Delete',
+          destructive: true,
+        );
         return ok == true; // cancelled → the row slides back
       },
       onDismissed: (_) => deleteWithUndo(context, ref, entry),
       // Presses in the moment a finger lands (no tap delay), springs back
       // on release; a scroll that starts on it cancels it.
       child: SelectOverlay(
-       selected: sel.selected,
-       radius: 12,
-       child: TactilePress(
-       pressedScale: 0.98,
-       pressedOpacity: 1.0,
-       child: Card(
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          // TactilePress is the press feedback; no ripple on top of it.
-          splashFactory: NoSplash.splashFactory,
-          highlightColor: Colors.transparent,
-          onTap: sel.selecting
-              ? sel.toggle
-              : () => showEntrySheet(context, entry.id),
-          onLongPress: selectScope != null
-              ? sel.toggle
-              : () => copyTitle(context, entry.title),
-          child: Padding(
-            padding: const EdgeInsets.all(10),
-            child: Row(
-              children: [
-                CoverImage(
-                  url: entry.coverUrl,
-                  title: entry.title,
-                  entryId: entry.id,
-                  width: 58,
-                  height: 87,
-                ),
-                const SizedBox(width: 14),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        entry.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: context.text.titleSmall?.copyWith(height: 1.2),
-                      ),
-                      const SizedBox(height: 6),
-                      Wrap(
-                        spacing: 6,
-                        runSpacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          if (entry.hasNewChapters)
-                            NewChaptersBadge(entry.unreadChapters),
-                          StatusBadge(entry.status, dense: true),
-                          TagChip(entry.type.label),
-                          if (entry.reread > 0)
-                            TagChip('×${entry.reread}',
-                                icon: Icons.replay_rounded),
-                          if (ref.watch(downloadsProvider.select((s) =>
-                              s.downloadedEntryIds.contains(entry.id))))
-                            Tooltip(
-                              message: 'Has downloaded chapters',
-                              child: Icon(Icons.download_done_rounded,
-                                  size: 16, color: c.onSurfaceVariant),
-                            ),
-                        ],
-                      ),
-                      // Smart Update: only for Reading titles with nothing
-                      // new waiting.
-                      if (entry.status == EntryStatus.reading &&
-                          !entry.hasNewChapters &&
-                          nextChapterLabel(entry.nextRelease()) != null) ...[
-                        const SizedBox(height: 4),
-                        Text(
-                          nextChapterLabel(entry.nextRelease())!,
-                          style: context.text.labelSmall
-                              ?.copyWith(color: c.onSurfaceVariant),
-                        ),
-                      ],
-                      const SizedBox(height: 8),
-                      Row(
+        selected: sel.selected,
+        radius: AppRadius.sm,
+        child: TactilePress(
+          pressedScale: 0.98,
+          pressedOpacity: 1.0,
+          child: Card(
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              // TactilePress is the press feedback; no ripple on top of it.
+              splashFactory: NoSplash.splashFactory,
+              highlightColor: Colors.transparent,
+              onTap:
+                  sel.selecting
+                      ? sel.toggle
+                      : () => showEntrySheet(context, entry.id),
+              onLongPress:
+                  selectScope != null
+                      ? sel.toggle
+                      : () => copyTitle(context, entry.title),
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Row(
+                  children: [
+                    CoverImage(
+                      url: entry.coverUrl,
+                      title: entry.title,
+                      entryId: entry.id,
+                      width: 58,
+                      height: 87,
+                    ),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Text(
-                            chapterLabel(entry),
-                            style: context.text.labelMedium?.copyWith(
-                              color: c.onSurface,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures()
-                              ],
+                            entry.title,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.text.titleSmall?.copyWith(
+                              height: 1.2,
                             ),
                           ),
-                          if (entry.lastReadAt != null) ...[
-                            Text('  ·  ',
-                                style: context.text.labelSmall
-                                    ?.copyWith(color: c.onSurfaceVariant)),
-                            Flexible(
-                              child: Text(
-                                relativeTime(entry.lastReadAt!),
-                                overflow: TextOverflow.ellipsis,
-                                style: context.text.labelSmall
-                                    ?.copyWith(color: c.onSurfaceVariant),
+                          const SizedBox(height: 6),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 4,
+                            crossAxisAlignment: WrapCrossAlignment.center,
+                            children: [
+                              if (entry.hasNewChapters)
+                                NewChaptersBadge(entry.unreadChapters),
+                              StatusBadge(entry.status, dense: true),
+                              TagChip(entry.type.label),
+                              if (entry.reread > 0)
+                                TagChip(
+                                  '×${entry.reread}',
+                                  icon: Icons.replay_rounded,
+                                ),
+                              if (ref.watch(
+                                downloadsProvider.select(
+                                  (s) =>
+                                      s.downloadedEntryIds.contains(entry.id),
+                                ),
+                              ))
+                                Tooltip(
+                                  message: 'Has downloaded chapters',
+                                  child: Icon(
+                                    Icons.download_done_rounded,
+                                    size: 16,
+                                    color: c.onSurfaceVariant,
+                                  ),
+                                ),
+                            ],
+                          ),
+                          // Smart Update: only for Reading titles with nothing
+                          // new waiting.
+                          if (entry.status == EntryStatus.reading &&
+                              !entry.hasNewChapters &&
+                              nextChapterLabel(entry.nextRelease()) !=
+                                  null) ...[
+                            const SizedBox(height: AppSpace.xs),
+                            Text(
+                              nextChapterLabel(entry.nextRelease())!,
+                              style: context.text.labelSmall?.copyWith(
+                                color: c.onSurfaceVariant,
                               ),
+                            ),
+                          ],
+                          const SizedBox(height: AppSpace.sm),
+                          Row(
+                            children: [
+                              Text(
+                                chapterLabel(entry),
+                                style: context.text.labelMedium?.copyWith(
+                                  color: c.onSurface,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                              if (entry.lastReadAt != null) ...[
+                                Text(
+                                  '  ·  ',
+                                  style: context.text.labelSmall?.copyWith(
+                                    color: c.onSurfaceVariant,
+                                  ),
+                                ),
+                                Flexible(
+                                  child: Text(
+                                    relativeTime(entry.lastReadAt!),
+                                    overflow: TextOverflow.ellipsis,
+                                    style: context.text.labelSmall?.copyWith(
+                                      color: c.onSurfaceVariant,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                          if (entry.progress != null) ...[
+                            const SizedBox(height: 6),
+                            ThinProgress(
+                              value: entry.progress,
+                              color: statusColor,
                             ),
                           ],
                         ],
                       ),
-                      if (entry.progress != null) ...[
-                        const SizedBox(height: 6),
-                        ThinProgress(value: entry.progress, color: statusColor),
-                      ],
-                    ],
-                  ),
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    dragHandle ?? ResumeButton(entry: entry),
+                  ],
                 ),
-                const SizedBox(width: 8),
-                dragHandle ?? ResumeButton(entry: entry),
-              ],
+              ),
             ),
           ),
         ),
-       ),
-      ),
       ),
     );
   }
@@ -234,8 +264,11 @@ class ResumeButton extends ConsumerWidget {
                   child: SizedBox(
                     width: 34,
                     height: 34,
-                    child: Icon(Icons.play_arrow_rounded,
-                        color: c.onPrimary, size: 22),
+                    child: Icon(
+                      Icons.play_arrow_rounded,
+                      color: c.onPrimary,
+                      size: 22,
+                    ),
                   ),
                 ),
               ),
@@ -251,7 +284,7 @@ class ResumeButton extends ConsumerWidget {
         child: Material(
           color: c.primary.withValues(alpha: 0.12),
           shape: AppMotion.squircle(
-            16,
+            AppRadius.md,
             side: BorderSide(color: c.primary.withValues(alpha: 0.24)),
           ),
           clipBehavior: Clip.antiAlias,
@@ -292,16 +325,15 @@ class _SwipeBg extends StatelessWidget {
   Widget build(BuildContext context) {
     final children = [
       Icon(icon, color: color),
-      const SizedBox(width: 8),
-      Text(label,
-          style: context.text.labelLarge?.copyWith(color: color)),
+      const SizedBox(width: AppSpace.sm),
+      Text(label, style: context.text.labelLarge?.copyWith(color: color)),
     ];
     return Container(
       decoration: ShapeDecoration(
         color: color.withValues(alpha: 0.14),
-        shape: AppMotion.squircle(18),
+        shape: AppMotion.squircle(AppRadius.lg),
       ),
-      padding: const EdgeInsets.symmetric(horizontal: 24),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.xl),
       alignment: alignLeft ? Alignment.centerLeft : Alignment.centerRight,
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -324,77 +356,82 @@ class EntryGridCard extends ConsumerWidget {
     final statusColor = context.statusColors.of(entry.status);
     final sel = seriesSelection(ref, selectScope, entry.id);
     return SelectOverlay(
-     selected: sel.selected,
-     child: TactilePress(
-     pressedScale: 0.96,
-     pressedOpacity: 1.0,
-     child: GestureDetector(
-      // Grid: the sheet has no Delete (list view does).
-      onTap: sel.selecting
-          ? sel.toggle
-          : () => showEntrySheet(context, entry.id, allowRemove: false),
-      onLongPress: selectScope != null
-          ? sel.toggle
-          : () => copyTitle(context, entry.title),
-      child: CoverCardFrame(
-        entry: entry,
-        children: [
-            Positioned(
-              top: 8,
-              left: 8,
-              child: Container(
-                width: 10,
-                height: 10,
-                decoration: BoxDecoration(
-                  color: statusColor,
-                  shape: BoxShape.circle,
-                  border: Border.all(color: Colors.white, width: 1.5),
-                ),
-              ),
-            ),
-            if (entry.hasNewChapters)
+      selected: sel.selected,
+      child: TactilePress(
+        pressedScale: 0.96,
+        pressedOpacity: 1.0,
+        child: GestureDetector(
+          // Grid: the sheet has no Delete (list view does).
+          onTap:
+              sel.selecting
+                  ? sel.toggle
+                  : () => showEntrySheet(context, entry.id, allowRemove: false),
+          onLongPress:
+              selectScope != null
+                  ? sel.toggle
+                  : () => copyTitle(context, entry.title),
+          child: CoverCardFrame(
+            entry: entry,
+            children: [
               Positioned(
                 top: 8,
-                right: 8,
-                child: NewChaptersBadge(entry.unreadChapters),
+                left: 8,
+                child: Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: statusColor,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 1.5),
+                  ),
+                ),
               ),
-            Positioned(
-              right: 2,
-              bottom: 46,
-              child: ResumeButton(entry: entry, compact: true),
-            ),
-            Positioned(
-              left: 10,
-              right: 10,
-              bottom: 10,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    entry.title,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: context.text.labelLarge
-                        ?.copyWith(color: Colors.white, height: 1.15),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    chapterLabel(entry),
-                    style: context.text.labelSmall
-                        ?.copyWith(color: Colors.white70)
-                        .tabular,
-                  ),
-                  if (entry.progress != null) ...[
-                    const SizedBox(height: 6),
-                    ThinProgress(value: entry.progress, color: statusColor),
+              if (entry.hasNewChapters)
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: NewChaptersBadge(entry.unreadChapters),
+                ),
+              Positioned(
+                right: 2,
+                bottom: 46,
+                child: ResumeButton(entry: entry, compact: true),
+              ),
+              Positioned(
+                left: 10,
+                right: 10,
+                bottom: 10,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      entry.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.text.labelLarge?.copyWith(
+                        color: Colors.white,
+                        height: 1.15,
+                      ),
+                    ),
+                    const SizedBox(height: AppSpace.xs),
+                    Text(
+                      chapterLabel(entry),
+                      style:
+                          context.text.labelSmall
+                              ?.copyWith(color: Colors.white70)
+                              .tabular,
+                    ),
+                    if (entry.progress != null) ...[
+                      const SizedBox(height: 6),
+                      ThinProgress(value: entry.progress, color: statusColor),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-        ],
+            ],
+          ),
+        ),
       ),
-     ),
-     ),
     );
   }
 }
@@ -410,10 +447,13 @@ class NewChaptersBadge extends StatelessWidget {
     return Tooltip(
       message: '$count new chapter${count == 1 ? '' : 's'} out',
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.sm,
+          vertical: 3,
+        ),
         decoration: ShapeDecoration(
           color: c.tertiary,
-          shape: AppMotion.squircle(10),
+          shape: AppMotion.squircle(AppRadius.sm),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -422,10 +462,13 @@ class NewChaptersBadge extends StatelessWidget {
             const SizedBox(width: 3),
             Text(
               count > 99 ? '99+' : '+$count',
-              style: context.text.labelSmall?.copyWith(
-                color: c.onTertiary,
-                fontWeight: FontWeight.w800,
-              ).tabular,
+              style:
+                  context.text.labelSmall
+                      ?.copyWith(
+                        color: c.onTertiary,
+                        fontWeight: FontWeight.w800,
+                      )
+                      .tabular,
             ),
           ],
         ),
@@ -436,26 +479,31 @@ class NewChaptersBadge extends StatelessWidget {
 
 /// Deletes an entry and shows an "Undo" snackbar.
 Future<void> deleteWithUndo(
-    BuildContext context, WidgetRef ref, Entry entry) async {
+  BuildContext context,
+  WidgetRef ref,
+  Entry entry,
+) async {
   final messenger = ScaffoldMessenger.of(context);
   final notifier = ref.read(entriesProvider.notifier);
   try {
     await notifier.remove(entry);
     messenger.hideCurrentSnackBar();
-    messenger.showSnackBar(SnackBar(
-      content: Text('Removed “${entry.title}”'),
-      duration: const Duration(seconds: 5),
-      action: SnackBarAction(
-        label: 'Undo',
-        onPressed: () async {
-          try {
-            await notifier.restore(entry);
-          } catch (e) {
-            messenger.showSnackBar(SnackBar(content: Text(friendlyError(e))));
-          }
-        },
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text('Removed “${entry.title}”'),
+        duration: const Duration(seconds: 5),
+        action: SnackBarAction(
+          label: 'Undo',
+          onPressed: () async {
+            try {
+              await notifier.restore(entry);
+            } catch (e) {
+              messenger.showSnackBar(SnackBar(content: Text(friendlyError(e))));
+            }
+          },
+        ),
       ),
-    ));
+    );
   } catch (e) {
     messenger.showSnackBar(SnackBar(content: Text(friendlyError(e))));
   }
@@ -465,13 +513,19 @@ Future<void> deleteWithUndo(
 /// snackbar (used by Discover's long-press and preview). Returns whether it
 /// was removed.
 Future<bool> confirmRemoveFromList(
-    BuildContext context, WidgetRef ref, Entry entry) async {
-  final ok = await confirm(context,
-      title: 'Remove “${entry.title}” from your list?',
-      message: 'Its progress and the chapters it added to Stats are removed '
-          'too. You can undo right after.',
-      action: 'Remove',
-      destructive: true);
+  BuildContext context,
+  WidgetRef ref,
+  Entry entry,
+) async {
+  final ok = await confirm(
+    context,
+    title: 'Remove “${entry.title}” from your list?',
+    message:
+        'Its progress and the chapters it added to Stats are removed '
+        'too. You can undo right after.',
+    action: 'Remove',
+    destructive: true,
+  );
   if (ok != true || !context.mounted) return false;
   await deleteWithUndo(context, ref, entry);
   return true;

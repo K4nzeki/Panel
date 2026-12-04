@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:panel/models/entry.dart';
 import 'package:panel/state/providers.dart';
+import 'package:panel/utils/motion.dart';
 import 'package:panel/widgets/common.dart';
 
 class FakeEntries extends EntriesNotifier {
@@ -41,6 +43,38 @@ void main() {
       expect(CoverImage.decodeWidth(null, 3), isNull);
       expect(CoverImage.decodeWidth(double.infinity, 3), isNull);
       expect(CoverImage.decodeWidth(0, 3), isNull);
+    });
+  });
+
+  group('staggered list entrance', () {
+    testWidgets('item at index 20 has no animation controller', (tester) async {
+      await tester.pumpWidget(const MaterialApp(
+        home: StaggerIn(index: 20, child: Text('Later item')),
+      ));
+
+      expect(find.text('Later item'), findsOneWidget);
+      expect(find.byKey(const ValueKey('stagger-in-animation')), findsNothing);
+    });
+
+    testWidgets('a completed entrance stays complete after rebuild', (tester) async {
+      const key = ValueKey('first-row');
+      await tester.pumpWidget(const MaterialApp(
+        home: StaggerIn(key: key, index: 0, child: Text('First item')),
+      ));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 1);
+
+      await tester.pumpWidget(const MaterialApp(
+        home: StaggerIn(
+          key: key,
+          index: 0,
+          animate: false,
+          child: Text('First item'),
+        ),
+      ));
+      await tester.pump();
+
+      expect(tester.widget<Opacity>(find.byType(Opacity)).opacity, 1);
     });
   });
 

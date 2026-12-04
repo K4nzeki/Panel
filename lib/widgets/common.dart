@@ -12,6 +12,7 @@ import '../state/providers.dart';
 import '../state/reader.dart' show seriesTagsProvider;
 import '../theme.dart';
 import '../utils/motion.dart';
+import '../utils/window_class.dart';
 
 /// Cover art with a tasteful placeholder (title initial on a tinted card)
 /// while loading, when missing, or when the image fails.
@@ -28,7 +29,7 @@ class CoverImage extends ConsumerWidget {
     this.entryId,
     this.width,
     this.height,
-    this.radius = 12,
+    this.radius = AppRadius.sm,
   });
 
   final String? url;
@@ -54,19 +55,23 @@ class CoverImage extends ConsumerWidget {
       child: SizedBox(
         width: width,
         height: height,
-        child: u == null || u.isEmpty
-            ? _remembered(context, dpr) ?? _Placeholder(title: title)
-            // Decodes the cover at the size it's drawn, not full size: a
-            // grid of covers then takes a fraction of the memory.
-            : LayoutBuilder(
-                builder: (context, box) => _image(
-                    context,
-                    u,
-                    online,
-                    decodeWidth(width ??
-                            (box.hasBoundedWidth ? box.maxWidth : null),
-                        dpr)),
-              ),
+        child:
+            u == null || u.isEmpty
+                ? _remembered(context, dpr) ?? _Placeholder(title: title)
+                // Decodes the cover at the size it's drawn, not full size: a
+                // grid of covers then takes a fraction of the memory.
+                : LayoutBuilder(
+                  builder:
+                      (context, box) => _image(
+                        context,
+                        u,
+                        online,
+                        decodeWidth(
+                          width ?? (box.hasBoundedWidth ? box.maxWidth : null),
+                          dpr,
+                        ),
+                      ),
+                ),
       ),
     );
   }
@@ -128,9 +133,10 @@ class CoverImage extends ConsumerWidget {
     }
     // Not saved yet, but an earlier cover of this title is: show that one
     // from the phone (the library's background save gets the new one).
-    final earlier = entryId == null
-        ? null
-        : CoverCache.savedForEntrySync(entryId: entryId, title: title);
+    final earlier =
+        entryId == null
+            ? null
+            : CoverCache.savedForEntrySync(entryId: entryId, title: title);
     if (earlier != null) {
       return Image.file(
         earlier,
@@ -164,9 +170,7 @@ class _Placeholder extends StatelessWidget {
     final c = context.colors;
     final initial = title.trim().isEmpty ? '?' : title.trim()[0].toUpperCase();
     return DecoratedBox(
-      decoration: BoxDecoration(
-        color: c.surfaceContainerHigh,
-      ),
+      decoration: BoxDecoration(color: c.surfaceContainerHigh),
       child: Center(
         child: Text(
           initial,
@@ -190,10 +194,12 @@ class StatusBadge extends StatelessWidget {
     final color = context.statusColors.of(status);
     return Container(
       padding: EdgeInsets.symmetric(
-          horizontal: dense ? 7 : 9, vertical: dense ? 2 : 4),
+        horizontal: dense ? 7 : 9,
+        vertical: dense ? 2 : 4,
+      ),
       decoration: ShapeDecoration(
         color: color.withValues(alpha: 0.14),
-        shape: AppMotion.squircle(12),
+        shape: AppMotion.squircle(AppRadius.sm),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -228,23 +234,30 @@ class GenreChips extends StatelessWidget {
   Widget build(BuildContext context) {
     if (tags.isEmpty) return const SizedBox.shrink();
     final c = context.colors;
-    return Wrap(spacing: 6, runSpacing: 6, children: [
-      for (final t in tags)
-        DecoratedBox(
-          decoration: ShapeDecoration(
-            shape: RoundedSuperellipseBorder(
-              borderRadius: BorderRadius.circular(12),
-              side: BorderSide(color: c.outlineVariant),
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final t in tags)
+          DecoratedBox(
+            decoration: ShapeDecoration(
+              shape: RoundedSuperellipseBorder(
+                borderRadius: BorderRadius.circular(AppRadius.sm),
+                side: BorderSide(color: c.outlineVariant),
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+              child: Text(
+                t,
+                style: context.text.labelMedium?.copyWith(
+                  color: c.onSurfaceVariant,
+                ),
+              ),
             ),
           ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-            child: Text(t,
-                style: context.text.labelMedium
-                    ?.copyWith(color: c.onSurfaceVariant)),
-          ),
-        ),
-    ]);
+      ],
+    );
   }
 }
 
@@ -258,10 +271,10 @@ class SeriesTags extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tags = ref.watch(seriesTagsProvider(entryId)).value ?? const [];
     if (tags.isEmpty) return const SizedBox.shrink();
-    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-      const SectionLabel('Genres'),
-      GenreChips(tags),
-    ]);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [const SectionLabel('Genres'), GenreChips(tags)],
+    );
   }
 }
 
@@ -274,17 +287,17 @@ class TagChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.colors;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm, vertical: 3),
       decoration: ShapeDecoration(
         color: c.surfaceContainerHigh,
-        shape: AppMotion.squircle(12),
+        shape: AppMotion.squircle(AppRadius.sm),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
           if (icon != null) ...[
             Icon(icon, size: 12, color: c.onSurfaceVariant),
-            const SizedBox(width: 4),
+            const SizedBox(width: AppSpace.xs),
           ],
           Text(
             label,
@@ -317,12 +330,13 @@ class ThinProgress extends StatelessWidget {
         tween: Tween<double>(begin: 0, end: v),
         duration: AppMotion.dur(context, const Duration(milliseconds: 400)),
         curve: AppMotion.ease,
-        builder: (_, val, _) => LinearProgressIndicator(
-          value: val,
-          minHeight: 5,
-          backgroundColor: c.surfaceContainerHigh,
-          color: color ?? c.primary,
-        ),
+        builder:
+            (_, val, _) => LinearProgressIndicator(
+              value: val,
+              minHeight: 5,
+              backgroundColor: c.surfaceContainerHigh,
+              color: color ?? c.primary,
+            ),
       ),
     );
   }
@@ -358,24 +372,29 @@ class EmptyState extends StatelessWidget {
               decoration: ShapeDecoration(
                 color: c.primary.withValues(alpha: 0.10),
                 shape: AppMotion.squircle(
-                  22,
+                  AppRadius.xl,
                   side: BorderSide(color: c.outlineVariant),
                 ),
               ),
               child: Icon(icon, size: 32, color: c.primary),
             ),
             const SizedBox(height: 20),
-            Text(title,
-                style: context.text.titleLarge, textAlign: TextAlign.center),
-            const SizedBox(height: 8),
+            Text(
+              title,
+              style: context.text.titleLarge,
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppSpace.sm),
             Text(
               message,
-              style: context.text.bodyMedium
-                  ?.copyWith(color: c.onSurfaceVariant, height: 1.4),
+              style: context.text.bodyMedium?.copyWith(
+                color: c.onSurfaceVariant,
+                height: 1.4,
+              ),
               textAlign: TextAlign.center,
             ),
             if (action != null) ...[
-              const SizedBox(height: 24),
+              const SizedBox(height: AppSpace.xl),
               action!,
             ],
           ],
@@ -393,36 +412,47 @@ class SectionLabel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(4, 20, 4, 8),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                text,
-                style: context.text.titleSmall?.copyWith(
-                  color: context.colors.onSurfaceVariant,
-                ),
-              ),
+    padding: const EdgeInsets.fromLTRB(
+      AppSpace.xs,
+      20,
+      AppSpace.xs,
+      AppSpace.sm,
+    ),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            text,
+            style: context.text.titleSmall?.copyWith(
+              color: context.colors.onSurfaceVariant,
             ),
-            if (trailing != null) trailing!,
-          ],
+          ),
         ),
-      );
+        if (trailing != null) trailing!,
+      ],
+    ),
+  );
 }
 
-void showSnack(BuildContext context, String message,
-    {SnackBarAction? action, bool error = false}) {
+void showSnack(
+  BuildContext context,
+  String message, {
+  SnackBarAction? action,
+  bool error = false,
+}) {
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
-  messenger.showSnackBar(SnackBar(
-    content: Text(
-      message,
-      style: error ? TextStyle(color: context.colors.onErrorContainer) : null,
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(
+        message,
+        style: error ? TextStyle(color: context.colors.onErrorContainer) : null,
+      ),
+      action: action,
+      backgroundColor: error ? context.colors.errorContainer : null,
+      duration: Duration(seconds: action != null ? 5 : 3),
     ),
-    action: action,
-    backgroundColor: error ? context.colors.errorContainer : null,
-    duration: Duration(seconds: action != null ? 5 : 3),
-  ));
+  );
 }
 
 DateTime _lastOfflineToast = DateTime.fromMillisecondsSinceEpoch(0);
@@ -441,16 +471,22 @@ void showOfflineToast(BuildContext context, {bool force = false}) {
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
   // No action button: snack bars with one may stay until tapped.
-  messenger.showSnackBar(SnackBar(
-    behavior: SnackBarBehavior.floating,
-    showCloseIcon: true,
-    duration: const Duration(seconds: 4),
-    content: Row(children: [
-      Icon(Icons.cloud_off_rounded, size: 18, color: c.onInverseSurface),
-      const SizedBox(width: 10),
-      const Expanded(child: Text("You're offline — showing cached content")),
-    ]),
-  ));
+  messenger.showSnackBar(
+    SnackBar(
+      behavior: SnackBarBehavior.floating,
+      showCloseIcon: true,
+      duration: const Duration(seconds: 4),
+      content: Row(
+        children: [
+          Icon(Icons.cloud_off_rounded, size: 18, color: c.onInverseSurface),
+          const SizedBox(width: 10),
+          const Expanded(
+            child: Text("You're offline — showing cached content"),
+          ),
+        ],
+      ),
+    ),
+  );
 }
 
 /// One pulse for a whole skeleton: every [SkeletonBox] below a
@@ -505,12 +541,7 @@ class _SkeletonPulse extends InheritedWidget {
 /// Subtle pulsing skeleton placeholder for loading states. Inside a
 /// [SkeletonGroup] it shares that group's pulse; alone it makes its own.
 class SkeletonBox extends StatelessWidget {
-  const SkeletonBox({
-    super.key,
-    this.width,
-    this.height = 16,
-    this.radius = 8,
-  });
+  const SkeletonBox({super.key, this.width, this.height = 16, this.radius = 8});
 
   final double? width;
   final double height;
@@ -523,22 +554,23 @@ class SkeletonBox extends StatelessWidget {
     final c = context.colors;
     return AnimatedBuilder(
       animation: pulse.animation,
-      builder: (_, _) => SizedBox(
-        width: width,
-        height: height,
-        child: DecoratedBox(
-          decoration: ShapeDecoration(
-            color: Color.lerp(
-              c.surfaceContainerLow,
-              c.surfaceContainerHigh,
-              pulse.animation.value,
-            ),
-            shape: RoundedSuperellipseBorder(
-              borderRadius: BorderRadius.circular(radius),
+      builder:
+          (_, _) => SizedBox(
+            width: width,
+            height: height,
+            child: DecoratedBox(
+              decoration: ShapeDecoration(
+                color: Color.lerp(
+                  c.surfaceContainerLow,
+                  c.surfaceContainerHigh,
+                  pulse.animation.value,
+                ),
+                shape: RoundedSuperellipseBorder(
+                  borderRadius: BorderRadius.circular(radius),
+                ),
+              ),
             ),
           ),
-        ),
-      ),
     );
   }
 }
@@ -553,30 +585,48 @@ class SkeletonList extends StatelessWidget {
   Widget build(BuildContext context) {
     return SkeletonGroup(
       child: ListView.separated(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-      itemCount: count,
-      separatorBuilder: (_, _) => const SizedBox(height: 10),
-      itemBuilder: (_, i) => Row(
-        children: [
-          if (hasCover) ...[
-            const SkeletonBox(width: 52, height: 74, radius: 10),
-            const SizedBox(width: 12),
-          ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.lg,
+          AppSpace.sm,
+          AppSpace.lg,
+          AppSpace.lg,
+        ),
+        itemCount: count,
+        separatorBuilder: (_, _) => const SizedBox(height: 10),
+        itemBuilder:
+            (_, i) => Row(
               children: [
-                SkeletonBox(width: i.isEven ? 180 : 140, height: 14, radius: 6),
-                const SizedBox(height: 8),
-                SkeletonBox(width: i.isEven ? 110 : 90, height: 11, radius: 6),
+                if (hasCover) ...[
+                  const SkeletonBox(
+                    width: 52,
+                    height: 74,
+                    radius: AppRadius.sm,
+                  ),
+                  const SizedBox(width: AppSpace.md),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SkeletonBox(
+                        width: i.isEven ? 180 : 140,
+                        height: 14,
+                        radius: 6,
+                      ),
+                      const SizedBox(height: AppSpace.sm),
+                      SkeletonBox(
+                        width: i.isEven ? 110 : 90,
+                        height: 11,
+                        radius: 6,
+                      ),
+                    ],
+                  ),
+                ),
               ],
             ),
-          ),
-        ],
       ),
-    ),
     );
   }
 }
@@ -590,25 +640,31 @@ class SkeletonGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     return SkeletonGroup(
       child: GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-        maxCrossAxisExtent: 150,
-        childAspectRatio: kCoverAspect,
-        mainAxisSpacing: 12,
-        crossAxisSpacing: 12,
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(
+          AppSpace.lg,
+          AppSpace.sm,
+          AppSpace.lg,
+          AppSpace.lg,
+        ),
+        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+          maxCrossAxisExtent: 150,
+          childAspectRatio: kCoverAspect,
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+        ),
+        itemCount: count,
+        itemBuilder:
+            (_, _) => const Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: SkeletonBox(radius: AppRadius.md)),
+                SizedBox(height: 6),
+                SkeletonBox(height: 12, radius: 6),
+              ],
+            ),
       ),
-      itemCount: count,
-      itemBuilder: (_, _) => const Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Expanded(child: SkeletonBox(radius: 14)),
-          SizedBox(height: 6),
-          SkeletonBox(height: 12, radius: 6),
-        ],
-      ),
-    ),
     );
   }
 }
@@ -623,34 +679,37 @@ class SkeletonChart extends StatelessWidget {
     const heights = [0.35, 0.6, 0.45, 0.85, 0.5, 0.7, 0.4, 0.9, 0.55, 0.65];
     return SkeletonGroup(
       child: SizedBox(
-      height: height,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Row(children: [
-            SkeletonBox(width: 56, height: 22, radius: 6),
-            SizedBox(width: 24),
-            SkeletonBox(width: 56, height: 22, radius: 6),
-          ]),
-          const SizedBox(height: 16),
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.end,
+        height: height,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Row(
               children: [
-                for (final f in heights) ...[
-                  Expanded(child: SkeletonBox(height: (height - 56) * f, radius: 6)),
-                  const SizedBox(width: 6),
-                ],
+                SkeletonBox(width: 56, height: 22, radius: 6),
+                SizedBox(width: AppSpace.xl),
+                SkeletonBox(width: 56, height: 22, radius: 6),
               ],
             ),
-          ),
-        ],
+            const SizedBox(height: AppSpace.lg),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  for (final f in heights) ...[
+                    Expanded(
+                      child: SkeletonBox(height: (height - 56) * f, radius: 6),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
     );
   }
 }
-
 
 /// Every cover in every grid and sheet is 2:3 (width : height).
 const kCoverAspect = 2 / 3;
@@ -685,21 +744,34 @@ class CoverGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final text = MediaQuery.textScalerOf(context).scale(textHeight);
-    return SliverLayoutBuilder(builder: (context, c) {
-      final cols =
-          math.max(1, (c.crossAxisExtent / (maxExtent + crossSpacing)).ceil());
-      final width = (c.crossAxisExtent - crossSpacing * (cols - 1)) / cols;
-      return SliverGrid.builder(
-        gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: cols,
-          mainAxisSpacing: mainSpacing,
-          crossAxisSpacing: crossSpacing,
-          mainAxisExtent: width / kCoverAspect + text,
-        ),
-        itemCount: itemCount,
-        itemBuilder: itemBuilder,
-      );
-    });
+    final maxColumns = switch (windowClassOf(context)) {
+      WindowClass.compact => 3,
+      WindowClass.medium => 4,
+      WindowClass.expanded => 6,
+    };
+    return SliverLayoutBuilder(
+      builder: (context, c) {
+        final byPreferredExtent =
+            (c.crossAxisExtent / (maxExtent + crossSpacing)).ceil();
+        final byMinimumWidth =
+            ((c.crossAxisExtent + crossSpacing) / (110 + crossSpacing)).floor();
+        final cols = math.max(
+          1,
+          math.min(maxColumns, math.min(byPreferredExtent, byMinimumWidth)),
+        );
+        final width = (c.crossAxisExtent - crossSpacing * (cols - 1)) / cols;
+        return SliverGrid.builder(
+          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: cols,
+            mainAxisSpacing: mainSpacing,
+            crossAxisSpacing: crossSpacing,
+            mainAxisExtent: width / kCoverAspect + text,
+          ),
+          itemCount: itemCount,
+          itemBuilder: itemBuilder,
+        );
+      },
+    );
   }
 }
 
@@ -707,44 +779,54 @@ class CoverGrid extends StatelessWidget {
 /// (badges, title, progress) are stacked on top. Shared by the library and
 /// Incognito grids.
 class CoverCardFrame extends StatelessWidget {
-  const CoverCardFrame({super.key, required this.entry, required this.children});
+  const CoverCardFrame({
+    super.key,
+    required this.entry,
+    required this.children,
+  });
   final Entry entry;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
     return ClipRSuperellipse(
-      borderRadius: BorderRadius.circular(18),
+      borderRadius: BorderRadius.circular(AppRadius.lg),
       child: AspectRatio(
         aspectRatio: kCoverAspect,
-        child: Stack(fit: StackFit.expand, children: [
-          CoverImage(
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            CoverImage(
               url: entry.coverUrl,
               title: entry.title,
               entryId: entry.id,
-              radius: 0),
-          const DecoratedBox(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                stops: [0.45, 1],
-                colors: [Colors.transparent, Color(0xE6000000)],
-              ),
+              radius: 0,
             ),
-          ),
-          ...children,
-          IgnorePointer(
-            child: DecoratedBox(
-              decoration: ShapeDecoration(
-                shape: RoundedSuperellipseBorder(
-                  borderRadius: BorderRadius.circular(18),
-                  side: BorderSide(color: Colors.white.withValues(alpha: 0.10)),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  stops: [0.45, 1],
+                  colors: [Colors.transparent, Color(0xE6000000)],
                 ),
               ),
             ),
-          ),
-        ]),
+            ...children,
+            IgnorePointer(
+              child: DecoratedBox(
+                decoration: ShapeDecoration(
+                  shape: RoundedSuperellipseBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.lg),
+                    side: BorderSide(
+                      color: Colors.white.withValues(alpha: 0.10),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -753,8 +835,12 @@ class CoverCardFrame extends StatelessWidget {
 /// A floating bar: the plain translucent [color], or, when [blur] is on and
 /// the user hasn't asked for high contrast, a frosted backdrop blur.
 class FrostedBar extends StatelessWidget {
-  const FrostedBar(
-      {super.key, required this.blur, required this.color, required this.child});
+  const FrostedBar({
+    super.key,
+    required this.blur,
+    required this.color,
+    required this.child,
+  });
   final bool blur;
   final Color color;
   final Widget child;
@@ -763,8 +849,9 @@ class FrostedBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final frosted = blur && !MediaQuery.highContrastOf(context);
     final bar = Material(
-        color: frosted ? color.withValues(alpha: color.a * 0.72) : color,
-        child: child);
+      color: frosted ? color.withValues(alpha: color.a * 0.72) : color,
+      child: child,
+    );
     if (!frosted) return bar;
     return ClipRect(
       child: BackdropFilter(

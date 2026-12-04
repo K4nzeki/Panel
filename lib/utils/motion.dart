@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show kTouchSlop;
@@ -115,6 +116,116 @@ abstract final class AppMotion {
         borderRadius: borderRadius,
         side: side,
       );
+}
+
+/// Fades and slides a first-page list item in once, without delaying input.
+class StaggerIn extends StatefulWidget {
+  const StaggerIn({
+    super.key,
+    required this.index,
+    required this.child,
+    this.animate = true,
+  });
+
+  final int index;
+  final Widget child;
+  final bool animate;
+
+  @override
+  State<StaggerIn> createState() => _StaggerInState();
+}
+
+class _StaggerInState extends State<StaggerIn>
+    with SingleTickerProviderStateMixin {
+  AnimationController? _controller;
+  Timer? _delay;
+  bool? _reducedMotion;
+
+  bool get _eligible => widget.animate && widget.index >= 0 && widget.index < 10;
+
+  void _createController() {
+    _controller = AnimationController(vsync: this, duration: AppMotion.base);
+  }
+
+  void _start({required bool reducedMotion}) {
+    final controller = _controller;
+    if (controller == null || controller.isAnimating || controller.isCompleted) {
+      return;
+    }
+    controller.duration = reducedMotion ? AppMotion.fadeDur(context) : AppMotion.base;
+    if (reducedMotion || widget.index == 0) {
+      controller.forward();
+    } else {
+      _delay = Timer(Duration(milliseconds: widget.index * 35), () {
+        if (mounted) controller.forward();
+      });
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    if (_eligible) _createController();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final reducedMotion = AppMotion.reduceMotion(context);
+    if (_reducedMotion == reducedMotion) return;
+    final wasInitialized = _reducedMotion != null;
+    _reducedMotion = reducedMotion;
+    if (!wasInitialized) {
+      _start(reducedMotion: reducedMotion);
+    } else if (_controller case final controller?) {
+      _delay?.cancel();
+      controller.duration = reducedMotion ? AppMotion.fadeDur(context) : AppMotion.base;
+      controller.forward();
+    }
+  }
+
+  @override
+  void didUpdateWidget(StaggerIn oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_controller == null && _eligible) {
+      _createController();
+      _start(reducedMotion: _reducedMotion ?? false);
+    }
+  }
+
+  @override
+  void dispose() {
+    _delay?.cancel();
+    _controller?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = _controller;
+    if (controller == null) return widget.child;
+    final slideDirection =
+        Directionality.of(context) == TextDirection.ltr ? 1 : -1;
+    return AnimatedBuilder(
+      key: const ValueKey('stagger-in-animation'),
+      animation: controller,
+      child: widget.child,
+      builder: (context, child) {
+        final value = AppMotion.ease.transform(controller.value);
+        final reduceMotion = AppMotion.reduceMotion(context);
+        return Opacity(
+          opacity: value,
+          child: Transform.translate(
+            offset: Offset(
+              reduceMotion ? 0 : slideDirection * 16 * (1 - value),
+              0,
+            ),
+            child: child,
+          ),
+        );
+      },
+    );
+  }
 }
 
 /// Clips its child using a continuous-curvature superellipse (squircle)
