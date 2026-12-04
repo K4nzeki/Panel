@@ -566,17 +566,42 @@ class _ChaptersBody extends ConsumerWidget {
             else if (shown.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: EmptyState(
-                  icon: Icons.menu_book_outlined,
-                  title: 'No chapters',
-                  message: list.error != null
-                      ? 'Try again when you are online, or choose another source.'
-                      : 'This source has no chapters for this title yet.',
-                  action: OutlinedButton(
-                    onPressed: () => pickReadingSource(context, ref, entry),
-                    child: const Text('Choose another source'),
-                  ),
-                ),
+                child: list.error != null
+                    ? EmptyState(
+                        icon: list.error!.offline
+                            ? Icons.cloud_off_rounded
+                            : Icons.error_outline_rounded,
+                        title: 'Unable to load chapters.',
+                        message: list.error!.offline
+                            ? 'The page could not be loaded. Please check your internet connection.\n\nTap Try again when you have a connection, or choose another source.'
+                            : '${list.error!.message}\n\nTap Try again, or choose another source if the problem persists.',
+                        action: Wrap(
+                          spacing: 8,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            FilledButton(
+                              onPressed: notifier.refresh,
+                              child: const Text('Try again'),
+                            ),
+                            OutlinedButton(
+                              onPressed: () =>
+                                  pickReadingSource(context, ref, entry),
+                              child: const Text('Choose another source'),
+                            ),
+                          ],
+                        ),
+                      )
+                    : EmptyState(
+                        icon: Icons.menu_book_outlined,
+                        title: 'No chapters',
+                        message:
+                            'This source has no chapters for this title yet.',
+                        action: OutlinedButton(
+                          onPressed: () =>
+                              pickReadingSource(context, ref, entry),
+                          child: const Text('Choose another source'),
+                        ),
+                      ),
               )
             else ...[
               if (list.loading)

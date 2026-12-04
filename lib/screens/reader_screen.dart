@@ -716,9 +716,11 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       _trimStrip();
     } catch (e) {
       if (!mounted || gen != _gen) return;
+      final err = sourceError(e, 'The source');
       setState(() {
         _loadingNext = false;
-        _nextError = '${widget.order[i].name}: ${friendlyError(e)}';
+        // Chapter name is already on _ChapterBreak above.
+        _nextError = err.offline ? 'offline\n${err.message}' : err.message;
       });
     }
   }
@@ -747,9 +749,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       _trimStrip();
     } catch (e) {
       if (!mounted || gen != _gen) return;
+      final err = sourceError(e, 'The source');
       setState(() {
         _loadingPrev = false;
-        _prevError = '${widget.order[i].name}: ${friendlyError(e)}';
+        // Prefixed name: no chapter break above the head error.
+        _prevError =
+            '${widget.order[i].name}\n${err.offline ? 'offline\n' : ''}${err.message}';
       });
     }
   }
@@ -2217,16 +2222,33 @@ class _PageImageState extends State<_PageImage> {
     );
     Widget frame(BuildContext context, Widget child, int? frame, bool sync) =>
         (frame == null && !sync) ? placeholder : child;
-    Widget error(BuildContext context, Object e, StackTrace? s) => SizedBox(
-          width: widget.width,
-          height: widget.height ?? widget.width * 0.9,
+    Widget error(BuildContext context, Object e, StackTrace? s) {
+      final reason = friendlyError(e);
+      return SizedBox(
+        width: widget.width,
+        height: widget.height ?? widget.width * 0.9,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 24),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               const Icon(Icons.broken_image_outlined, color: Colors.white54),
               const SizedBox(height: 8),
               const Text("Couldn't load this page",
-                  style: TextStyle(color: Colors.white70)),
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white, fontSize: 16)),
+              const SizedBox(height: 6),
+              Text(
+                reason.isEmpty
+                    ? 'The page could not be loaded. Please check your internet connection.'
+                    : reason,
+                textAlign: TextAlign.center,
+                style: const TextStyle(color: Colors.white70, height: 1.35),
+              ),
+              const SizedBox(height: 4),
+              const Text('Tap Retry to try again.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white54, fontSize: 13)),
               TextButton(
                 onPressed: () {
                   setState(() => _attempt++);
@@ -2236,7 +2258,9 @@ class _PageImageState extends State<_PageImage> {
               ),
             ],
           ),
-        );
+        ),
+      );
+    }
 
     final imageWidget = Image(
       image: widget.image(_attempt),
@@ -2297,6 +2321,92 @@ class _HudSlide extends StatelessWidget {
   }
 }
 
+/// Title, why it failed, and what to do next when a chapter won't open.
+({String title, String reason, String action}) _chapterFailureCopy({
+  required String message,
+  required bool offline,
+}) {
+  const title = 'Unable to read this chapter.';
+  final lower = message.toLowerCase();
+
+  if (offline ||
+      lower.contains("couldn't reach") ||
+      lower.contains('check your connection') ||
+      lower.contains("you're offline")) {
+    return (
+      title: title,
+      reason:
+          'The page could not be loaded. Please check your internet connection.',
+      action: offline
+          ? 'Download chapters while online to read them anywhere. Tap Try again when you are back online.'
+          : 'Tap Try again when you have a connection.',
+    );
+  }
+  if (lower.contains('region') || lower.contains('not available in your')) {
+    return (
+      title: title,
+      reason: 'This chapter is not available in your region.',
+      action:
+          'Try another source, or contact support if the problem persists.',
+    );
+  }
+  if (lower.contains("couldn't find") ||
+      lower.contains('no pages') ||
+      lower.contains('empty page') ||
+      lower.contains('not found') ||
+      lower.contains('removed') ||
+      lower.contains('moved')) {
+    return (
+      title: title,
+      reason:
+          "We couldn't find the content. It may have been removed or moved.",
+      action:
+          'Try another source, or contact support if the problem persists.',
+    );
+  }
+  if (lower.contains('403') ||
+      lower.contains('refused') ||
+      lower.contains('restricted') ||
+      lower.contains('log in') ||
+      lower.contains('upgrade your')) {
+    return (
+      title: title,
+      reason:
+          'Access to this chapter is restricted. Please log in or upgrade your plan.',
+      action: 'Check access on the source, or pick another source.',
+    );
+  }
+  if (lower.contains("isn't installed or trusted")) {
+    return (
+      title: title,
+      reason: message,
+      action:
+          'Trust the extension in the Extension store, or pick another source.',
+    );
+  }
+  if (lower.contains('choose a source')) {
+    return (
+      title: title,
+      reason: message,
+      action: 'Pick a source for this title, then open the chapter again.',
+    );
+  }
+  if (lower.contains('taking too long')) {
+    return (
+      title: title,
+      reason:
+          'The page could not be loaded. The source took too long to respond.',
+      action: 'Tap Try again. Contact support if the problem persists.',
+    );
+  }
+  // Source already wrote a clear sentence — keep it as the reason.
+  return (
+    title: title,
+    reason: message,
+    action: 'Tap Try again. Contact support if the problem persists.',
+  );
+}
+
 class _ErrorView extends StatelessWidget {
   const _ErrorView({
     required this.message,
@@ -2312,6 +2422,7 @@ class _ErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final copy = _chapterFailureCopy(message: message, offline: offline);
     return SafeArea(
       child: Center(
         child: Padding(
@@ -2336,15 +2447,19 @@ class _ErrorView extends StatelessWidget {
               ),
             ),
             const SizedBox(height: 16),
-            Text(message,
+            Text(copy.title,
                 textAlign: TextAlign.center,
-                style: context.text.bodyLarge?.copyWith(color: Colors.white)),
-            if (offline) ...[
-              const SizedBox(height: 6),
-              Text('Download chapters while online to read them anywhere.',
-                  textAlign: TextAlign.center,
-                  style: context.text.bodySmall?.copyWith(color: Colors.white70)),
-            ],
+                style: context.text.titleMedium?.copyWith(color: Colors.white)),
+            const SizedBox(height: 8),
+            Text(copy.reason,
+                textAlign: TextAlign.center,
+                style: context.text.bodyMedium?.copyWith(
+                    color: Colors.white70, height: 1.4)),
+            const SizedBox(height: 6),
+            Text(copy.action,
+                textAlign: TextAlign.center,
+                style: context.text.bodySmall?.copyWith(
+                    color: Colors.white54, height: 1.35)),
             const SizedBox(height: 24),
             FilledButton(onPressed: onRetry, child: const Text('Try again')),
             const SizedBox(height: 8),
@@ -2444,14 +2559,50 @@ class _EdgeError extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // message: optional "Name\n" then optional "offline\n" then cause.
+    var rest = message;
+    String? chapterName;
+    if (rest.contains('\n') && !rest.startsWith('offline\n')) {
+      final i = rest.indexOf('\n');
+      chapterName = rest.substring(0, i);
+      rest = rest.substring(i + 1);
+    }
+    final offline = rest.startsWith('offline\n');
+    if (offline) rest = rest.substring('offline\n'.length);
+    final copy = _chapterFailureCopy(message: rest, offline: offline);
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
       child: Column(children: [
-        const Icon(Icons.error_outline_rounded, color: Colors.white70),
+        Icon(
+          offline ? Icons.cloud_off_rounded : Icons.error_outline_rounded,
+          color: Colors.white70,
+        ),
+        if (chapterName != null) ...[
+          const SizedBox(height: 8),
+          Text(chapterName,
+              textAlign: TextAlign.center,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.text.labelMedium
+                  ?.copyWith(color: Colors.white54)),
+        ],
         const SizedBox(height: 8),
-        Text(message,
+        Text(copy.title,
             textAlign: TextAlign.center,
-            style: context.text.bodyMedium?.copyWith(color: Colors.white)),
+            style: context.text.titleSmall?.copyWith(color: Colors.white)),
+        const SizedBox(height: 6),
+        Text(copy.reason,
+            textAlign: TextAlign.center,
+            style: context.text.bodyMedium
+                ?.copyWith(color: Colors.white70, height: 1.35)),
+        const SizedBox(height: 4),
+        Text(
+            onSkip != null
+                ? '${copy.action} Or skip this chapter.'
+                : copy.action,
+            textAlign: TextAlign.center,
+            style: context.text.bodySmall
+                ?.copyWith(color: Colors.white54, height: 1.35)),
         const SizedBox(height: 12),
         Wrap(spacing: 8, alignment: WrapAlignment.center, children: [
           FilledButton(onPressed: onRetry, child: const Text('Try again')),
