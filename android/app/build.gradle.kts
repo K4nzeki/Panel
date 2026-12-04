@@ -29,6 +29,10 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "com.readlist.panel"
         minSdk = flutter.minSdkVersion
@@ -37,6 +41,17 @@ android {
         versionName = flutter.versionName
         manifestPlaceholders["appAuthRedirectScheme"] = "com.readlist.panel"
     }
+
+    val releaseProperties = Properties()
+    val releasePropertiesFile = rootProject.file("key.properties")
+    if (releasePropertiesFile.isFile) {
+        releasePropertiesFile.inputStream().use(releaseProperties::load)
+    }
+    val uploadStoreFile =
+        releaseProperties.getProperty("storeFile")?.let { file(it) }
+    val hasUploadSigning = uploadStoreFile?.isFile == true &&
+        listOf("storePassword", "keyAlias", "keyPassword")
+            .all { !releaseProperties.getProperty(it).isNullOrBlank() }
 
     signingConfigs {
         create("releaseUpload") {
@@ -54,7 +69,12 @@ android {
 
     buildTypes {
         release {
-            signingConfig = signingConfigs.getByName("releaseUpload")
+            signingConfig = if (hasUploadSigning) {
+                signingConfigs.getByName("releaseUpload")
+            } else {
+                // Local sideload builds remain installable without Play credentials.
+                signingConfigs.getByName("debug")
+            }
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
@@ -77,23 +97,18 @@ android {
             )
         }
     }
+
+    sourceSets {
+        getByName("sideload").java {
+            srcDir("src/main/kotlin/com/readlist/panel/ext")
+            srcDir("src/main/kotlin/eu")
+            srcDir("src/main/kotlin/mihon")
+            srcDir("src/main/kotlin/tachiyomi")
+        }
+    }
 }
 
 kotlin {
-    sourceSets {
-        getByName("main") {
-            kotlin.exclude("com/readlist/panel/ext/**")
-            kotlin.exclude("eu/kanade/**")
-            kotlin.exclude("mihon/**")
-            kotlin.exclude("tachiyomi/**")
-        }
-        getByName("sideload") {
-            kotlin.srcDir("src/main/kotlin/com/readlist/panel/ext")
-            kotlin.srcDir("src/main/kotlin/eu")
-            kotlin.srcDir("src/main/kotlin/mihon")
-            kotlin.srcDir("src/main/kotlin/tachiyomi")
-        }
-    }
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17
     }
@@ -107,17 +122,17 @@ dependencies {
     implementation("androidx.appcompat:appcompat:1.7.0")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
 
-    add("sideloadImplementation", "org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
-    add("sideloadImplementation", "org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
-    add("sideloadImplementation", "org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
-    add("sideloadImplementation", "org.jetbrains.kotlinx:kotlinx-serialization-json-okio:1.13.0")
-    add("sideloadImplementation", "org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.13.0")
-    add("sideloadImplementation", "com.squareup.okhttp3:okhttp:5.5.1")
-    add("sideloadImplementation", "com.squareup.okhttp3:okhttp-brotli:5.5.1")
-    add("sideloadImplementation", "com.squareup.okhttp3:okhttp-zstd:5.5.1")
-    add("sideloadImplementation", "com.squareup.okio:okio:3.18.2")
-    add("sideloadImplementation", "org.jsoup:jsoup:1.24.1")
-    add("sideloadImplementation", "io.reactivex:rxjava:1.3.8")
-    add("sideloadImplementation", "uy.kohesive.injekt:injekt-core:1.16.1")
-    add("sideloadImplementation", "androidx.preference:preference-ktx:1.2.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.11.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json-okio:1.13.0")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.13.0")
+    implementation("com.squareup.okhttp3:okhttp:5.5.1")
+    implementation("com.squareup.okhttp3:okhttp-brotli:5.5.1")
+    implementation("com.squareup.okhttp3:okhttp-zstd:5.5.1")
+    implementation("com.squareup.okio:okio:3.18.2")
+    implementation("org.jsoup:jsoup:1.24.1")
+    implementation("io.reactivex:rxjava:1.3.8")
+    implementation("uy.kohesive.injekt:injekt-core:1.16.1")
+    implementation("androidx.preference:preference-ktx:1.2.1")
 }
