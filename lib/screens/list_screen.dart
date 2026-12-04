@@ -428,12 +428,37 @@ class _Header extends ConsumerWidget {
     final isLibrary = tab == ListTab.library;
     final controller = ref.read(listQueryProvider(tab).notifier);
     final online = ref.watch(onlineProvider);
+    final checking = ref.watch(updateCheckingProvider);
 
     return SliverAppBar(
       floating: true,
       snap: true,
       toolbarHeight: 84,
       titleSpacing: 20,
+      bottom: checking
+          ? PreferredSize(
+              preferredSize: const Size.fromHeight(22),
+              child: Container(
+                color: c.surfaceContainerLow,
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 12,
+                      height: 12,
+                      child: CircularProgressIndicator(
+                          strokeWidth: 2, color: c.primary),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Checking for new chapters…',
+                      style: context.text.labelSmall?.copyWith(color: c.primary),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          : null,
       title: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         mainAxisSize: MainAxisSize.min,

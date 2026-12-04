@@ -565,7 +565,7 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
   }
 
   /// The reading source's chapter list just loaded: if it has more chapters
-  /// than we knew about, show them as new (no notification).
+  /// than we knew about, update the latest chapter and notify if unread.
   Future<void> noteLatestFromReader(String entryId, int latest) async {
     final e = _current.where((x) => x.id == entryId).firstOrNull;
     if (e == null || (e.latestChapter ?? -1) >= latest) return;
@@ -573,6 +573,12 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
       'latest_chapter': latest,
       'latest_checked_at': DateTime.now().toUtc().toIso8601String(),
     });
+    if (e.status == EntryStatus.reading && !e.isPrivate && latest > e.chapter) {
+      await Notifications.showUpdates([SeriesUpdate(e, latest)]);
+      if (ref.mounted) {
+        await ref.read(inboxProvider.notifier).reload();
+      }
+    }
   }
 
   /// A chapter list of a main-list title loaded: keeps when its chapters

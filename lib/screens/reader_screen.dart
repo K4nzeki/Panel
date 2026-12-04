@@ -286,7 +286,12 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         },
         onPause: _flush,
         onDetach: _flush,
-        onResume: _clock.activity,
+        onResume: () {
+          _clock.activity();
+          if (mounted && (_error != null || _pages == null)) {
+            _load();
+          }
+        },
       );
     } catch (_) {}
     _clock.activity();
@@ -2224,39 +2229,46 @@ class _PageImageState extends State<_PageImage> {
         (frame == null && !sync) ? placeholder : child;
     Widget error(BuildContext context, Object e, StackTrace? s) {
       final reason = friendlyError(e);
-      return SizedBox(
-        width: widget.width,
-        height: widget.height ?? widget.width * 0.9,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Icon(Icons.broken_image_outlined, color: Colors.white54),
-              const SizedBox(height: 8),
-              const Text("Couldn't load this page",
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () {
+          setState(() => _attempt++);
+          _listen();
+        },
+        child: SizedBox(
+          width: widget.width,
+          height: widget.height ?? widget.width * 0.9,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                const Icon(Icons.broken_image_outlined, color: Colors.white54),
+                const SizedBox(height: 8),
+                const Text("Couldn't load this page",
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white, fontSize: 16)),
+                const SizedBox(height: 6),
+                Text(
+                  reason.isEmpty
+                      ? 'The page could not be loaded. Please check your internet connection.'
+                      : reason,
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white, fontSize: 16)),
-              const SizedBox(height: 6),
-              Text(
-                reason.isEmpty
-                    ? 'The page could not be loaded. Please check your internet connection.'
-                    : reason,
-                textAlign: TextAlign.center,
-                style: const TextStyle(color: Colors.white70, height: 1.35),
-              ),
-              const SizedBox(height: 4),
-              const Text('Tap Retry to try again.',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white54, fontSize: 13)),
-              TextButton(
-                onPressed: () {
-                  setState(() => _attempt++);
-                  _listen();
-                },
-                child: const Text('Retry'),
-              ),
-            ],
+                  style: const TextStyle(color: Colors.white70, height: 1.35),
+                ),
+                const SizedBox(height: 4),
+                const Text('Tap Retry to try again.',
+                    textAlign: TextAlign.center,
+                    style: TextStyle(color: Colors.white54, fontSize: 13)),
+                TextButton(
+                  onPressed: () {
+                    setState(() => _attempt++);
+                    _listen();
+                  },
+                  child: const Text('Retry'),
+                ),
+              ],
+            ),
           ),
         ),
       );

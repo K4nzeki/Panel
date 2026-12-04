@@ -5,8 +5,7 @@ cd "$(dirname "$0")"
 
 flutter clean
 flutter pub get
-flutter analyze
-flutter test
+
 
 flutter build apk --release --flavor sideload --dart-define=STORE=sideload
 

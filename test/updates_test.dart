@@ -1,8 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:panel/models/entry.dart';
 import 'package:panel/services/mangadex.dart';
+import 'package:panel/services/update_checker.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
+  setUp(() {
+    TestWidgetsFlutterBinding.ensureInitialized();
+    SharedPreferences.setMockInitialValues({});
+  });
   group('MangaDex latest chapter', () {
     test('takes the highest chapter across volumes, rounded down', () {
       final json = {
@@ -81,4 +87,47 @@ void main() {
       expect(e(latest: 13, status: EntryStatus.dropped).hasNewChapters, isFalse);
     });
   });
+
+  group('UpdateChecker notification triggers', () {
+    test('triggers update when latest > e.chapter even if latestChapter was null', () async {
+      final checker = UpdateChecker(source: _MockMangaDex(15));
+      const entry = Entry(
+        id: '1',
+        title: 'X',
+        type: EntryType.manhwa,
+        status: EntryStatus.reading,
+        chapter: 10,
+        latestChapter: null,
+        sourceId: 'mangadex:abc',
+      );
+      final updates = await checker.run(const [entry], (_, _) async {}, force: true);
+      expect(updates.length, 1);
+      expect(updates.single.latest, 15);
+      expect(updates.single.unread, 5);
+    });
+
+    test('triggers update when latest > previous latestChapter', () async {
+      final checker = UpdateChecker(source: _MockMangaDex(20));
+      const entry = Entry(
+        id: '1',
+        title: 'X',
+        type: EntryType.manhwa,
+        status: EntryStatus.reading,
+        chapter: 10,
+        latestChapter: 15,
+        sourceId: 'mangadex:abc',
+      );
+      final updates = await checker.run(const [entry], (_, _) async {}, force: true);
+      expect(updates.length, 1);
+      expect(updates.single.latest, 20);
+    });
+  });
+}
+
+class _MockMangaDex extends MangaDexService {
+  _MockMangaDex(this.latest);
+  final int latest;
+
+  @override
+  Future<int?> latestChapter(String mangaId) async => latest;
 }

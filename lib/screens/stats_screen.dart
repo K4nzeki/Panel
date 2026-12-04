@@ -63,7 +63,8 @@ class StatsScreen extends ConsumerWidget {
               actions: const [UpdatesButton(), SizedBox(width: 8)],
             ),
             SliverPadding(
-              padding: EdgeInsets.fromLTRB(horizontalInset, 0, horizontalInset, 32),
+              padding: EdgeInsets.fromLTRB(
+                  horizontalInset, 0, horizontalInset, 96 + MediaQuery.paddingOf(context).bottom),
               sliver: SliverList.list(children: [
                 // ---- One primary hero metric + three compact secondary metrics ----
                 _PrimaryHeroStat(

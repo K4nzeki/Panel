@@ -106,21 +106,24 @@ class LegalScreen extends StatelessWidget {
     final c = context.colors;
     return Scaffold(
       appBar: AppBar(title: const Text('Legal terms & disclaimer')),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
-        children: [
-          Text(
-            'Last updated: December 2026\n'
-            'Please read this so you know what Panel is responsible for.',
-            style: context.text.bodyMedium?.copyWith(color: c.onSurfaceVariant),
-          ),
-          for (final (title, body) in legalSections) ...[
-            const SizedBox(height: 20),
-            Text(title, style: context.text.titleMedium),
-            const SizedBox(height: 6),
-            Text(body, style: context.text.bodyMedium?.copyWith(height: 1.5)),
+      body: SafeArea(
+        child: ListView(
+          padding: EdgeInsets.fromLTRB(
+              20, 8, 20, 40 + MediaQuery.paddingOf(context).bottom),
+          children: [
+            Text(
+              'Last updated: December 2026\n'
+              'Please read this so you know what Panel is responsible for.',
+              style: context.text.bodyMedium?.copyWith(color: c.onSurfaceVariant),
+            ),
+            for (final (title, body) in legalSections) ...[
+              const SizedBox(height: 20),
+              Text(title, style: context.text.titleMedium),
+              const SizedBox(height: 6),
+              Text(body, style: context.text.bodyMedium?.copyWith(height: 1.5)),
+            ],
           ],
-        ],
+        ),
       ),
     );
   }

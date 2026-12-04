@@ -63,6 +63,12 @@ class UpdatesScreen extends ConsumerWidget {
               snap: true,
               toolbarHeight: 84,
               titleSpacing: 20,
+              bottom: checking
+                  ? const PreferredSize(
+                      preferredSize: Size.fromHeight(4),
+                      child: LinearProgressIndicator(),
+                    )
+                  : null,
               title: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,

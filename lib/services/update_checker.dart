@@ -109,9 +109,8 @@ class UpdateChecker {
           final patch = <String, dynamic>{'latest_checked_at': checkedAt};
           if (latest != null && latest != e.latestChapter) {
             patch['latest_chapter'] = latest;
-            // First check only records the number; later increases notify.
             final before = e.latestChapter;
-            if (before != null && latest > before && latest > e.chapter) {
+            if (latest > e.chapter && (before == null || latest > before)) {
               updates.add(SeriesUpdate(e, latest));
             }
           }
