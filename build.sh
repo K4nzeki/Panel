@@ -3,6 +3,7 @@
 set -e
 cd "$(dirname "$0")"
 
+flutter clean
 flutter pub get
 flutter analyze
 flutter test
