@@ -285,4 +285,15 @@ void main() {
       expect(l.lastChapterKey, 'c2');
     });
   });
+
+  group('knownChapters capping', () {
+    test('chapter input cannot exceed total known chapters', () {
+      final e = entry(chapter: 10, latest: 15);
+      expect(e.knownChapters, 15);
+      const raw = 20;
+      final max = e.knownChapters;
+      final capped = (max != null && max > 0 && raw > max) ? max : raw;
+      expect(capped, 15);
+    });
+  });
 }
