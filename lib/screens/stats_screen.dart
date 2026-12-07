@@ -110,8 +110,8 @@ class StatsScreen extends ConsumerWidget {
                 _SecondaryStatTile(
                   label: 'Time reading',
                   text: _timeText(ref.watch(readingDurationProvider).value),
-                  unit: 'hrs:mins',
                   icon: Icons.timer_outlined,
+                  centered: true,
                 ),
 
                 // ---- Last 14 days ----
@@ -426,8 +426,8 @@ class _SecondaryStatTile extends StatelessWidget {
     required this.label,
     this.value,
     this.text,
-    this.unit,
     required this.icon,
+    this.centered = false,
   });
 
   final String label;
@@ -435,16 +435,14 @@ class _SecondaryStatTile extends StatelessWidget {
   /// A count, shown with thousands separators; or [text] as it is.
   final int? value;
   final String? text;
-
-  /// Small unit after the figure (e.g. `hrs:mins`).
-  final String? unit;
   final IconData icon;
+  final bool centered;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
       decoration: ShapeDecoration(
         color: c.surfaceContainerLow,
         shape: RoundedSuperellipseBorder(
@@ -453,45 +451,42 @@ class _SecondaryStatTile extends StatelessWidget {
         ),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: centered ? CrossAxisAlignment.center : CrossAxisAlignment.start,
         children: [
           Row(
+            mainAxisAlignment: centered ? MainAxisAlignment.center : MainAxisAlignment.start,
+            mainAxisSize: centered ? MainAxisSize.min : MainAxisSize.max,
             children: [
               Icon(icon, color: c.onSurfaceVariant, size: 16),
               const SizedBox(width: 6),
-              Expanded(
-                child: Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.text.labelSmall
-                      ?.copyWith(color: c.onSurfaceVariant),
-                ),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: context.text.labelSmall
+                    ?.copyWith(color: c.onSurfaceVariant),
               ),
             ],
           ),
-          const SizedBox(height: 6),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.baseline,
-              textBaseline: TextBaseline.alphabetic,
-              children: [
-                Text(
-                  text ?? NumberFormat.decimalPattern().format(value ?? 0),
-                  style: context.text.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w800,
-                    fontFeatures: const [FontFeature.tabularFigures()],
+          const SizedBox(height: 8),
+          Center(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: centered ? Alignment.center : Alignment.centerLeft,
+              child: Row(
+                mainAxisAlignment: centered ? MainAxisAlignment.center : MainAxisAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Text(
+                    text ?? NumberFormat.decimalPattern().format(value ?? 0),
+                    style: context.text.titleLarge?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
-                ),
-                if (unit != null) ...[
-                  const SizedBox(width: 6),
-                  Text(unit!,
-                      style: context.text.labelSmall
-                          ?.copyWith(color: c.onSurfaceVariant)),
                 ],
-              ],
+              ),
             ),
           ),
         ],
@@ -500,7 +495,7 @@ class _SecondaryStatTile extends StatelessWidget {
   }
 }
 
-/// Total active reading time as `hrs:mins`: counted only while you scroll,
+/// Total active reading time as `00Hr:00Mins`: counted only while you scroll,
 /// turn pages or tap in the reader, paused in the background or when idle.
 String _timeText(Duration? time) =>
     time == null ? '–:––' : LocalStore.formatReadingDuration(time);

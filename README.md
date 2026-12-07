@@ -22,7 +22,9 @@ from it. The format is `MAJOR.MINOR.PATCH+BUILD`. Bump it in every release:
   Android refuses to install an update whose build number isn't higher than
   the installed one.
 
-Current: **3.9.3+41**. New: Suppress Cupertino deprecation warnings and clean up code.
+Current: **3.9.4+42**. New: Format reading time as 00Hr:00Mins and center it in its stats box.
+
+Previous: **3.9.3+41**. New: Suppress Cupertino deprecation warnings and clean up code.
 
 Previous: **3.9.2+40**. New: Clean up unused imports and fields.
 
