@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../theme.dart';
 import '../utils/motion.dart';
 import '../utils/tap_zones.dart';
 
@@ -21,9 +22,7 @@ class TapZoneOverlay extends StatelessWidget {
   final VoidCallback onDismiss;
   final TapZoneGridConfig config;
 
-  // Soft tints: the page stays readable underneath the guide.
-  static const _nextTint = Color(0x3322C55E); // ~20% green
-  static const _prevTint = Color(0x33F97316); // ~20% orange/coral
+  // Soft tints using theme primary / surface.
   static const _neutralTint = Color(0x0AFFFFFF);
 
   @override
@@ -86,10 +85,10 @@ class _ZoneCell extends StatelessWidget {
     final String? label;
     switch (action) {
       case ZoneAction.next:
-        bg = TapZoneOverlay._nextTint;
+        bg = context.colors.primary.withValues(alpha: 0.12);
         label = 'Next';
       case ZoneAction.prev:
-        bg = TapZoneOverlay._prevTint;
+        bg = context.colors.primary.withValues(alpha: 0.08);
         label = 'Prev';
       case ZoneAction.none:
         bg = TapZoneOverlay._neutralTint;

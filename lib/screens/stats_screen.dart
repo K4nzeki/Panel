@@ -345,7 +345,7 @@ class _Metric extends StatelessWidget {
               Text(value, style: context.text.titleLarge),
               if (icon != null) ...[
                 const SizedBox(width: 4),
-                Icon(icon, size: 18, color: const Color(0xFFF97316)),
+                Icon(icon, size: 18, color: context.colors.primary),
               ],
             ]),
             Text(label,

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1067,8 +1068,245 @@ Future<T?> showPanelSheet<T>({
     sheetAnimationStyle: AppMotion.sheet(context),
     isScrollControlled: isScrollControlled,
     useSafeArea: true,
-    showDragHandle: showDragHandle,
-    backgroundColor: backgroundColor ?? context.colors.surface,
-    builder: builder,
+    backgroundColor: Colors.transparent,
+    elevation: 0,
+    barrierColor: Colors.black.withValues(alpha: 0.4),
+    builder: (context) => ClipRSuperellipse(
+      borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.sheet)),
+      child: FrostedBar(
+        blur: true,
+        color: (backgroundColor ?? context.colors.surface).withValues(alpha: 0.92),
+        child: SafeArea(
+          child: Builder(builder: builder),
+        ),
+      ),
+    ),
   );
 }
+
+/// iOS 17/18 Large Title Bar Sliver
+class PanelLargeTitleBar extends StatelessWidget {
+  const PanelLargeTitleBar({
+    super.key,
+    required this.title,
+    this.largeTitle,
+    this.leading,
+    this.trailing,
+    this.actions,
+  });
+
+  final String title;
+  final String? largeTitle;
+  final Widget? leading;
+  final Widget? trailing;
+  final List<Widget>? actions;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final allActions = [
+      if (trailing != null) trailing!,
+      ...?actions,
+    ];
+    return CupertinoSliverNavigationBar(
+      largeTitle: Text(largeTitle ?? title),
+      middle: Text(title),
+      leading: leading,
+      trailing: allActions.isEmpty ? null : Row(mainAxisSize: MainAxisSize.min, children: allActions),
+      backgroundColor: c.surface.withValues(alpha: 0.82),
+      border: Border(
+        bottom: BorderSide(
+          color: c.outlineVariant,
+          width: 0.5,
+        ),
+      ),
+    );
+  }
+}
+
+/// Grouped Table Section (iOS Settings style)
+class PanelSection extends StatelessWidget {
+  const PanelSection({
+    super.key,
+    required this.children,
+    this.header,
+    this.footer,
+  });
+
+  final List<Widget> children;
+  final String? header;
+  final String? footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (header != null) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+              child: Text(
+                header!.toUpperCase(),
+                style: context.text.labelSmall?.copyWith(
+                  color: c.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: 0.5,
+                ),
+              ),
+            ),
+          ],
+          DecoratedBox(
+            decoration: ShapeDecoration(
+              color: c.surfaceContainerLow,
+              shape: RoundedSuperellipseBorder(
+                borderRadius: BorderRadius.circular(AppRadius.lg),
+              ),
+            ),
+            child: ListView.separated(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              padding: EdgeInsets.zero,
+              itemCount: children.length,
+              separatorBuilder: (_, _) => Divider(
+                height: 0.5,
+                thickness: 0.5,
+                indent: 16,
+                color: c.outlineVariant,
+              ),
+              itemBuilder: (_, i) => children[i],
+            ),
+          ),
+          if (footer != null) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+              child: Text(
+                footer!,
+                style: context.text.bodySmall?.copyWith(
+                  color: c.onSurfaceVariant,
+                  fontSize: 13,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Grouped Table Row (iOS Settings row style)
+class PanelRow extends StatelessWidget {
+  const PanelRow({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.subtitleWidget,
+    this.leading,
+    this.trailing,
+    this.onTap,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget? subtitleWidget;
+  final Widget? leading;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return TactilePress(
+      pressedScale: 0.98,
+      child: InkWell(
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 44),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
+              children: [
+                if (leading != null) ...[
+                  leading!,
+                  const SizedBox(width: 12),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(
+                        title,
+                        style: context.text.bodyMedium?.copyWith(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w400,
+                          color: c.onSurface,
+                        ),
+                      ),
+                      if (subtitleWidget != null) ...[
+                        const SizedBox(height: 2),
+                        DefaultTextStyle(
+                          style: context.text.bodySmall?.copyWith(
+                                color: c.onSurfaceVariant,
+                                fontSize: 13,
+                              ) ??
+                              const TextStyle(),
+                          child: subtitleWidget!,
+                        ),
+                      ] else if (subtitle != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle!,
+                          style: context.text.bodySmall?.copyWith(
+                            color: c.onSurfaceVariant,
+                            fontSize: 13,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                if (trailing != null) ...[
+                  const SizedBox(width: 8),
+                  trailing!,
+                ] else if (onTap != null) ...[
+                  const SizedBox(width: 8),
+                  Icon(
+                    CupertinoIcons.chevron_right,
+                    size: 16,
+                    color: c.outline,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Adaptive Switch
+class PanelSwitch extends StatelessWidget {
+  const PanelSwitch({
+    super.key,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return CupertinoSwitch(
+      value: value,
+      onChanged: onChanged,
+      activeTrackColor: context.colors.primary,
+    );
+  }
+}
+

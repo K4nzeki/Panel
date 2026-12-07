@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -140,11 +141,11 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     });
 
     final items = [
-      (label: 'Library', icon: Icons.collections_bookmark_outlined, activeIcon: Icons.collections_bookmark_rounded, badge: 0),
-      (label: 'To Read', icon: Icons.bookmark_border_rounded, activeIcon: Icons.bookmark_rounded, badge: toReadCount),
-      (label: 'Discover', icon: Icons.explore_outlined, activeIcon: Icons.explore_rounded, badge: 0),
-      (label: 'Stats', icon: Icons.insights_outlined, activeIcon: Icons.insights_rounded, badge: 0),
-      (label: 'Settings', icon: Icons.settings_outlined, activeIcon: Icons.settings_rounded, badge: 0),
+      (label: 'Library', icon: CupertinoIcons.collections, activeIcon: CupertinoIcons.collections_solid, badge: 0),
+      (label: 'To Read', icon: CupertinoIcons.bookmark, activeIcon: CupertinoIcons.bookmark_fill, badge: toReadCount),
+      (label: 'Discover', icon: CupertinoIcons.compass, activeIcon: CupertinoIcons.compass_fill, badge: 0),
+      (label: 'Stats', icon: CupertinoIcons.chart_bar, activeIcon: CupertinoIcons.chart_bar_fill, badge: 0),
+      (label: 'Settings', icon: CupertinoIcons.settings, activeIcon: CupertinoIcons.settings_solid, badge: 0),
     ];
     final size = MediaQuery.sizeOf(context);
     final useRail = windowClassOf(context) != WindowClass.compact ||
@@ -152,13 +153,14 @@ class _HomeShellState extends ConsumerState<HomeShell> {
 
     Widget tabIcon(int i, {required bool selected}) => Badge(
           isLabelVisible: items[i].badge > 0,
+          backgroundColor: const Color(0xFFFF3B30),
           label: Text(
             '${items[i].badge}',
             style: const TextStyle().tabular,
           ),
           child: Icon(
             selected ? items[i].activeIcon : items[i].icon,
-            size: 22,
+            size: 25,
           ),
         );
 

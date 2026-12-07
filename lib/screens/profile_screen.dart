@@ -1,3 +1,4 @@
+import 'package:flutter/cupertino.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,7 +15,6 @@ import '../state/extensions.dart';
 import '../state/providers.dart';
 import '../state/reader.dart';
 import '../theme.dart';
-import '../utils/motion.dart';
 import '../utils/import_merge.dart';
 import '../utils/import_parser.dart';
 import '../utils/sheet_import.dart';
@@ -25,168 +25,164 @@ import 'extension_store_screen.dart';
 import 'incognito_screen.dart';
 import 'legal_screen.dart';
 
-/// Settings tab. Panel has no accounts: everything here is saved on this
-/// phone only.
+/// Settings tab (iOS Settings style).
 class ProfileScreen extends ConsumerWidget {
   const ProfileScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeMode = ref.watch(themeModeProvider);
-    final c = context.colors;
     final downloads = ref.watch(downloadsProvider);
     final size = ref.watch(downloadsSizeProvider).value;
     final inset = (MediaQuery.sizeOf(context).width - 840) / 2;
-    final horizontalInset = inset > 16 ? inset : 16.0;
+    final horizontalInset = inset > 16 ? inset : 0.0;
 
     return Scaffold(
       body: CustomScrollView(
         slivers: [
-          const SliverAppBar(
-            floating: true,
-            toolbarHeight: 72,
-            titleSpacing: 20,
-            title: Text('Settings'),
-          ),
+          const PanelLargeTitleBar(title: 'Settings', largeTitle: 'Settings'),
           SliverPadding(
-            padding: EdgeInsets.fromLTRB(horizontalInset, 0, horizontalInset, 40),
+            padding: EdgeInsets.fromLTRB(horizontalInset, 16, horizontalInset, 40),
             sliver: SliverList.list(children: [
               // ---- Appearance ----
-              const SectionLabel('Appearance'),
-              Card(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: SegmentedButton<ThemeMode>(
-                    showSelectedIcon: false,
-                    segments: const [
-                      ButtonSegment(
-                          value: ThemeMode.system,
-                          icon: Icon(Icons.brightness_auto_rounded),
-                          label: Text('System')),
-                      ButtonSegment(
-                          value: ThemeMode.light,
-                          icon: Icon(Icons.light_mode_rounded),
-                          label: Text('Light')),
-                      ButtonSegment(
-                          value: ThemeMode.dark,
-                          icon: Icon(Icons.dark_mode_rounded),
-                          label: Text('Dark')),
-                    ],
-                    selected: {themeMode},
-                    onSelectionChanged: (s) =>
-                        ref.read(themeModeProvider.notifier).set(s.first),
+              PanelSection(
+                header: 'Appearance',
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: CupertinoSlidingSegmentedControl<ThemeMode>(
+                      groupValue: themeMode,
+                      children: const {
+                        ThemeMode.system: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          child: Text('System'),
+                        ),
+                        ThemeMode.light: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          child: Text('Light'),
+                        ),
+                        ThemeMode.dark: Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          child: Text('Dark'),
+                        ),
+                      },
+                      onValueChanged: (v) {
+                        if (v != null) {
+                          HapticFeedback.selectionClick();
+                          ref.read(themeModeProvider.notifier).set(v);
+                        }
+                      },
+                    ),
                   ),
-                ),
+                ],
               ),
 
-              const SectionLabel('Reading'),
-              Card(
-                child: Column(
-                  children: [
-                    SwitchListTile(
-                      secondary: const Icon(Icons.view_day_outlined),
-                      title: const Text('Continuous scrolling'),
-                      subtitle: const Text('Scroll directly into the next chapter'),
+              // ---- Reading ----
+              PanelSection(
+                header: 'Reading',
+                children: [
+                  PanelRow(
+                    title: 'Continuous scrolling',
+                    subtitle: 'Scroll directly into the next chapter',
+                    trailing: PanelSwitch(
                       value: ref.watch(continuousScrollProvider),
                       onChanged: (v) =>
                           ref.read(continuousScrollProvider.notifier).set(v),
                     ),
-                    SwitchListTile(
-                      secondary: const Icon(Icons.linear_scale_rounded),
-                      title: const Text('Progress bar'),
-                      subtitle: const Text('Show reading progress along the bottom'),
+                  ),
+                  PanelRow(
+                    title: 'Progress bar',
+                    subtitle: 'Show reading progress along the bottom',
+                    trailing: PanelSwitch(
                       value: ref.watch(readerProgressBarProvider),
                       onChanged: (v) =>
                           ref.read(readerProgressBarProvider.notifier).set(v),
                     ),
-                    SwitchListTile(
-                      secondary: const Icon(Icons.zoom_in_rounded),
-                      title: const Text('Double-tap zoom'),
-                      subtitle: const Text('Zoom into a page with a double tap'),
+                  ),
+                  PanelRow(
+                    title: 'Double-tap zoom',
+                    subtitle: 'Zoom into a page with a double tap',
+                    trailing: PanelSwitch(
                       value: ref.watch(doubleTapZoomProvider),
                       onChanged: (v) =>
                           ref.read(doubleTapZoomProvider.notifier).set(v),
                     ),
-                    const Divider(indent: 16, endIndent: 16),
-                    ListTile(
-                      leading: const Icon(Icons.translate_rounded),
-                      title: const Text('Reading language'),
-                      subtitle: const Text('Choose in Sources & extensions'),
-                      trailing: const Icon(Icons.chevron_right_rounded),
-                      onTap: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                          builder: (_) => const ExtensionStoreScreen(),
-                        ),
+                  ),
+                  PanelRow(
+                    title: 'Reading language',
+                    subtitle: 'Choose in Sources & extensions',
+                    onTap: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const ExtensionStoreScreen(),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
 
               if (ExtensionStoreNotifier.supported) ...[
-                const SectionLabel('Sources & extensions'),
-                Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.extension_outlined),
-                    title: const Text('Extension store'),
-                    subtitle: Text(switch (ref.watch(extensionStoreProvider)) {
-                      final s when s.repoUrls.isEmpty =>
-                        'Add a repo to read from more sites (MangaDex is built in)',
-                      final s =>
-                        '${s.extensions.where(s.isInstalled).length} installed · '
-                            '${s.repoUrls.length} repo${s.repoUrls.length == 1 ? '' : 's'}',
-                    }),
-                    trailing: const Icon(Icons.chevron_right_rounded),
-                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                        builder: (_) => const ExtensionStoreScreen())),
-                  ),
+                PanelSection(
+                  header: 'Sources & extensions',
+                  children: [
+                    PanelRow(
+                      title: 'Extension store',
+                      subtitle: switch (ref.watch(extensionStoreProvider)) {
+                        final s when s.repoUrls.isEmpty =>
+                          'Add a repo to read from more sites (MangaDex is built in)',
+                        final s =>
+                          '${s.extensions.where(s.isInstalled).length} installed · '
+                              '${s.repoUrls.length} repo${s.repoUrls.length == 1 ? '' : 's'}',
+                      },
+                      onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                          builder: (_) => const ExtensionStoreScreen())),
+                    ),
+                  ],
                 ),
               ],
 
               // ---- Incognito ----
-              const SectionLabel('Privacy'),
-              Card(
-                child: ListTile(
-                  leading: const Icon(Icons.visibility_off_outlined),
-                  title: const Text('Incognito'),
-                  subtitle: const Text(
-                      'Saved series, and which sources read without history'),
-                  trailing: const Icon(Icons.chevron_right_rounded),
-                  onTap: () => Navigator.of(context).push(MaterialPageRoute(
-                      builder: (_) => const IncognitoScreen())),
-                ),
+              PanelSection(
+                header: 'Privacy',
+                children: [
+                  PanelRow(
+                    title: 'Incognito',
+                    subtitle: 'Saved series, and which sources read without history',
+                    onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => const IncognitoScreen())),
+                  ),
+                ],
               ),
 
               if (Background.supported) ...[
-                const SectionLabel('Notifications'),
-                Card(
-                  child: ListTile(
-                    leading: const Icon(Icons.notifications_none_rounded),
-                    title: const Text('New chapter notifications'),
-                    subtitle: const Text('Ask Android for notification access'),
-                    onTap: () async {
-                      final ok = await confirm(
-                        context,
-                        title: 'Enable new chapter notifications?',
-                        message: 'Panel checks your reading list in the background '
-                            'and notifies you when a new chapter is found.',
-                        action: 'Continue',
-                      );
-                      if (ok == true) await Background.requestPermission();
-                    },
-                  ),
+                PanelSection(
+                  header: 'Notifications',
+                  children: [
+                    PanelRow(
+                      title: 'New chapter notifications',
+                      subtitle: 'Ask Android for notification access',
+                      onTap: () async {
+                        final ok = await confirm(
+                          context,
+                          title: 'Enable new chapter notifications?',
+                          message: 'Panel checks your reading list in the background '
+                              'and notifies you when a new chapter is found.',
+                          action: 'Continue',
+                        );
+                        if (ok == true) await Background.requestPermission();
+                      },
+                    ),
+                  ],
                 ),
               ],
 
               // ---- Downloads ----
               if (DownloadStore.supported) ...[
-                const SectionLabel('Downloads'),
-                Card(
-                  child: Column(children: [
-                    ListTile(
-                      leading: const Icon(Icons.folder_outlined),
-                      title: Text('${downloads.done.length} chapters downloaded'),
-                      subtitle: FutureBuilder<String>(
+                PanelSection(
+                  header: 'Downloads',
+                  children: [
+                    PanelRow(
+                      title: '${downloads.done.length} chapters downloaded',
+                      subtitleWidget: FutureBuilder<String>(
                         future: _folderLabel(),
                         builder: (_, snap) => Text([
                           if (size != null) _bytes(size),
@@ -195,13 +191,11 @@ class ProfileScreen extends ConsumerWidget {
                       ),
                     ),
                     if (downloads.queue.isNotEmpty) ...[
-                      const Divider(indent: 16, endIndent: 16),
-                      ListTile(
-                        leading: const Icon(Icons.downloading_rounded),
-                        title: Text('${downloads.queue.length} in the queue'),
-                        subtitle: Text(downloads.waitingForConnection
+                      PanelRow(
+                        title: '${downloads.queue.length} in the queue',
+                        subtitle: downloads.waitingForConnection
                             ? 'Paused until you are back online'
-                            : 'Downloading one chapter at a time'),
+                            : 'Downloading one chapter at a time',
                         trailing: TextButton(
                           onPressed: downloads.waitingForConnection
                               ? ref.read(downloadsProvider.notifier).resume
@@ -212,43 +206,39 @@ class ProfileScreen extends ConsumerWidget {
                         ),
                       ),
                     ],
-                    const Divider(indent: 16, endIndent: 16),
-                    ListTile(
-                      leading: Icon(Icons.delete_sweep_outlined, color: c.error),
-                      title: const Text('Delete all downloads'),
-                      enabled: downloads.done.isNotEmpty,
-                      onTap: () async {
-                        final ok = await confirm(context,
-                            title: 'Delete all downloaded chapters?',
-                            message: 'They are removed from this phone. '
-                                'Your list and progress are kept.',
-                            action: 'Delete',
-                            destructive: true);
-                        if (ok == true) {
-                          await ref.read(downloadsProvider.notifier).deleteAll();
-                        }
-                      },
+                    PanelRow(
+                      title: 'Delete all downloads',
+                      subtitle: downloads.done.isNotEmpty ? 'Remove all offline chapters' : 'No downloads',
+                      onTap: downloads.done.isEmpty
+                          ? null
+                          : () async {
+                              final ok = await confirm(context,
+                                  title: 'Delete all downloaded chapters?',
+                                  message: 'They are removed from this phone. '
+                                      'Your list and progress are kept.',
+                                  action: 'Delete',
+                                  destructive: true);
+                              if (ok == true) {
+                                await ref.read(downloadsProvider.notifier).deleteAll();
+                              }
+                            },
                     ),
-                  ]),
+                  ],
                 ),
               ],
 
               // ---- Your data ----
-              const SectionLabel('Your data'),
-              Card(
-                child: Column(children: [
-                  ListTile(
-                    leading: const Icon(Icons.file_download_outlined),
-                    title: const Text('Import titles'),
-                    subtitle: const Text('From an Excel / CSV file or a pasted list'),
+              PanelSection(
+                header: 'Your data',
+                children: [
+                  PanelRow(
+                    title: 'Import titles',
+                    subtitle: 'From an Excel / CSV file or a pasted list',
                     onTap: () => _import(context, ref),
                   ),
-                  const Divider(indent: 16, endIndent: 16),
-                  ListTile(
-                    leading: const Icon(Icons.copy_all_rounded),
-                    title: const Text('Copy list to clipboard'),
-                    subtitle: const Text(
-                        'Title | Chapter | Status | Type | Reread — use it as a backup'),
+                  PanelRow(
+                    title: 'Copy list to clipboard',
+                    subtitle: 'Title | Chapter | Status | Type | Reread — use it as a backup',
                     onTap: () async {
                       final entries =
                           ref.read(entriesProvider).value ?? const [];
@@ -259,41 +249,35 @@ class ProfileScreen extends ConsumerWidget {
                       }
                     },
                   ),
-                ]),
+                ],
               ),
 
               // ---- About ----
-              const SectionLabel('About'),
-              Card(
-                child: Column(children: [
+              PanelSection(
+                header: 'About',
+                children: [
                   if (Updater.supported) ...[
-                    ListTile(
-                      leading: const Icon(Icons.system_update_rounded),
-                      title: const Text('Check for updates'),
+                    PanelRow(
+                      title: 'Check for updates',
                       subtitle: Text(switch (ref.watch(appVersionProvider).value) {
                         final v? => 'Version $v',
                         null => 'Get the latest version from GitHub',
-                      }),
+                      }).data,
                       onTap: () => checkForUpdates(context, ref, manual: true),
                     ),
-                    const Divider(indent: 16, endIndent: 16),
                   ],
-                  ListTile(
-                    leading: const Icon(Icons.help_outline_rounded),
-                    title: const Text('Contact support'),
-                    subtitle: const Text(AppConfig.supportEmail),
+                  PanelRow(
+                    title: 'Contact support',
+                    subtitle: AppConfig.supportEmail,
                     onTap: () => launchUrl(
                         Uri.parse('mailto:${AppConfig.supportEmail}')),
                   ),
-                  const Divider(indent: 16, endIndent: 16),
-                  ListTile(
-                    leading: const Icon(Icons.gavel_rounded),
-                    title: const Text('Legal terms & disclaimer'),
-                    subtitle: const Text(
-                        'Third-party sources, your responsibility, no warranty'),
+                  PanelRow(
+                    title: 'Legal terms & disclaimer',
+                    subtitle: 'Third-party sources, your responsibility, no warranty',
                     onTap: () => openLegalTerms(context),
                   ),
-                ]),
+                ],
               ),
             ]),
           ),
@@ -306,7 +290,6 @@ class ProfileScreen extends ConsumerWidget {
     final dir = await DownloadStore.root();
     if (dir == null) return '';
     final p = dir.path;
-    // Show the part people can find in a file manager.
     final i = p.indexOf('Android/data/');
     return i >= 0 ? p.substring(i) : p;
   }
@@ -319,11 +302,8 @@ class ProfileScreen extends ConsumerWidget {
   }
 
   Future<void> _import(BuildContext context, WidgetRef ref) {
-    return showModalBottomSheet<void>(
+    return showPanelSheet(
       context: context,
-      sheetAnimationStyle: AppMotion.sheet(context),
-      isScrollControlled: true,
-      useSafeArea: true,
       builder: (_) => const _ImportSheet(),
     );
   }
@@ -397,7 +377,6 @@ class _ImportSheetState extends ConsumerState<_ImportSheet> {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    // Re-plan whenever the list changes.
     ref.watch(entriesProvider);
     final plan = _plan;
     final hasInput = _parsed.entries.isNotEmpty || _parsed.errors.isNotEmpty;
@@ -410,14 +389,14 @@ class _ImportSheetState extends ConsumerState<_ImportSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            const SizedBox(height: 12),
             Text('Import titles', style: context.text.headlineSmall),
             const SizedBox(height: 14),
 
             // ---- From a file ----
-            OutlinedButton.icon(
+            FilledButton.tonal(
               onPressed: _busy ? null : _pickFile,
-              icon: const Icon(Icons.table_chart_outlined),
-              label: Text(_fileName ?? 'Choose Excel or CSV file'),
+              child: Text(_fileName ?? 'Choose Excel or CSV file'),
             ),
             const SizedBox(height: 6),
             Text(
@@ -496,7 +475,6 @@ class _ImportSheetState extends ConsumerState<_ImportSheet> {
   }
 }
 
-/// "12 new · 3 will update chapters · 5 already in your list".
 class _PlanSummary extends StatelessWidget {
   const _PlanSummary({required this.plan, required this.errors});
   final ImportPlan plan;
@@ -516,19 +494,19 @@ class _PlanSummary extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        line(Icons.add_circle_outline_rounded, c.primary,
+        line(CupertinoIcons.add_circled, c.primary,
             '${plan.toAdd.length} new'),
         if (plan.toUpdate.isNotEmpty)
-          line(Icons.trending_up_rounded, c.tertiary,
+          line(CupertinoIcons.graph_square, c.tertiary,
               '${plan.toUpdate.length} already in your list, will move to the higher chapter'),
         if (plan.skipped > 0)
-          line(Icons.check_circle_outline_rounded, c.onSurfaceVariant,
+          line(CupertinoIcons.checkmark_circle, c.onSurfaceVariant,
               '${plan.skipped} already in your list, skipped'),
         if (plan.mergedInFile > 0)
-          line(Icons.call_merge_rounded, c.onSurfaceVariant,
+          line(CupertinoIcons.arrow_merge, c.onSurfaceVariant,
               '${plan.mergedInFile} repeated rows merged (kept the higher chapter)'),
         if (errors > 0)
-          line(Icons.error_outline_rounded, c.error, '$errors rows skipped'),
+          line(CupertinoIcons.exclamationmark_triangle, c.error, '$errors rows skipped'),
       ],
     );
   }

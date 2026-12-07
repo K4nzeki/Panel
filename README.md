@@ -22,7 +22,9 @@ from it. The format is `MAJOR.MINOR.PATCH+BUILD`. Bump it in every release:
   Android refuses to install an update whose build number isn't higher than
   the installed one.
 
-Current: **3.8.1+37**. New: iOS-style colors and critically damped motion.
+Current: **3.9.0+38**. New: iOS 17/18 native design system, colors, shared components, and navigation.
+
+Previous: **3.8.1+37**. New: iOS-style colors and critically damped motion.
 
 Previous: **3.8.0+36**. New: EntrySheet chapter counter refactoring and chapter capping unit test.
 

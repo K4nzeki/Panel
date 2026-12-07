@@ -1759,8 +1759,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
                               fav
                                   ? Icons.star_rounded
                                   : Icons.star_outline_rounded,
-                              color:
-                                  fav ? const Color(0xFFFFC94D) : Colors.white,
+                              color: fav ? context.colors.primary : Colors.white,
                             ),
                           );
                         }),

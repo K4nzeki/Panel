@@ -1,7 +1,6 @@
 // ignore: deprecated_member_use
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
-
 import 'package:material_ui/material_ui.dart';
 
 import 'models/entry.dart';
@@ -17,12 +16,12 @@ class StatusColors extends ThemeExtension<StatusColors> {
 
   /// Distinct icon per reading status so color is never the sole indicator.
   static IconData iconOf(EntryStatus s) => switch (s) {
-    EntryStatus.toRead => Icons.bookmark_border_rounded,
-    EntryStatus.reading => Icons.auto_stories_outlined,
-    EntryStatus.finished => Icons.check_circle_outline_rounded,
-    EntryStatus.dropped => Icons.pause_circle_outline_rounded,
-    EntryStatus.cancelled => Icons.cancel_outlined,
-  };
+        EntryStatus.toRead => CupertinoIcons.bookmark,
+        EntryStatus.reading => CupertinoIcons.book,
+        EntryStatus.finished => CupertinoIcons.checkmark_circle,
+        EntryStatus.dropped => CupertinoIcons.pause_circle,
+        EntryStatus.cancelled => CupertinoIcons.xmark_circle,
+      };
 
   static const light = StatusColors({
     EntryStatus.toRead: Color(0xFF3634A3),
@@ -68,11 +67,11 @@ extension ThemeX on BuildContext {
 
 abstract final class AppRadius {
   static const double xs = 8;
-  static const double sm = 12;
-  static const double md = 14;
-  static const double lg = 18;
-  static const double xl = 22;
-  static const double sheet = 26;
+  static const double sm = 10;
+  static const double md = 12;
+  static const double lg = 16;
+  static const double xl = 20;
+  static const double sheet = 24;
   static const double pill = 999;
 }
 
@@ -85,28 +84,12 @@ abstract final class AppSpace {
   static const double xxl = 32;
 }
 
-/// Panel Design System
-///
-/// - **Type scale**: Two primary weights (`w700` display/screen titles, `w600`
-///   section/card titles & labels, `w400` body/captions). Numeric roles enable
-///   [FontFeature.tabularFigures] via [TabularText].
-/// - **Spacing**: Use [AppSpace] exclusively (`4, 8, 12, 16, 24, 32`) with a
-///   `16 dp` screen edge margin and `8 dp` rhythm.
-/// - **Shape**: Continuous superellipse corners via [AppRadius] (`8, 12, 14,
-///   18, 22, 26, 999`).
-/// - **Color & Contrast**: iOS system neutrals with blue as the sole accent;
-///   status colors are always paired with [StatusColors.iconOf] or text labels.
-///   All text meets WCAG AA (>= 4.5:1) in both themes.
-/// - **Elevation**: Tonal surface containers (`surfaceContainerLow` -> `High`)
-///   instead of drop shadows; shadows reserved for floating sheets/snackbars.
-/// - **Iconography**: Rounded outlined icons by default, filled for active tabs.
-/// - **Motion**: Short (150–250 ms) springs via `AppMotion`, reduced when
-///   `MediaQuery.disableAnimationsOf` is enabled.
+/// Panel Design System (iOS 17/18 Style)
 class AppTheme {
   static const _iosBlue = Color(0xFF007AFF);
-  static const _iosBlueText = Color(0xFF005FCC);
+  static const _iosBlueText = Color(0xFF0062CC);
+  static const _iosDarkBlue = Color(0xFF0A84FF);
 
-  /// System status & navigation bar icon contrast for [brightness].
   static SystemUiOverlayStyle overlayStyle(Brightness brightness) {
     final dark = brightness == Brightness.dark;
     return SystemUiOverlayStyle(
@@ -121,50 +104,50 @@ class AppTheme {
   }
 
   static ThemeData light() => _build(
-    const ColorScheme.light(
-      primary: _iosBlueText,
-      onPrimary: Colors.white,
-      secondary: _iosBlueText,
-      onSecondary: Colors.white,
-      tertiary: _iosBlue,
-      onTertiary: Colors.white,
-      surface: Color(0xFFF2F2F7),
-      surfaceContainerLowest: Colors.white,
-      surfaceContainerLow: Colors.white,
-      surfaceContainer: Color(0xFFE5E5EA),
-      surfaceContainerHigh: Color(0xFFE5E5EA),
-      onSurface: Color(0xFF1C1C1E),
-      onSurfaceVariant: Color(0xFF3C3C43),
-      outline: Color(0xFF8E8E93),
-      outlineVariant: Color(0x4A3C3C43),
-      error: Color(0xFFD70015),
-      onError: Colors.white,
-    ),
-    StatusColors.light,
-  );
+        const ColorScheme.light(
+          primary: _iosBlueText,
+          onPrimary: Colors.white,
+          secondary: _iosBlueText,
+          onSecondary: Colors.white,
+          tertiary: _iosBlue,
+          onTertiary: Colors.white,
+          surface: Color(0xFFF2F2F7),
+          surfaceContainerLowest: Color(0xFFFFFFFF),
+          surfaceContainerLow: Color(0xFFFFFFFF),
+          surfaceContainer: Color(0xFFE5E5EA),
+          surfaceContainerHigh: Color(0xFFE5E5EA),
+          onSurface: Color(0xFF000000),
+          onSurfaceVariant: Color(0x993C3C43), // #3C3C43 @ 60%
+          outline: Color(0xFF8E8E93),
+          outlineVariant: Color(0x4A3C3C43), // #3C3C43 @ 29%
+          error: Color(0xFFD70015),
+          onError: Colors.white,
+        ),
+        StatusColors.light,
+      );
 
   static ThemeData dark() => _build(
-    const ColorScheme.dark(
-      primary: Color(0xFF0A84FF),
-      onPrimary: Colors.black,
-      secondary: Color(0xFF0A84FF),
-      onSecondary: Colors.black,
-      tertiary: Color(0xFF0A84FF),
-      onTertiary: Colors.black,
-      surface: Colors.black,
-      surfaceContainerLowest: Colors.black,
-      surfaceContainerLow: Color(0xFF1C1C1E),
-      surfaceContainer: Color(0xFF2C2C2E),
-      surfaceContainerHigh: Color(0xFF3A3A3C),
-      onSurface: Colors.white,
-      onSurfaceVariant: Color(0xFFEBEBF5),
-      outline: Color(0xFF8E8E93),
-      outlineVariant: Color(0x4AEBEBF5),
-      error: Color(0xFFFF453A),
-      onError: Colors.black,
-    ),
-    StatusColors.dark,
-  );
+        const ColorScheme.dark(
+          primary: _iosDarkBlue,
+          onPrimary: Colors.black,
+          secondary: _iosDarkBlue,
+          onSecondary: Colors.black,
+          tertiary: _iosDarkBlue,
+          onTertiary: Colors.black,
+          surface: Color(0xFF000000),
+          surfaceContainerLowest: Color(0xFF000000),
+          surfaceContainerLow: Color(0xFF1C1C1E),
+          surfaceContainer: Color(0xFF2C2C2E),
+          surfaceContainerHigh: Color(0xFF3A3A3C),
+          onSurface: Color(0xFFFFFFFF),
+          onSurfaceVariant: Color(0x99EBEBF5), // #EBEBF5 @ 60%
+          outline: Color(0xFF8E8E93),
+          outlineVariant: Color(0xA6545458), // #545458 @ 65%
+          error: Color(0xFFFF453A),
+          onError: Colors.black,
+        ),
+        StatusColors.dark,
+      );
 
   static ThemeData _build(ColorScheme scheme, StatusColors status) {
     final base = ThemeData(
@@ -173,50 +156,44 @@ class AppTheme {
       scaffoldBackgroundColor: scheme.surface,
       visualDensity: VisualDensity.standard,
       splashFactory: NoSplash.splashFactory,
-      materialTapTargetSize: MaterialTapTargetSize.padded, // >= 48 dp hit area
+      materialTapTargetSize: MaterialTapTargetSize.padded,
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
-          TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
+          TargetPlatform.android: CupertinoPageTransitionsBuilder(),
           TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
         },
       ),
     );
     final t = base.textTheme;
-    // Optical tracking: negative on display/headers, neutral on body, slightly
-    // open on small metadata; tabular figures on every numeric role.
     final text = t.copyWith(
-      displaySmall:
-          t.displaySmall
-              ?.copyWith(
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.6,
-                height: 1.1,
-              )
-              .tabular,
-      headlineMedium:
-          t.headlineMedium
-              ?.copyWith(
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.5,
-                height: 1.12,
-              )
-              .tabular,
-      headlineSmall:
-          t.headlineSmall
-              ?.copyWith(
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.35,
-                height: 1.18,
-              )
-              .tabular,
-      titleLarge:
-          t.titleLarge
-              ?.copyWith(
-                fontWeight: FontWeight.w700,
-                letterSpacing: -0.25,
-                height: 1.22,
-              )
-              .tabular,
+      displaySmall: t.displaySmall
+          ?.copyWith(
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.6,
+            height: 1.1,
+          )
+          .tabular,
+      headlineMedium: t.headlineMedium
+          ?.copyWith(
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.5,
+            height: 1.12,
+          )
+          .tabular,
+      headlineSmall: t.headlineSmall
+          ?.copyWith(
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.35,
+            height: 1.18,
+          )
+          .tabular,
+      titleLarge: t.titleLarge
+          ?.copyWith(
+            fontWeight: FontWeight.w700,
+            letterSpacing: -0.25,
+            height: 1.22,
+          )
+          .tabular,
       titleMedium: t.titleMedium?.copyWith(
         fontWeight: FontWeight.w600,
         letterSpacing: -0.15,
@@ -236,7 +213,6 @@ class AppTheme {
       labelMedium: t.labelMedium?.copyWith(letterSpacing: 0.15).tabular,
       labelSmall: t.labelSmall?.copyWith(letterSpacing: 0.25).tabular,
     );
-    final controlRadius = BorderRadius.circular(AppRadius.md);
     final hairline = BorderSide(color: scheme.outlineVariant, width: 0.5);
 
     return base.copyWith(
@@ -248,70 +224,72 @@ class AppTheme {
         systemOverlayStyle: overlayStyle(scheme.brightness),
         elevation: 0,
         scrolledUnderElevation: 0,
-        centerTitle: false,
-        titleTextStyle: text.titleLarge?.copyWith(color: scheme.onSurface),
+        centerTitle: true,
+        titleTextStyle: text.titleLarge?.copyWith(
+          color: scheme.onSurface,
+          fontSize: 17,
+          fontWeight: FontWeight.w600,
+        ),
       ),
       cardTheme: CardThemeData(
-        elevation: 0,
+        elevation: scheme.brightness == Brightness.dark ? 0 : 0.5,
         margin: EdgeInsets.zero,
-        color: scheme.surfaceContainerLowest,
+        color: scheme.surfaceContainerLow,
         surfaceTintColor: Colors.transparent,
         shape: RoundedSuperellipseBorder(
           borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        height: 64,
+        height: 60,
         elevation: 0,
-        backgroundColor: scheme.surface.withValues(alpha: 0.82),
+        backgroundColor: scheme.surface.withValues(alpha: 0.8),
         surfaceTintColor: Colors.transparent,
-        indicatorColor: scheme.primary.withValues(alpha: 0.14),
-        indicatorShape: RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
-        ),
+        indicatorColor: Colors.transparent,
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         iconTheme: WidgetStateProperty.resolveWith(
           (states) => IconThemeData(
-            color:
-                states.contains(WidgetState.selected)
-                    ? scheme.primary
-                    : scheme.onSurfaceVariant,
+            color: states.contains(WidgetState.selected)
+                ? scheme.primary
+                : scheme.onSurfaceVariant,
+            size: 25,
           ),
         ),
         labelTextStyle: WidgetStateProperty.resolveWith(
           (states) => text.labelSmall?.copyWith(
-            fontWeight:
-                states.contains(WidgetState.selected)
-                    ? FontWeight.w600
-                    : FontWeight.w500,
-            color:
-                states.contains(WidgetState.selected)
-                    ? scheme.onSurface
-                    : scheme.onSurfaceVariant,
+            fontSize: 10,
+            fontWeight: states.contains(WidgetState.selected)
+                ? FontWeight.w600
+                : FontWeight.w500,
+            color: states.contains(WidgetState.selected)
+                ? scheme.primary
+                : scheme.onSurfaceVariant,
           ),
         ),
       ),
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
-        fillColor: scheme.surfaceContainerLow,
+        fillColor: scheme.brightness == Brightness.dark
+            ? const Color(0x3DEBEBF5) // @ 24%
+            : const Color(0x1F767680), // @ 12%
         contentPadding: const EdgeInsets.symmetric(
           horizontal: 14,
           vertical: AppSpace.md,
         ),
         border: OutlineInputBorder(
-          borderRadius: controlRadius,
-          borderSide: hairline,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: controlRadius,
-          borderSide: hairline,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: controlRadius,
-          borderSide: BorderSide(color: scheme.primary, width: 1.5),
+          borderRadius: BorderRadius.circular(AppRadius.sm),
+          borderSide: BorderSide.none,
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: controlRadius,
+          borderRadius: BorderRadius.circular(AppRadius.sm),
           borderSide: BorderSide(color: scheme.error, width: 1.2),
         ),
         hintStyle: TextStyle(color: scheme.onSurfaceVariant),
@@ -319,7 +297,7 @@ class AppTheme {
       popupMenuTheme: PopupMenuThemeData(
         color: scheme.surfaceContainerHigh,
         surfaceTintColor: Colors.transparent,
-        elevation: 6,
+        elevation: 8,
         shape: RoundedSuperellipseBorder(
           borderRadius: BorderRadius.circular(AppRadius.md),
           side: hairline,
@@ -328,42 +306,21 @@ class AppTheme {
       filledButtonTheme: FilledButtonThemeData(
         style: FilledButton.styleFrom(
           minimumSize: const Size(64, 50),
-          shape: RoundedSuperellipseBorder(borderRadius: controlRadius),
-          textStyle: text.labelLarge?.copyWith(fontSize: 15),
-        ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(64, 50),
-          shape: RoundedSuperellipseBorder(borderRadius: controlRadius),
-          side: hairline,
-        ),
-      ),
-      segmentedButtonTheme: SegmentedButtonThemeData(
-        style: SegmentedButton.styleFrom(
           shape: RoundedSuperellipseBorder(
-            borderRadius: BorderRadius.circular(AppRadius.sm),
-          ),
-          side: hairline,
-          selectedBackgroundColor: scheme.primary.withValues(alpha: 0.16),
-          selectedForegroundColor: scheme.onSurface,
+              borderRadius: BorderRadius.circular(AppRadius.md)),
+          textStyle: text.labelLarge?.copyWith(fontSize: 17, fontWeight: FontWeight.w600),
         ),
       ),
-      chipTheme: base.chipTheme.copyWith(
-        shape: RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(AppRadius.sm),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(
+          minimumSize: const Size(64, 44),
+          shape: RoundedSuperellipseBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md)),
         ),
-        side: hairline,
-        backgroundColor: scheme.surfaceContainerLow,
-        selectedColor: scheme.primary.withValues(alpha: 0.15),
-        labelStyle: text.labelLarge,
-        showCheckmark: false,
       ),
-      // Shadows only on what floats: sheets, popovers, the FAB, snack bars.
       bottomSheetTheme: BottomSheetThemeData(
-        elevation: 6,
-        modalElevation: 6,
-        shadowColor: Colors.black.withValues(alpha: 0.35),
+        elevation: 0,
+        modalElevation: 0,
         backgroundColor: scheme.surface,
         surfaceTintColor: Colors.transparent,
         clipBehavior: Clip.antiAlias,
@@ -377,11 +334,10 @@ class AppTheme {
         ),
       ),
       dialogTheme: DialogThemeData(
-        backgroundColor: scheme.surfaceContainerLow,
+        backgroundColor: scheme.surfaceContainerHigh,
         surfaceTintColor: Colors.transparent,
         shape: RoundedSuperellipseBorder(
           borderRadius: BorderRadius.circular(AppRadius.xl),
-          side: hairline,
         ),
       ),
       snackBarTheme: SnackBarThemeData(
@@ -393,24 +349,19 @@ class AppTheme {
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
-        elevation: 2,
+        elevation: 0,
         shape: RoundedSuperellipseBorder(
-          borderRadius: BorderRadius.circular(AppRadius.md),
-        ),
-      ),
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(
-          minimumSize: const Size(64, 44),
-          shape: RoundedSuperellipseBorder(borderRadius: controlRadius),
+          borderRadius: BorderRadius.circular(AppRadius.lg),
         ),
       ),
       listTileTheme: ListTileThemeData(
-        shape: RoundedSuperellipseBorder(borderRadius: controlRadius),
+        shape: RoundedSuperellipseBorder(
+            borderRadius: BorderRadius.circular(AppRadius.md)),
       ),
       dividerTheme: DividerThemeData(
         color: scheme.outlineVariant,
         space: 1,
-        thickness: 1,
+        thickness: 0.5,
       ),
     );
   }

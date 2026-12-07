@@ -9,7 +9,7 @@ publish_to: "https://github.com/K4nzeki/Panel"
 # BUILD (after +) always goes up by 1, whatever changed: Android won't
 # install an update over a build with the same or a higher number.
 # See "Versioning" in README.md.
-version: 3.8.1+37
+version: 3.9.0+38
 
 environment:
   sdk: ">=3.7.0 <4.0.0"
@@ -29,6 +29,7 @@ dependencies:
   archive: ^4.0.4
   # Reads extension sites' pages: chapters, page images, missing covers.
   html: ^0.15.5
+  cupertino_icons: ^1.0.8
   # New-chapter checks in the background + notifications.
   workmanager: ^0.10.3
   # Pinned below 20: newer versions need compileSdk 37 / AGP 9.1.
