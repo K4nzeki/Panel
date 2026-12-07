@@ -22,7 +22,11 @@ from it. The format is `MAJOR.MINOR.PATCH+BUILD`. Bump it in every release:
   Android refuses to install an update whose build number isn't higher than
   the installed one.
 
-Current: **3.9.1+39**. New: Removed annoying new-chapter snackbar alerts.
+Current: **3.9.3+41**. New: Suppress Cupertino deprecation warnings and clean up code.
+
+Previous: **3.9.2+40**. New: Clean up unused imports and fields.
+
+Previous: **3.9.1+39**. New: Removed annoying new-chapter snackbar alerts.
 
 Previous: **3.9.0+38**. New: iOS 17/18 native design system, colors, shared components, and navigation.
 

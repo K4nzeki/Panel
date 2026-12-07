@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,7 +12,6 @@ import 'stats_screen.dart';
 import 'updates_screen.dart';
 import '../models/entry.dart';
 import '../services/background.dart';
-import '../services/inbox.dart';
 import '../services/updater.dart';
 import '../state/inbox.dart';
 import '../state/providers.dart';
@@ -36,7 +36,6 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   static const _statsTab = 3;
 
   int _index = _libraryTab;
-  final _openedAt = DateTime.now();
 
   /// Tabs built so far. A tab is built the first time it's opened (then
   /// kept), so launch only builds the library instead of all the screens
