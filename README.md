@@ -22,7 +22,13 @@ from it. The format is `MAJOR.MINOR.PATCH+BUILD`. Bump it in every release:
   Android refuses to install an update whose build number isn't higher than
   the installed one.
 
-Current: **3.9.4+42**. New: Format reading time as 00Hr:00Mins and center it in its stats box.
+Current: **3.9.7+45**. New: Add automatic transient-load retry in reader to prevent false chapter errors.
+
+Previous: **3.9.6+44**. New: Add smooth tab change transition.
+
+Previous: **3.9.5+43**. New: Format reading time as 00d 00h 00m.
+
+Previous: **3.9.4+42**. New: Format reading time as 00Hr:00Mins and center it in its stats box.
 
 Previous: **3.9.3+41**. New: Suppress Cupertino deprecation warnings and clean up code.
 

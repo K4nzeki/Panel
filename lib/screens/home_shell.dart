@@ -169,14 +169,28 @@ class _HomeShellState extends ConsumerState<HomeShell> {
               ),
             ),
           Expanded(
-            child: IndexedStack(index: _index, children: [
-              for (var i = 0; i < _pages.length; i++)
-                // Hidden tabs stay alive but stop ticking (skeletons, spinners).
-                TickerMode(
-                  enabled: i == _index,
-                  child: _built.contains(i) ? _pages[i] : const SizedBox.shrink(),
+            child: AnimatedSwitcher(
+              duration: AppMotion.dur(context, const Duration(milliseconds: 160)),
+              reverseDuration: AppMotion.dur(context, const Duration(milliseconds: 120)),
+              transitionBuilder: (child, animation) => FadeTransition(
+                opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
+                child: child,
+              ),
+              child: KeyedSubtree(
+                key: ValueKey(_index),
+                child: IndexedStack(
+                  index: _index,
+                  children: [
+                    for (var i = 0; i < _pages.length; i++)
+                      // Hidden tabs stay alive but stop ticking (skeletons, spinners).
+                      TickerMode(
+                        enabled: i == _index,
+                        child: _built.contains(i) ? _pages[i] : const SizedBox.shrink(),
+                      ),
+                  ],
                 ),
-            ]),
+              ),
+            ),
           ),
         ],
       ),

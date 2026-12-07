@@ -526,7 +526,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   /// Opens chapter [_index] on its own: the first open, Retry, the
   /// chapter buttons, or a new strip. Continuous scrolling then loads the
   /// chapters around it as you scroll.
-  Future<void> _load() async {
+  Future<void> _load({bool isRetry = false}) async {
     final gen = ++_gen;
     // Leaving this chapter (or retrying it): stop loading its pages.
     _prefetch?.cancel();
@@ -546,17 +546,33 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       _pageOffset = 0;
       _resetEdges();
     });
-    final _Segment seg;
+    _Segment seg;
     try {
       seg = await _fetchSegment(_index);
     } catch (e) {
       if (!mounted || gen != _gen) return;
-      final err = sourceError(e, 'The source');
-      setState(() {
-        _offline = err.offline;
-        _error = err.message;
-      });
-      return;
+      if (!isRetry) {
+        await Future<void>.delayed(const Duration(milliseconds: 400));
+        if (!mounted || gen != _gen) return;
+        try {
+          seg = await _fetchSegment(_index);
+        } catch (e2) {
+          if (!mounted || gen != _gen) return;
+          final err = sourceError(e2, 'The source');
+          setState(() {
+            _offline = err.offline;
+            _error = err.message;
+          });
+          return;
+        }
+      } else {
+        final err = sourceError(e, 'The source');
+        setState(() {
+          _offline = err.offline;
+          _error = err.message;
+        });
+        return;
+      }
     }
     if (!mounted || gen != _gen) return;
     final pages = seg.pages;
@@ -1596,7 +1612,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       content = _ErrorView(
         message: _error!,
         offline: _offline,
-        onRetry: _load,
+        onRetry: () => _load(isRetry: true),
         onPickSource: () async {
           final entry = (ref.read(entriesProvider).value ?? const <Entry>[])
               .where((e) => e.id == widget.entryId)

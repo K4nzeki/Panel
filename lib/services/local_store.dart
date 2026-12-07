@@ -370,12 +370,13 @@ class LocalStore {
     return next;
   }
 
-  /// Formats [d] as `00Hr:00Mins` (e.g. `00Hr:00Mins`, `01Hr:05Mins`, `12Hr:34Mins`).
+  /// Formats [d] as `00d 00h 00m` (e.g. `00d 00h 00m`, `00d 05h 32m`, `01d 12h 15m`).
   static String formatReadingDuration(Duration d) {
-    final totalMins = d.inMinutes < 0 ? 0 : d.inMinutes;
-    final hrs = totalMins ~/ 60;
-    final mins = totalMins % 60;
-    return '${hrs.toString().padLeft(2, '0')}Hr:${mins.toString().padLeft(2, '0')}Mins';
+    final totalSecs = d.inSeconds < 0 ? 0 : d.inSeconds;
+    final days = totalSecs ~/ 86400;
+    final hrs = (totalSecs % 86400) ~/ 3600;
+    final mins = (totalSecs % 3600) ~/ 60;
+    return '${days.toString().padLeft(2, '0')}d ${hrs.toString().padLeft(2, '0')}h ${mins.toString().padLeft(2, '0')}m';
   }
 
   static _Activity _activity(SharedPreferences prefs) {
