@@ -472,11 +472,17 @@ class PrivateEntriesNotifier extends Notifier<Map<String, Entry>> {
   }
 
   Future<void> bumpChapter(Entry e, int by) async {
+    final max = e.knownChapters;
     final raw = e.chapter + by;
-    await setChapter(e, raw < 0 ? 0 : raw);
+    final target = (max != null && max > 0 && raw > max) ? max : raw;
+    await setChapter(e, target < 0 ? 0 : target);
   }
 
   Future<void> setChapter(Entry e, int next) async {
+    final max = e.knownChapters;
+    if (max != null && max > 0 && next > max) {
+      next = max;
+    }
     if (next == e.chapter) return;
     var optimistic = e.copyWith(chapter: next, lastReadAt: DateTime.now());
     if (next == 0 && e.chapter > 0) {

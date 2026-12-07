@@ -73,7 +73,7 @@ class UpdateChecker {
     final now = DateTime.now();
     final entries = all
         .where((e) =>
-            e.status == EntryStatus.reading &&
+            (e.status == EntryStatus.reading || e.status == EntryStatus.toRead) &&
             !e.isPrivate && // Incognito titles are never checked from here
             e.type != EntryType.comic && // not on MangaDex
             (force ||

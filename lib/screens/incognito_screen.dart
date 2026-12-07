@@ -818,81 +818,88 @@ class _IncognitoSeriesMenu extends ConsumerWidget {
             borderRadius: BorderRadius.circular(20),
             border: Border.all(color: c.outlineVariant.withValues(alpha: 0.6)),
           ),
-          child: Column(
-            children: [
-              Row(
-                children: [
-                  RoundIconButton(
-                    icon: Icons.remove_rounded,
-                    onTap: e.chapter > 0
-                        ? () => run(() => notifier.bumpChapter(e, -1))
-                        : null,
-                  ),
-                  Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
-                      onTap: () => run(() async {
-                        final v = await promptNumber(context,
-                            title: 'Current chapter', initial: e.chapter);
-                        if (v == null || v == e.chapter) return;
-                        await notifier.bumpChapter(e, (v - e.chapter).toInt());
-                      }),
-                      child: Column(
-                        children: [
-                          Text('CHAPTER',
-                              style: context.text.labelSmall?.copyWith(
-                                  color: c.onSurfaceVariant,
-                                  letterSpacing: 1.2)),
-                          AnimatedSwitcher(
-                            duration: const Duration(milliseconds: 180),
-                            transitionBuilder: (child, anim) => ScaleTransition(
-                                scale: anim, child: child),
-                            child: Text(
-                              '${e.chapter}',
-                              key: ValueKey(e.chapter),
-                              style: context.text.displaySmall?.copyWith(
-                                fontWeight: FontWeight.w800,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures()
-                                ],
+          child: Builder(builder: (context) {
+            final maxCh = e.knownChapters;
+            return Column(
+              children: [
+                Row(
+                  children: [
+                    RoundIconButton(
+                      icon: Icons.remove_rounded,
+                      onTap: e.chapter > 0
+                          ? () => run(() => notifier.bumpChapter(e, -1))
+                          : null,
+                    ),
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(12),
+                        onTap: () => run(() async {
+                          final v = await promptNumber(context,
+                              title: 'Current chapter',
+                              initial: e.chapter,
+                              max: maxCh);
+                          if (v == null || v == e.chapter) return;
+                          await notifier.bumpChapter(e, (v - e.chapter).toInt());
+                        }),
+                        child: Column(
+                          children: [
+                            Text('CHAPTER',
+                                style: context.text.labelSmall?.copyWith(
+                                    color: c.onSurfaceVariant,
+                                    letterSpacing: 1.2)),
+                            AnimatedSwitcher(
+                              duration: const Duration(milliseconds: 180),
+                              transitionBuilder: (child, anim) => ScaleTransition(
+                                  scale: anim, child: child),
+                              child: Text(
+                                '${e.chapter}',
+                                key: ValueKey(e.chapter),
+                                style: context.text.displaySmall?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures()
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                          Text(
-                            e.knownChapters != null
-                                ? 'of ${e.knownChapters}'
-                                : 'tap to set',
-                            style: context.text.labelMedium
-                                ?.copyWith(color: c.onSurfaceVariant),
-                          ),
-                        ],
+                            Text(
+                              maxCh != null ? 'of $maxCh' : 'tap to set',
+                              style: context.text.labelMedium
+                                  ?.copyWith(color: c.onSurfaceVariant),
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  RoundIconButton(
-                    icon: Icons.add_rounded,
-                    onTap: () => run(() => notifier.bumpChapter(e, 1)),
-                  ),
+                    RoundIconButton(
+                      icon: Icons.add_rounded,
+                      onTap: maxCh == null || e.chapter < maxCh
+                          ? () => run(() => notifier.bumpChapter(e, 1))
+                          : null,
+                    ),
+                  ],
+                ),
+                if (e.progress != null) ...[
+                  const SizedBox(height: 14),
+                  ThinProgress(
+                      value: e.progress, color: context.statusColors.of(e.status)),
                 ],
-              ),
-              if (e.progress != null) ...[
-                const SizedBox(height: 14),
-                ThinProgress(
-                    value: e.progress, color: context.statusColors.of(e.status)),
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    TextButton.icon(
+                      onPressed: maxCh == null || e.chapter < maxCh
+                          ? () => run(() => notifier.bumpChapter(e, 5))
+                          : null,
+                      icon: const Icon(Icons.fast_forward_rounded, size: 18),
+                      label: const Text('+5'),
+                    ),
+                  ],
+                ),
               ],
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  TextButton.icon(
-                    onPressed: () => run(() => notifier.bumpChapter(e, 5)),
-                    icon: const Icon(Icons.fast_forward_rounded, size: 18),
-                    label: const Text('+5'),
-                  ),
-                ],
-              ),
-            ],
-          ),
+            );
+          }),
         ),
 
         // ---- Rereads ----

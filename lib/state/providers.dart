@@ -459,27 +459,30 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     }
   }
 
-  /// Titles with auto-download on: loads their chapter lists again (one at
-  /// a time, spaced out), so chapters that came out are queued — on MangaDex
-  /// and on extension sites alike. Runs with the new-chapter check (at most
-  /// every 5 hours, or pull-to-refresh), never in a loop of its own.
+  /// Titles with auto-download on or in reading/toRead lists: loads their
+  /// chapter lists to update total/latest chapters on MangaDex and extension
+  /// sites alike.
   Future<void> _refreshChapterLists({bool all = false}) async {
     if (!ref.mounted) return;
-    final autoIds = all
-        ? [
-            for (final e in _current)
-              if (e.status == EntryStatus.reading && !e.isPrivate) e.id
-          ]
-        : ref.read(autoDownloadProvider).toList();
-    if (autoIds.isEmpty) return;
+    final autoSet = ref.read(autoDownloadProvider);
+    final targetIds = [
+      for (final e in _current)
+        if (!e.isPrivate &&
+            (all ||
+                autoSet.contains(e.id) ||
+                e.status == EntryStatus.reading ||
+                e.status == EntryStatus.toRead))
+          e.id
+    ];
+    if (targetIds.isEmpty) return;
     final links = ref.read(readingLinksProvider);
     final incognito = ref.read(incognitoSourceIdsProvider);
     var first = true;
-    for (final id in autoIds) {
+    for (final id in targetIds) {
       final link = links[id];
       if (link == null || incognito.contains(link.sourceId)) continue;
       if (!_current.any((e) => e.id == id)) continue;
-      if (!first) await Future<void>.delayed(const Duration(milliseconds: 1200));
+      if (!first) await Future<void>.delayed(const Duration(milliseconds: 250));
       first = false;
       if (!ref.mounted || !ref.read(onlineProvider)) return;
       try {
@@ -691,14 +694,20 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
   }
 
   Future<void> bumpChapter(Entry e, int by) async {
+    final max = e.knownChapters;
     final raw = e.chapter + by;
-    await setChapter(e, raw < 0 ? 0 : raw, haptic: true);
+    final target = (max != null && max > 0 && raw > max) ? max : raw;
+    await setChapter(e, target < 0 ? 0 : target, haptic: true);
   }
 
   /// Sets the chapter you're on. Reading anything of a To Read title moves
   /// it into the library automatically; resetting progress back to 0 from
   /// a started title automatically marks a reread.
   Future<void> setChapter(Entry e, int next, {bool haptic = false}) async {
+    final max = e.knownChapters;
+    if (max != null && max > 0 && next > max) {
+      next = max;
+    }
     if (next == e.chapter) return;
     if (haptic) unawaited(HapticFeedback.selectionClick());
     final patch = <String, dynamic>{'chapter': next};
