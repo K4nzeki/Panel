@@ -156,6 +156,7 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
   /// Sources with no more pages (or that failed, or can't do the genre).
   final Set<String> _done = {};
   final List<String> _failed = [];
+  final Set<String> _failedIds = {};
   final List<String> _noGenre = [];
 
   /// Ids of the sources that can't filter by the current tags, so a
@@ -253,6 +254,7 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
     _seen.clear();
     _done.clear();
     _failed.clear();
+    _failedIds.clear();
     _noGenre.clear();
     _partial.clear();
     _page = 0;
@@ -261,6 +263,40 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
     _hasMore = true;
     if (mounted) setState(() {});
     loadMore();
+  }
+
+  /// Retries only the sources that failed during the current browse/search.
+  Future<void> _retryFailed() async {
+    if (_failedIds.isEmpty || _loading) return;
+    final retrySources = [
+      for (final s in _sources)
+        if (_failedIds.contains(s.id) && s is BrowsableSource) s,
+    ];
+    if (retrySources.isEmpty) return;
+    final id = _requestId;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    final answers = await Future.wait([
+      for (final s in retrySources) _fetch(s, _shownQuery, 1),
+    ]);
+    if (!mounted || id != _requestId) return;
+    final pages = <(ReaderSource, List<SourceSeries>)>[];
+    for (final (source, result, _) in answers) {
+      if (result == null) continue;
+      _failedIds.remove(source.id);
+      _failed.remove(source.name);
+      _done.remove(source.id);
+      if (!result.hasNextPage || result.series.isEmpty) _done.add(source.id);
+      pages.add((source, result.series));
+    }
+    final found = interleaveHits(pages, _seen);
+    setState(() {
+      _results.addAll(found);
+      _loading = false;
+      _hasMore = _sources.any((s) => s is BrowsableSource && !_done.contains(s.id));
+    });
   }
 
   void _resetGenreFallback() {
@@ -384,7 +420,10 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
         firstError ??= err;
         _done.add(source.id);
         // A single source shows its error itself; with several, name it.
-        if (widget.allSources) _failed.add(source.name);
+        if (widget.allSources) {
+          _failed.add(source.name);
+          _failedIds.add(source.id);
+        }
         continue;
       }
       if (_byName && _noGenreIds.contains(source.id)) {
@@ -515,13 +554,22 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
       wantsTags: _filter.tags.isNotEmpty || _filter.excludeTags.isNotEmpty,
     );
 
+    final scale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 2.0);
+    final searchExtent = math.max(60.0, 48.0 * scale + 12.0);
+
     return SliverMainAxisGroup(slivers: [
       SliverPersistentHeader(
         pinned: true,
         delegate: _PinnedDiscoverSearchHeader(
+          extent: searchExtent,
           child: Container(
             color: c.surface,
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.lg,
+              AppSpace.xs,
+              AppSpace.lg,
+              AppSpace.xs,
+            ),
             alignment: Alignment.center,
             // Only the field follows the text; typing must not rebuild the
             // results grid below.
@@ -537,7 +585,7 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
                   suffixIcon: v.text.isEmpty
                       ? null
                       : IconButton(
-                          tooltip: 'Clear',
+                          tooltip: 'Clear search',
                           icon: const Icon(Icons.close_rounded),
                           onPressed: () {
                             _query.clear();
@@ -551,15 +599,19 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
         ),
       ),
       SliverToBoxAdapter(
-        child: SizedBox(
-          height: 52,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.lg,
+            AppSpace.sm,
+            AppSpace.lg,
+            AppSpace.xs,
+          ),
+          child: Row(
             children: [
               for (final s in BrowseSort.values)
                 Padding(
-                  padding: const EdgeInsets.only(right: 8),
+                  padding: const EdgeInsets.only(right: AppSpace.sm),
                   child: ChoiceChip(
                     avatar: Icon(
                         switch (s) {
@@ -581,9 +633,12 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
                 ),
               FilterChip(
                 avatar: const Icon(Icons.filter_list_rounded, size: 18),
-                label: Text(_filter.isEmpty
-                    ? 'Filters'
-                    : 'Filters · ${_filter.activeCount}'),
+                label: Text(
+                  _filter.isEmpty
+                      ? 'Filters'
+                      : 'Filters · ${_filter.activeCount}',
+                  style: const TextStyle().tabular,
+                ),
                 selected: _filter.isNotEmpty,
                 showCheckmark: false,
                 onSelected: (_) => _openFilters(),
@@ -601,7 +656,12 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
       ),
       SliverToBoxAdapter(
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.lg,
+            AppSpace.xs,
+            AppSpace.lg,
+            0,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -611,9 +671,32 @@ class SourceBrowserState extends ConsumerState<SourceBrowser> {
                       : '${_heading()} · ${_results.length}${_hasMore ? '+' : ''}',
                   style: context.text.titleSmall?.tabular),
               for (final n in notes)
-                Text(n,
-                    style: context.text.labelSmall
-                        ?.copyWith(color: c.onSurfaceVariant)),
+                Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Text(
+                    n,
+                    style: context.text.labelSmall?.copyWith(
+                      color: c.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              if (_failedIds.isNotEmpty && _results.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpace.xs),
+                  child: TextButton.icon(
+                    style: TextButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.sm,
+                      ),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    onPressed: _loading ? null : _retryFailed,
+                    icon: const Icon(Icons.refresh_rounded, size: 16),
+                    label: Text(
+                      'Retry ${_failed.length} failed source${_failed.length == 1 ? '' : 's'}',
+                    ),
+                  ),
+                ),
               if (_noGenreIds.isNotEmpty) _genreActions(),
             ],
           ),
@@ -830,14 +913,15 @@ List<String> filterGenres(String query, {Iterable<String> extra = const []}) =>
     GenreIndex(extra).search(query);
 
 class _PinnedDiscoverSearchHeader extends SliverPersistentHeaderDelegate {
-  const _PinnedDiscoverSearchHeader({required this.child});
+  const _PinnedDiscoverSearchHeader({required this.child, required this.extent});
   final Widget child;
+  final double extent;
 
   @override
-  double get minExtent => 60;
+  double get minExtent => extent;
 
   @override
-  double get maxExtent => 60;
+  double get maxExtent => extent;
 
   @override
   Widget build(
@@ -857,7 +941,8 @@ class _PinnedDiscoverSearchHeader extends SliverPersistentHeaderDelegate {
       );
 
   @override
-  bool shouldRebuild(covariant _PinnedDiscoverSearchHeader oldDelegate) => true;
+  bool shouldRebuild(covariant _PinnedDiscoverSearchHeader oldDelegate) =>
+      oldDelegate.extent != extent || oldDelegate.child != child;
 }
 
 /// Manhwa for Korean sources, manhua for Chinese, otherwise manga. Only a
@@ -950,7 +1035,10 @@ Future<void> showSourceSeriesPreview(
           if (!sheetContext.mounted) return;
           Navigator.of(sheetContext).pop();
           if (!context.mounted) return;
-          showSnack(context, 'Added “${series.title}” · reads on ${source.name}');
+          showSnack(
+            context,
+            'Added “${series.title}” to ${status == EntryStatus.toRead ? 'To Read' : 'Library'} · reads on ${source.name}',
+          );
           if (open) await openChapters(context, entry.id);
         } catch (e) {
           if (context.mounted) showSnack(context, friendlyError(e), error: true);

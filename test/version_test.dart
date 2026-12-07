@@ -14,9 +14,9 @@ void main() {
     expect(File('README.md').readAsStringSync(), contains('Current: **$v**'));
   });
 
-  test('this release is 3.7.1+35', () {
+  test('this release is 3.8.0+36', () {
     expect(File('pubspec.yaml').readAsStringSync(),
-        contains('version: 3.7.1+35'));
+        contains('version: 3.8.0+36'));
   });
 
   test('Android and iOS take the version from pubspec.yaml', () {

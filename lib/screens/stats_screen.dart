@@ -66,6 +66,8 @@ class StatsScreen extends ConsumerWidget {
               padding: EdgeInsets.fromLTRB(
                   horizontalInset, 0, horizontalInset, 96 + MediaQuery.paddingOf(context).bottom),
               sliver: SliverList.list(children: [
+                if (entries.isEmpty)
+                  const _StatsEmptyHint(),
                 // ---- One primary hero metric + three compact secondary metrics ----
                 _PrimaryHeroStat(
                   label: 'Chapters read',
@@ -222,6 +224,31 @@ class StatsScreen extends ConsumerWidget {
   }
 }
 
+class _StatsEmptyHint extends StatelessWidget {
+  const _StatsEmptyHint();
+
+  @override
+  Widget build(BuildContext context) => Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.insights_outlined, color: context.colors.primary),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  'Your reading history will appear here after you finish chapters. '
+                  'Add a title and start reading to build your stats.',
+                  style: context.text.bodyMedium,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+}
+
 /// One line of a breakdown: label, progress line, count. "By status" and
 /// "By type" both use it, so they look the same.
 class _BreakdownRow extends StatelessWidget {
@@ -241,19 +268,24 @@ class _BreakdownRow extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 6),
         child: Row(children: [
-          SizedBox(
-              width: 72,
-              child: Text(label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: context.text.labelLarge)),
+          Flexible(
+            flex: 2,
+            child: Text(
+              label,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: context.text.labelLarge,
+            ),
+          ),
+          const SizedBox(width: 10),
           Expanded(child: ThinProgress(value: fraction, color: color)),
-          SizedBox(
-            width: 44,
-            child: Text('$count',
-                textAlign: TextAlign.right,
-                style: context.text.labelLarge
-                    ?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(width: 10),
+          Text(
+            '$count',
+            textAlign: TextAlign.right,
+            style: context.text.labelLarge
+                ?.copyWith(fontWeight: FontWeight.w800)
+                .tabular,
           ),
         ]),
       );

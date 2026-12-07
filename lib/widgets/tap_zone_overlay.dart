@@ -31,37 +31,43 @@ class TapZoneOverlay extends StatelessWidget {
     return RepaintBoundary(
       child: IgnorePointer(
         ignoring: !visible,
-        child: AnimatedOpacity(
-          opacity: visible ? 1.0 : 0.0,
-          duration: AppMotion.fadeDur(context),
-          curve: AppMotion.ease,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: visible ? onDismiss : null,
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                return SizedBox(
-                  width: constraints.maxWidth,
-                  height: constraints.maxHeight,
-                  child: Column(
-                    children: [
-                      for (var row = 0; row < 3; row++)
-                        Expanded(
-                          child: Row(
-                            children: [
-                              for (var col = 0; col < 3; col++)
-                                Expanded(
-                                  child: _ZoneCell(
-                                    action: config.actionForCell(row, col),
+        child: Semantics(
+          container: true,
+          label: visible
+              ? 'Tap zone guide. Left, right, and bottom areas turn pages. Tap anywhere to dismiss.'
+              : '',
+          child: AnimatedOpacity(
+            opacity: visible ? 1.0 : 0.0,
+            duration: AppMotion.fadeDur(context),
+            curve: AppMotion.ease,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: visible ? onDismiss : null,
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  return SizedBox(
+                    width: constraints.maxWidth,
+                    height: constraints.maxHeight,
+                    child: Column(
+                      children: [
+                        for (var row = 0; row < 3; row++)
+                          Expanded(
+                            child: Row(
+                              children: [
+                                for (var col = 0; col < 3; col++)
+                                  Expanded(
+                                    child: _ZoneCell(
+                                      action: config.actionForCell(row, col),
+                                    ),
                                   ),
-                                ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                    ],
-                  ),
-                );
-              },
+                      ],
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ),

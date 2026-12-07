@@ -8,6 +8,7 @@ import '../state/language_filter.dart';
 import '../state/reader.dart';
 import '../theme.dart';
 import '../utils/motion.dart';
+import '../widgets/common.dart';
 import '../widgets/updates_button.dart';
 import 'discover_source_browser.dart';
 import 'extension_store_screen.dart' show ExtensionStoreScreen, langName;
@@ -66,7 +67,6 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.colors;
     // MangaDex and your installed non-incognito extensions, in your reading language.
     final lang = ref.watch(contentLanguageProvider);
     final incognito = ref.watch(incognitoSourceIdsProvider);
@@ -108,25 +108,12 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
           controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
-            SliverAppBar(
-              floating: true,
-              snap: true,
-              toolbarHeight: 84,
-              titleSpacing: 20,
-              title: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                      source == null
-                          ? 'All sources'
-                          : 'Browsing ${source.name}',
-                      style: context.text.labelLarge
-                          ?.copyWith(color: c.onSurfaceVariant)),
-                  const SizedBox(height: 2),
-                  Text('Discover', style: context.text.headlineSmall),
-                ],
-              ),
+            PanelSliverAppBar(
+              title: 'Discover',
+              subtitle:
+                  source == null
+                      ? 'All ${sources.length} source${sources.length == 1 ? '' : 's'}'
+                      : 'Browsing ${source.name}',
               actions: [
                 IconButton(
                   tooltip: 'Open random',
@@ -134,7 +121,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                   onPressed: () => _browser.currentState?.openRandom(),
                 ),
                 const UpdatesButton(),
-                const SizedBox(width: 8),
+                const SizedBox(width: AppSpace.sm),
               ],
             ),
             SliverToBoxAdapter(
@@ -181,18 +168,24 @@ class _SourceBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final extensions =
         sources.where((s) => s.id != MangaDexSource.sourceId).length;
-    return SizedBox(
-      height: 52,
-      child: ListView(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.lg,
+        AppSpace.sm,
+        AppSpace.lg,
+        AppSpace.xs,
+      ),
+      child: Row(
         children: [
           Padding(
-            padding: const EdgeInsets.only(right: 8),
+            padding: const EdgeInsets.only(right: AppSpace.sm),
             child: ChoiceChip(
               avatar: const Icon(Icons.all_inclusive_rounded, size: 18),
-              label: Text('All  ${sources.length}',
-                  style: const TextStyle().tabular),
+              label: Text(
+                'All  ${sources.length}',
+                style: const TextStyle().tabular,
+              ),
               tooltip: 'Browse and search every source at once',
               selected: selected == null,
               onSelected: (_) => onSelected(null),
@@ -200,16 +193,19 @@ class _SourceBar extends StatelessWidget {
           ),
           for (final s in sources)
             Padding(
-              padding: const EdgeInsets.only(right: 8),
+              padding: const EdgeInsets.only(right: AppSpace.sm),
               child: ChoiceChip(
                 avatar: Icon(
-                    s.id == MangaDexSource.sourceId
-                        ? Icons.menu_book_rounded
-                        : Icons.extension_rounded,
-                    size: 18),
-                label: Text(language == null && s.lang != 'all'
-                    ? '${s.name} · ${langName(s.lang)}'
-                    : s.name),
+                  s.id == MangaDexSource.sourceId
+                      ? Icons.menu_book_rounded
+                      : Icons.extension_rounded,
+                  size: 18,
+                ),
+                label: Text(
+                  language == null && s.lang != 'all'
+                      ? '${s.name} · ${langName(s.lang)}'
+                      : s.name,
+                ),
                 selected: selected?.id == s.id,
                 onSelected: (_) => onSelected(s),
               ),
@@ -217,11 +213,17 @@ class _SourceBar extends StatelessWidget {
           if (extensions == 0)
             ActionChip(
               avatar: const Icon(Icons.add_rounded, size: 18),
-              label: Text(language == null
-                  ? 'Add extensions'
-                  : 'Add ${langName(language!)} extensions'),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => const ExtensionStoreScreen())),
+              label: Text(
+                language == null
+                    ? 'Add extensions'
+                    : 'Add ${langName(language!)} extensions',
+              ),
+              onPressed:
+                  () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const ExtensionStoreScreen(),
+                    ),
+                  ),
             ),
         ],
       ),

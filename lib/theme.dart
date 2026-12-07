@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'models/entry.dart';
 
-/// Colors for each reading status, light & dark variants.
+/// Colors and icons for each reading status, light & dark variants.
 @immutable
 class StatusColors extends ThemeExtension<StatusColors> {
   const StatusColors(this.colors);
@@ -14,6 +14,15 @@ class StatusColors extends ThemeExtension<StatusColors> {
   final Map<EntryStatus, Color> colors;
 
   Color of(EntryStatus s) => colors[s]!;
+
+  /// Distinct icon per reading status so color is never the sole indicator.
+  static IconData iconOf(EntryStatus s) => switch (s) {
+    EntryStatus.toRead => Icons.bookmark_border_rounded,
+    EntryStatus.reading => Icons.auto_stories_outlined,
+    EntryStatus.finished => Icons.check_circle_outline_rounded,
+    EntryStatus.dropped => Icons.pause_circle_outline_rounded,
+    EntryStatus.cancelled => Icons.cancel_outlined,
+  };
 
   static const light = StatusColors({
     EntryStatus.toRead: Color(0xFF6D28D9),
@@ -58,6 +67,7 @@ extension ThemeX on BuildContext {
 }
 
 abstract final class AppRadius {
+  static const double xs = 8;
   static const double sm = 12;
   static const double md = 14;
   static const double lg = 18;
@@ -72,8 +82,26 @@ abstract final class AppSpace {
   static const double md = 12;
   static const double lg = 16;
   static const double xl = 24;
+  static const double xxl = 32;
 }
 
+/// Panel Design System
+///
+/// - **Type scale**: Two primary weights (`w700` display/screen titles, `w600`
+///   section/card titles & labels, `w400` body/captions). Numeric roles enable
+///   [FontFeature.tabularFigures] via [TabularText].
+/// - **Spacing**: Use [AppSpace] exclusively (`4, 8, 12, 16, 24, 32`) with a
+///   `16 dp` screen edge margin and `8 dp` rhythm.
+/// - **Shape**: Continuous superellipse corners via [AppRadius] (`8, 12, 14,
+///   18, 22, 26, 999`).
+/// - **Color & Contrast**: Warm amber accent (`primary`) on tinted neutrals;
+///   status colors are always paired with [StatusColors.iconOf] or text labels.
+///   All text meets WCAG AA (>= 4.5:1) in both themes.
+/// - **Elevation**: Tonal surface containers (`surfaceContainerLow` -> `High`)
+///   instead of drop shadows; shadows reserved for floating sheets/snackbars.
+/// - **Iconography**: Rounded outlined icons by default, filled for active tabs.
+/// - **Motion**: Short (150–250 ms) springs via `AppMotion`, reduced when
+///   `MediaQuery.disableAnimationsOf` is enabled.
 class AppTheme {
   static const _seed = Color(0xFFE0A030); // warm amber, like the web app
 
@@ -150,7 +178,7 @@ class AppTheme {
       scaffoldBackgroundColor: scheme.surface,
       visualDensity: VisualDensity.standard,
       splashFactory: NoSplash.splashFactory,
-      materialTapTargetSize: MaterialTapTargetSize.padded, // >= 44pt hit area
+      materialTapTargetSize: MaterialTapTargetSize.padded, // >= 48 dp hit area
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
           TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),

@@ -102,52 +102,92 @@ class _EntrySheet extends ConsumerWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  InkWell(
-                    borderRadius: BorderRadius.circular(8),
-                    onLongPress: () => copyTitle(context, e.title),
-                    onTap: () => run(() async {
-                      final t = await promptText(context,
-                          title: 'Rename title', initial: e.title);
-                      if (t == null || t.trim().isEmpty || t.trim() == e.title) {
-                        return;
-                      }
-                      final newTitle = e.isPrivate ? t.trim() : titleCase(t.trim());
-                      await notifier.save(
-                          e, e.copyWith(title: newTitle), {'title': newTitle});
-                    }),
-                    child: Text.rich(
-                      TextSpan(children: [
-                        TextSpan(text: e.title),
-                        WidgetSpan(
-                          alignment: PlaceholderAlignment.middle,
+                  Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(AppRadius.xs),
+                          onLongPress: () => copyTitle(context, e.title),
+                          onTap: () => run(() async {
+                            final t = await promptText(
+                              context,
+                              title: 'Rename title',
+                              initial: e.title,
+                            );
+                            if (t == null ||
+                                t.trim().isEmpty ||
+                                t.trim() == e.title) {
+                              return;
+                            }
+                            final newTitle =
+                                e.isPrivate ? t.trim() : titleCase(t.trim());
+                            await notifier.save(
+                              e,
+                              e.copyWith(title: newTitle),
+                              {'title': newTitle},
+                            );
+                          }),
                           child: Padding(
-                            padding: const EdgeInsets.only(left: 6),
-                            child: Icon(Icons.edit_rounded,
-                                size: 16, color: c.onSurfaceVariant),
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Text.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(text: e.title),
+                                  WidgetSpan(
+                                    alignment: PlaceholderAlignment.middle,
+                                    child: Padding(
+                                      padding: const EdgeInsets.only(left: 6),
+                                      child: Icon(
+                                        Icons.edit_rounded,
+                                        size: 16,
+                                        color: c.onSurfaceVariant,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              style: context.text.titleLarge?.copyWith(
+                                height: 1.2,
+                              ),
+                            ),
                           ),
                         ),
-                      ]),
-                      style: context.text.titleLarge?.copyWith(height: 1.2),
-                    ),
+                      ),
+                      IconButton(
+                        tooltip: 'Copy title',
+                        icon: Icon(
+                          Icons.copy_rounded,
+                          size: 18,
+                          color: c.onSurfaceVariant,
+                        ),
+                        onPressed: () => copyTitle(context, e.title),
+                      ),
+                    ],
                   ),
                   if (e.author != null && e.author!.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(e.author!,
-                        style: context.text.bodyMedium
-                            ?.copyWith(color: c.onSurfaceVariant)),
+                    const SizedBox(height: AppSpace.xs),
+                    Text(
+                      e.author!,
+                      style: context.text.bodyMedium?.copyWith(
+                        color: c.onSurfaceVariant,
+                      ),
+                    ),
                   ],
                   const SizedBox(height: 10),
-                  Wrap(spacing: 6, runSpacing: 6, children: [
-                    StatusBadge(e.status),
-                    TagChip(e.type.label),
-                  ]),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [StatusBadge(e.status), TagChip(e.type.label)],
+                  ),
                   const SizedBox(height: 10),
                   if (e.createdAt != null)
                     Text(
                       'Added ${relativeTime(e.createdAt!)}'
                       '${e.lastReadAt != null ? ' · read ${relativeTime(e.lastReadAt!)}' : ''}',
-                      style: context.text.labelSmall
-                          ?.copyWith(color: c.onSurfaceVariant),
+                      style: context.text.labelSmall?.copyWith(
+                        color: c.onSurfaceVariant,
+                      ),
                     ),
                 ],
               ),
@@ -156,17 +196,17 @@ class _EntrySheet extends ConsumerWidget {
         ),
 
         // ---- Read ----
-        const SizedBox(height: 20),
+        const SizedBox(height: AppSpace.lg),
         ReadRow(entry: e),
 
         // ---- Chapter stepper (set progress by hand) ----
-        const SizedBox(height: 16),
+        const SizedBox(height: AppSpace.lg),
         Container(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(AppSpace.lg),
           decoration: ShapeDecoration(
             color: c.surfaceContainerLow,
             shape: AppMotion.squircle(
-              20,
+              AppRadius.xl,
               side: BorderSide(color: c.outlineVariant),
             ),
           ),
@@ -176,82 +216,107 @@ class _EntrySheet extends ConsumerWidget {
                 children: [
                   RoundIconButton(
                     icon: Icons.remove_rounded,
-                    onTap: e.chapter > 0
-                        ? () => run(() => notifier.bumpChapter(e, -1))
-                        : null,
+                    tooltip: 'Previous chapter (-1)',
+                    onTap:
+                        e.chapter > 0
+                            ? () => run(() => notifier.bumpChapter(e, -1))
+                            : null,
                   ),
                   Expanded(
                     child: InkWell(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
                       onTap: () => run(() async {
-                        final v = await promptNumber(context,
-                            title: 'Current chapter',
-                            initial: e.chapter,
-                            max: e.knownChapters);
+                        final v = await promptNumber(
+                          context,
+                          title: 'Current chapter',
+                          initial: e.chapter,
+                          max: e.knownChapters,
+                        );
                         if (v == null || v == e.chapter) return;
                         await notifier.bumpChapter(e, (v - e.chapter).toInt());
                       }),
-                      child: Column(
-                        children: [
-                          Text('Chapter',
-                              style: context.text.labelMedium
-                                  ?.copyWith(color: c.onSurfaceVariant)),
-                          AnimatedSwitcher(
-                            duration: AppMotion.fadeDur(context),
-                            switchInCurve: AppMotion.ease,
-                            transitionBuilder: (child, anim) => FadeTransition(
-                              opacity: anim,
-                              child: AppMotion.reduceMotion(context)
-                                  ? child
-                                  : ScaleTransition(
-                                      scale: Tween<double>(begin: 0.92, end: 1)
-                                          .animate(anim),
-                                      child: child,
-                                    ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppSpace.xs,
+                        ),
+                        child: Column(
+                          children: [
+                            Text(
+                              'Chapter',
+                              style: context.text.labelMedium?.copyWith(
+                                color: c.onSurfaceVariant,
+                              ),
                             ),
-                            child: Text(
-                              '${e.chapter}',
-                              key: ValueKey(e.chapter),
-                              style: context.text.displaySmall?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ).tabular,
+                            AnimatedSwitcher(
+                              duration: AppMotion.fadeDur(context),
+                              switchInCurve: AppMotion.ease,
+                              transitionBuilder:
+                                  (child, anim) => FadeTransition(
+                                    opacity: anim,
+                                    child:
+                                        AppMotion.reduceMotion(context)
+                                            ? child
+                                            : ScaleTransition(
+                                              scale: Tween<double>(
+                                                begin: 0.92,
+                                                end: 1,
+                                              ).animate(anim),
+                                              child: child,
+                                            ),
+                                  ),
+                              child: Text(
+                                '${e.chapter}',
+                                key: ValueKey(e.chapter),
+                                style:
+                                    context.text.displaySmall
+                                        ?.copyWith(fontWeight: FontWeight.w700)
+                                        .tabular,
+                              ),
                             ),
-                          ),
-                          Text(
-                            e.knownChapters != null
-                                ? 'of ${e.knownChapters}'
-                                : 'tap to set',
-                            style: context.text.labelMedium
-                                ?.copyWith(color: c.onSurfaceVariant)
-                                .tabular,
-                          ),
-                        ],
+                            Text(
+                              e.knownChapters != null
+                                  ? 'of ${e.knownChapters} · tap to jump'
+                                  : 'tap to jump',
+                              style:
+                                  context.text.labelMedium
+                                      ?.copyWith(color: c.onSurfaceVariant)
+                                      .tabular,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
                   RoundIconButton(
                     icon: Icons.add_rounded,
-                    onTap: e.knownChapters == null || e.chapter < e.knownChapters!
-                        ? () => run(() => notifier.bumpChapter(e, 1))
-                        : null,
+                    tooltip: 'Next chapter (+1)',
+                    onTap:
+                        e.knownChapters == null ||
+                                e.chapter < e.knownChapters!
+                            ? () => run(() => notifier.bumpChapter(e, 1))
+                            : null,
                   ),
                 ],
               ),
               if (e.progress != null) ...[
                 const SizedBox(height: 14),
                 ThinProgress(
-                    value: e.progress, color: context.statusColors.of(e.status)),
+                  value: e.progress,
+                  color: context.statusColors.of(e.status),
+                ),
               ],
               const SizedBox(height: 10),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   TextButton.icon(
-                    onPressed: e.knownChapters == null || e.chapter < e.knownChapters!
-                        ? () => run(() => notifier.bumpChapter(e, 5))
-                        : null,
+                    onPressed:
+                        e.knownChapters == null ||
+                                e.chapter < e.knownChapters!
+                            ? () => run(() => notifier.bumpChapter(e, 5))
+                            : null,
                     icon: const Icon(Icons.fast_forward_rounded, size: 18),
-                    label: const Text('+5'),
+                    label: const Text('+5 chapters'),
                   ),
                 ],
               ),
@@ -262,8 +327,9 @@ class _EntrySheet extends ConsumerWidget {
                 Center(
                   child: Text(
                     nextChapterLabel(e.nextRelease())!,
-                    style: context.text.labelMedium
-                        ?.copyWith(color: context.colors.onSurfaceVariant),
+                    style: context.text.labelMedium?.copyWith(
+                      color: context.colors.onSurfaceVariant,
+                    ),
                   ),
                 ),
               ],
@@ -274,8 +340,8 @@ class _EntrySheet extends ConsumerWidget {
         // ---- Status ----
         const SectionLabel('Status'),
         Wrap(
-          spacing: 8,
-          runSpacing: 8,
+          spacing: AppSpace.sm,
+          runSpacing: AppSpace.sm,
           children: [
             for (final s in EntryStatus.values)
               _StatusChoice(
@@ -286,60 +352,9 @@ class _EntrySheet extends ConsumerWidget {
           ],
         ),
 
-        // ---- Type ----
-        const SectionLabel('Type'),
-        SegmentedButton<EntryType>(
-          showSelectedIcon: false,
-          segments: [
-            for (final t in EntryType.values)
-              ButtonSegment(value: t, label: Text(t.label)),
-          ],
-          selected: {e.type},
-          onSelectionChanged: (sel) => run(() => notifier.save(
-              e, e.copyWith(type: sel.first), {'type': sel.first.label})),
-        ),
-
-        // ---- Rereads ----
-        const SectionLabel('Rereads'),
-        Row(
-          children: [
-            RoundIconButton(
-              icon: Icons.remove_rounded,
-              small: true,
-              onTap: e.reread > 0
-                  ? () => run(() => notifier.save(e,
-                      e.copyWith(reread: e.reread - 1), {'reread': e.reread - 1}))
-                  : null,
-            ),
-            SizedBox(
-              width: 56,
-              child: Text('${e.reread}',
-                  textAlign: TextAlign.center,
-                  style: context.text.titleLarge?.tabular),
-            ),
-            RoundIconButton(
-              icon: Icons.add_rounded,
-              small: true,
-              onTap: () => run(() => notifier.save(e,
-                  e.copyWith(reread: e.reread + 1), {'reread': e.reread + 1})),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                'Each reread counts as another finish in your stats.',
-                style: context.text.bodySmall
-                    ?.copyWith(color: c.onSurfaceVariant),
-              ),
-            ),
-          ],
-        ),
-
-        // ---- Genres / tags (from the source it's read on) ----
-        SeriesTags(entryId: e.id),
-
-        // ---- Source (covers + new chapters) ----
+        // ---- Source & updates ----
         if (e.type != EntryType.comic) ...[
-          const SectionLabel('New chapters'),
+          const SectionLabel('New chapter updates'),
           SourceRow(entry: e, run: run),
         ],
 
@@ -348,31 +363,137 @@ class _EntrySheet extends ConsumerWidget {
             ref.watch(readingLinksProvider.select((m) => m.containsKey(e.id))))
           AutoDownloadRow(entryId: e.id),
 
-        // ---- Read on ----
-        const SectionLabel('Where you read it'),
-        _ReadOnRow(entry: e, run: run),
+        // ---- Advanced / More details ----
+        const SizedBox(height: AppSpace.lg),
+        Card(
+          clipBehavior: Clip.antiAlias,
+          child: ExpansionTile(
+            shape: const Border(),
+            collapsedShape: const Border(),
+            tilePadding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+            childrenPadding: const EdgeInsets.fromLTRB(
+              AppSpace.lg,
+              0,
+              AppSpace.lg,
+              AppSpace.lg,
+            ),
+            title: Text('More details', style: context.text.titleSmall),
+            subtitle: Text(
+              [
+                e.type.label,
+                if (e.reread > 0) '${e.reread} rereads',
+                if (e.readOnUrl != null && e.readOnUrl!.isNotEmpty)
+                  'Link saved',
+              ].join(' · '),
+              style: context.text.labelSmall?.copyWith(
+                color: c.onSurfaceVariant,
+              ),
+            ),
+            children: [
+              // ---- Type ----
+              const SectionLabel('Type'),
+              SegmentedButton<EntryType>(
+                showSelectedIcon: false,
+                segments: [
+                  for (final t in EntryType.values)
+                    ButtonSegment(value: t, label: Text(t.label)),
+                ],
+                selected: {e.type},
+                onSelectionChanged:
+                    (sel) => run(
+                      () => notifier.save(
+                        e,
+                        e.copyWith(type: sel.first),
+                        {'type': sel.first.label},
+                      ),
+                    ),
+              ),
+
+              // ---- Rereads ----
+              const SectionLabel('Rereads'),
+              Row(
+                children: [
+                  RoundIconButton(
+                    icon: Icons.remove_rounded,
+                    tooltip: 'Decrease rereads',
+                    small: true,
+                    onTap:
+                        e.reread > 0
+                            ? () => run(
+                              () => notifier.save(
+                                e,
+                                e.copyWith(reread: e.reread - 1),
+                                {'reread': e.reread - 1},
+                              ),
+                            )
+                            : null,
+                  ),
+                  SizedBox(
+                    width: 56,
+                    child: Text(
+                      '${e.reread}',
+                      textAlign: TextAlign.center,
+                      style: context.text.titleLarge?.tabular,
+                    ),
+                  ),
+                  RoundIconButton(
+                    icon: Icons.add_rounded,
+                    tooltip: 'Increase rereads',
+                    small: true,
+                    onTap:
+                        () => run(
+                          () => notifier.save(
+                            e,
+                            e.copyWith(reread: e.reread + 1),
+                            {'reread': e.reread + 1},
+                          ),
+                        ),
+                  ),
+                  const SizedBox(width: AppSpace.md),
+                  Expanded(
+                    child: Text(
+                      'Each reread counts as another finish in your stats.',
+                      style: context.text.bodySmall?.copyWith(
+                        color: c.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+
+              // ---- Genres / tags (from the source it's read on) ----
+              SeriesTags(entryId: e.id),
+
+              // ---- Read on ----
+              const SectionLabel('Where you read it'),
+              _ReadOnRow(entry: e, run: run),
+            ],
+          ),
+        ),
 
         // ---- Danger ---- (not from the grid views)
         if (allowRemove) ...[
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(
-            foregroundColor: c.error,
-            side: BorderSide(color: c.error.withValues(alpha: 0.4)),
-          ),
-          onPressed: () async {
-            final ok = await confirm(context,
+          const SizedBox(height: AppSpace.lg),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(
+              foregroundColor: c.error,
+              side: BorderSide(color: c.error.withValues(alpha: 0.4)),
+            ),
+            onPressed: () async {
+              final ok = await confirm(
+                context,
                 title: 'Delete “${e.title}”?',
                 message: 'You can undo right after.',
                 action: 'Delete',
-                destructive: true);
-            if (ok != true || !context.mounted) return;
-            Navigator.of(context).pop();
-            await deleteWithUndo(context, ref, e);
-          },
-          icon: const Icon(Icons.delete_outline_rounded),
-          label: const Text('Delete from list'),
-        ),
+                destructive: true,
+              );
+              if (ok != true || !context.mounted) return;
+              Navigator.of(context).pop();
+              await deleteWithUndo(context, ref, e);
+            },
+            icon: const Icon(Icons.delete_outline_rounded),
+            label: const Text('Delete from list'),
+          ),
         ],
       ],
     );
@@ -723,8 +844,11 @@ class _SourcePickerState extends ConsumerState<_SourcePicker> {
 }
 
 class _StatusChoice extends StatelessWidget {
-  const _StatusChoice(
-      {required this.status, required this.selected, required this.onTap});
+  const _StatusChoice({
+    required this.status,
+    required this.selected,
+    required this.onTap,
+  });
 
   final EntryStatus status;
   final bool selected;
@@ -734,39 +858,57 @@ class _StatusChoice extends StatelessWidget {
   Widget build(BuildContext context) {
     final color = context.statusColors.of(status);
     final c = context.colors;
-    return TactilePress(
-      pressedScale: 0.96,
-      child: AnimatedContainer(
-        duration: AppMotion.fadeDur(context),
-        curve: AppMotion.ease,
-        decoration: ShapeDecoration(
-          color: selected ? color.withValues(alpha: 0.14) : c.surfaceContainerLow,
-          shape: AppMotion.squircle(
-            14,
-            side: BorderSide(
-              color: selected ? color : c.outlineVariant,
-              width: selected ? 1.5 : 1,
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: 'Status: ${status.label}',
+      child: TactilePress(
+        pressedScale: 0.96,
+        child: AnimatedContainer(
+          duration: AppMotion.fadeDur(context),
+          curve: AppMotion.ease,
+          decoration: ShapeDecoration(
+            color:
+                selected ? color.withValues(alpha: 0.14) : c.surfaceContainerLow,
+            shape: AppMotion.squircle(
+              AppRadius.md,
+              side: BorderSide(
+                color: selected ? color : c.outlineVariant,
+                width: selected ? 1.5 : 1,
+              ),
             ),
           ),
-        ),
-        child: InkWell(
-          splashFactory: NoSplash.splashFactory,
-          highlightColor: Colors.transparent,
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              Container(
-                width: 8,
-                height: 8,
-                decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          child: InkWell(
+            splashFactory: NoSplash.splashFactory,
+            highlightColor: Colors.transparent,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            onTap: onTap,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      StatusColors.iconOf(status),
+                      size: 16,
+                      color: selected ? color : c.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: AppSpace.sm),
+                    Text(
+                      status.label,
+                      style: context.text.labelLarge?.copyWith(
+                        color: selected ? color : c.onSurface,
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(width: 8),
-              Text(status.label,
-                  style: context.text.labelLarge?.copyWith(
-                      color: selected ? color : c.onSurface)),
-            ]),
+            ),
           ),
         ),
       ),
@@ -775,21 +917,24 @@ class _StatusChoice extends StatelessWidget {
 }
 
 class RoundIconButton extends StatelessWidget {
-  const RoundIconButton({super.key,
+  const RoundIconButton({
+    super.key,
     required this.icon,
     required this.onTap,
     this.small = false,
+    this.tooltip,
   });
 
   final IconData icon;
   final VoidCallback? onTap;
   final bool small;
+  final String? tooltip;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final size = small ? 44.0 : 56.0;
-    return TactilePress(
+    final size = small ? 48.0 : 56.0;
+    final btn = TactilePress(
       enabled: onTap != null,
       pressedScale: 0.92,
       child: Material(
@@ -805,14 +950,21 @@ class RoundIconButton extends StatelessWidget {
             height: size,
             child: Icon(
               icon,
-              size: small ? 20 : 28,
-              color: onTap == null
-                  ? c.onSurface.withValues(alpha: 0.3)
-                  : c.onSurface,
+              size: small ? 22 : 28,
+              color:
+                  onTap == null
+                      ? c.onSurface.withValues(alpha: 0.3)
+                      : c.onSurface,
             ),
           ),
         ),
       ),
+    );
+    if (tooltip == null) return btn;
+    return Semantics(
+      button: true,
+      label: tooltip,
+      child: Tooltip(message: tooltip!, child: btn),
     );
   }
 }

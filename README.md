@@ -22,7 +22,9 @@ from it. The format is `MAJOR.MINOR.PATCH+BUILD`. Bump it in every release:
   Android refuses to install an update whose build number isn't higher than
   the installed one.
 
-Current: **3.7.1+35**. New: Fix chapter notification delivery, reader background resume loading, stats and legal terms tab visibility, and refresh indicators.
+Current: **3.8.0+36**. New: (describe this release)
+
+Previous: **3.7.1+35**. New: Fix chapter notification delivery, reader background resume loading, stats and legal terms tab visibility, and refresh indicators.
 
 Previous: **3.7.0+34**. New: Design tokens, adaptive navigation, and WCAG contrast updates.
 

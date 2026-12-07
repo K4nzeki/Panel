@@ -31,6 +31,7 @@ import '../utils/tap_zones.dart';
 import '../widgets/common.dart';
 import '../widgets/reader_zoom.dart';
 import '../widgets/tap_zone_overlay.dart';
+import 'chapters_screen.dart' show ChaptersScreen, pickReadingSource;
 
 /// One page: a downloaded file, or an image on the source.
 class _Page {
@@ -306,7 +307,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   }
 
   void _maybeShowInitialTapGuide() {
-    if (!_mode.paged) return;
+    if (!_mode.paged && ref.read(tapZonesProvider) == TapZones.auto) return;
     try {
       final prefs = ref.read(sharedPrefsProvider);
       if (prefs.getBool(_tapGuideSeenKey) == true) return;
@@ -1361,118 +1362,175 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         }
 
         final zones = ref.watch(tapZonesProvider);
+        final c = sheet.colors;
         return SafeArea(
           child: SingleChildScrollView(
-           child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 8),
-                child: Text('Reading mode', style: sheet.text.titleMedium),
-              ),
-              for (final m in ReadingMode.values)
-                ListTile(
-                  leading: Icon(_modeIcon(m)),
-                  title: Text(m.label),
-                  subtitle: m == fallback
-                      ? Text('Default for ${type ?? 'this title'}')
-                      : null,
-                  selected: m == current,
-                  trailing: m == current
-                      ? const Icon(Icons.check_rounded)
-                      : null,
-                  onTap: () => choose(m),
+            padding: const EdgeInsets.only(bottom: AppSpace.lg),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                PanelSheetHeader(
+                  title: 'Reader settings',
+                  trailing: Text(
+                    'Remembered per title',
+                    style: sheet.text.labelSmall?.copyWith(
+                      color: c.onSurfaceVariant,
+                    ),
+                  ),
                 ),
-              if (picked != null)
-                ListTile(
-                  leading: const Icon(Icons.restart_alt_rounded),
-                  title: const Text('Use default'),
-                  subtitle: Text('${fallback.label} for ${type ?? 'this type'}'),
-                  onTap: () => choose(null),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpace.lg,
+                    AppSpace.xs,
+                    AppSpace.lg,
+                    AppSpace.xs,
+                  ),
+                  child: Text(
+                    'Reading mode',
+                    style: sheet.text.titleSmall?.copyWith(
+                      color: c.onSurfaceVariant,
+                    ),
+                  ),
                 ),
-              if (!current.paged) ...[
-                const Divider(indent: 16, endIndent: 16),
+                for (final m in ReadingMode.values)
+                  ListTile(
+                    leading: Icon(_modeIcon(m)),
+                    title: Text(m.label),
+                    subtitle:
+                        m == fallback
+                            ? Text('Default for ${type ?? 'this title'}')
+                            : null,
+                    selected: m == current,
+                    trailing:
+                        m == current ? const Icon(Icons.check_rounded) : null,
+                    onTap: () => choose(m),
+                  ),
+                if (picked != null)
+                  ListTile(
+                    leading: const Icon(Icons.restart_alt_rounded),
+                    title: const Text('Use default'),
+                    subtitle: Text(
+                      '${fallback.label} for ${type ?? 'this type'}',
+                    ),
+                    onTap: () => choose(null),
+                  ),
+                const Divider(indent: AppSpace.lg, endIndent: AppSpace.lg),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpace.lg,
+                    AppSpace.sm,
+                    AppSpace.lg,
+                    AppSpace.xs,
+                  ),
+                  child: Text(
+                    'Layout & display',
+                    style: sheet.text.titleSmall?.copyWith(
+                      color: c.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                if (!current.paged)
+                  SwitchListTile(
+                    secondary: const Icon(Icons.low_priority_rounded),
+                    title: const Text('Continuous scrolling'),
+                    subtitle: const Text(
+                      'Scroll straight into the next or previous chapter',
+                    ),
+                    value: ref.watch(continuousScrollProvider),
+                    onChanged:
+                        (v) =>
+                            ref.read(continuousScrollProvider.notifier).set(v),
+                  ),
                 SwitchListTile(
-                  secondary: const Icon(Icons.low_priority_rounded),
-                  title: const Text('Continuous scrolling'),
+                  secondary: const Icon(Icons.linear_scale_rounded),
+                  title: const Text('Progress bar'),
                   subtitle: const Text(
-                      'Scroll straight into the next or previous chapter'),
-                  value: ref.watch(continuousScrollProvider),
-                  onChanged: (v) =>
-                      ref.read(continuousScrollProvider.notifier).set(v),
+                    'Show a thin progress line along the bottom edge',
+                  ),
+                  value: ref.watch(readerProgressBarProvider),
+                  onChanged:
+                      (v) =>
+                          ref.read(readerProgressBarProvider.notifier).set(v),
+                ),
+                SwitchListTile(
+                  secondary: const Icon(Icons.blur_on_rounded),
+                  title: const Text('Frosted bars'),
+                  subtitle: const Text(
+                    'Blur behind top and bottom bars (turn off on slower devices)',
+                  ),
+                  value: ref.watch(blurChromeProvider),
+                  onChanged:
+                      (v) => ref.read(blurChromeProvider.notifier).set(v),
+                ),
+                const Divider(indent: AppSpace.lg, endIndent: AppSpace.lg),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                    AppSpace.lg,
+                    AppSpace.sm,
+                    AppSpace.lg,
+                    AppSpace.xs,
+                  ),
+                  child: Text(
+                    'Taps & zoom',
+                    style: sheet.text.titleSmall?.copyWith(
+                      color: c.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.touch_app_outlined),
+                  title: const Text('Tap zones'),
+                  subtitle: Text(switch (zones) {
+                    TapZones.auto =>
+                      current.paged
+                          ? 'Left and right turn pages · middle shows controls'
+                          : 'Taps show the controls · scroll to read on',
+                    TapZones.sides =>
+                      'Left back · right forward · middle controls',
+                    TapZones.edges =>
+                      'Left and right edges forward · middle controls',
+                    TapZones.lShape =>
+                      'Top and left back · bottom and right forward',
+                    TapZones.topBottom =>
+                      'Top back · bottom forward · middle controls',
+                    TapZones.off => 'Every tap shows the controls',
+                  }),
+                  trailing: DropdownButton<TapZones>(
+                    value: zones,
+                    underline: const SizedBox.shrink(),
+                    onChanged: (z) {
+                      if (z != null) {
+                        ref.read(tapZonesProvider.notifier).set(z);
+                      }
+                    },
+                    items: [
+                      for (final z in TapZones.values)
+                        DropdownMenuItem(value: z, child: Text(z.label)),
+                    ],
+                  ),
+                ),
+                SwitchListTile(
+                  secondary: const Icon(Icons.zoom_in_rounded),
+                  title: const Text('Double tap to zoom'),
+                  subtitle: const Text(
+                    'Double tap zooms in; again resets. Pinch to zoom any time',
+                  ),
+                  value: ref.watch(doubleTapZoomProvider),
+                  onChanged:
+                      (v) => ref.read(doubleTapZoomProvider.notifier).set(v),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.grid_on_rounded),
+                  title: const Text('Show tap zones guide'),
+                  subtitle: const Text('Preview the 3×3 Next / Prev tap layout'),
+                  onTap: () {
+                    Navigator.of(sheet).pop();
+                    _tapGuide.value = true;
+                  },
                 ),
               ],
-              SwitchListTile(
-                secondary: const Icon(Icons.linear_scale_rounded),
-                title: const Text('Progress bar'),
-                subtitle: const Text('A thin line along the bottom shows how '
-                    'far through the chapter you are'),
-                value: ref.watch(readerProgressBarProvider),
-                onChanged: (v) =>
-                    ref.read(readerProgressBarProvider.notifier).set(v),
-              ),
-              SwitchListTile(
-                secondary: const Icon(Icons.blur_on_rounded),
-                title: const Text('Frosted bars'),
-                subtitle: const Text('Blur behind the top and bottom bars. '
-                    'Uses more GPU, so leave off on slower phones'),
-                value: ref.watch(blurChromeProvider),
-                onChanged: (v) =>
-                    ref.read(blurChromeProvider.notifier).set(v),
-              ),
-              const Divider(indent: 16, endIndent: 16),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
-                child: Text('Taps', style: sheet.text.titleMedium),
-              ),
-              ListTile(
-                leading: const Icon(Icons.touch_app_outlined),
-                title: const Text('Tap zones'),
-                subtitle: Text(switch (zones) {
-                  TapZones.auto => current.paged
-                      ? 'Left and right turn pages · middle shows controls'
-                      : 'Taps show the controls · scroll to read on',
-                  TapZones.sides => 'Left back · right forward · middle controls',
-                  TapZones.edges => 'Left and right edges forward · middle controls',
-                  TapZones.lShape => 'Top and left back · bottom and right forward',
-                  TapZones.topBottom => 'Top back · bottom forward · middle controls',
-                  TapZones.off => 'Every tap shows the controls',
-                }),
-                trailing: DropdownButton<TapZones>(
-                  value: zones,
-                  underline: const SizedBox.shrink(),
-                  onChanged: (z) {
-                    if (z != null) ref.read(tapZonesProvider.notifier).set(z);
-                  },
-                  items: [
-                    for (final z in TapZones.values)
-                      DropdownMenuItem(value: z, child: Text(z.label)),
-                  ],
-                ),
-              ),
-              SwitchListTile(
-                secondary: const Icon(Icons.zoom_in_rounded),
-                title: const Text('Double tap to zoom'),
-                subtitle: const Text(
-                    'Double tap zooms in there; again goes back to normal. '
-                    'Pinch to zoom any time'),
-                value: ref.watch(doubleTapZoomProvider),
-                onChanged: (v) =>
-                    ref.read(doubleTapZoomProvider.notifier).set(v),
-              ),
-              ListTile(
-                leading: const Icon(Icons.grid_on_rounded),
-                title: const Text('Show tap zones guide'),
-                subtitle: const Text('Preview the 3×3 Next / Prev tap layout'),
-                onTap: () {
-                  Navigator.of(sheet).pop();
-                  _tapGuide.value = true;
-                },
-              ),
-              const SizedBox(height: 8),
-            ],
-           ),
+            ),
           ),
         );
       }),
@@ -1539,6 +1597,19 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         message: _error!,
         offline: _offline,
         onRetry: _load,
+        onPickSource: () async {
+          final entry = (ref.read(entriesProvider).value ?? const <Entry>[])
+              .where((e) => e.id == widget.entryId)
+              .firstOrNull;
+          if (entry == null) return;
+          final picked = await pickReadingSource(context, ref, entry);
+          if (!picked || !context.mounted) return;
+          await Navigator.of(context).pushReplacement(
+            MaterialPageRoute<void>(
+              builder: (_) => ChaptersScreen(entryId: entry.id),
+            ),
+          );
+        },
         onBack: () => Navigator.of(context).pop(),
       );
     } else if (pages == null) {
@@ -2085,44 +2156,88 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   Widget _footer(BuildContext context) {
     final next = _hasNext ? widget.order[_index + 1] : null;
+    final prev = _hasPrev ? widget.order[_index - 1] : null;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(24, 40, 24, 160),
-      child: Column(children: [
-        Text('End of ${_chapter.name}',
-            textAlign: TextAlign.center,
-            style: context.text.titleMedium?.copyWith(color: Colors.white)),
-        if (_pages != null) ...[
-          const SizedBox(height: 4),
-          Text('${_chapter.shortLabel} finished · ${_pages!.length} pages',
-              style: context.text.bodySmall?.copyWith(color: Colors.white70)),
-        ],
-        const SizedBox(height: 16),
-        if (next != null)
-          FilledButton.icon(
-            onPressed: () => _go(1),
-            icon: const Icon(Icons.skip_next_rounded),
-            label: Text('Next: ${next.name}',
-                maxLines: 1, overflow: TextOverflow.ellipsis),
-          )
-        else
-          Text("You're caught up.",
-              style: context.text.bodyMedium?.copyWith(color: Colors.white70)),
-        const SizedBox(height: 8),
-        // Greyed out on the first chapter: nothing before it.
-        OutlinedButton.icon(
-          onPressed: _hasPrev ? () => _go(-1) : null,
-          icon: const Icon(Icons.skip_previous_rounded),
-          label: Text(
-              _hasPrev ? 'Previous: ${widget.order[_index - 1].name}' : 'First chapter',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.xl,
+        AppSpace.xxl,
+        AppSpace.xl,
+        160,
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: Container(
+          padding: const EdgeInsets.all(AppSpace.xl),
+          decoration: ShapeDecoration(
+            color: Colors.white.withValues(alpha: 0.06),
+            shape: AppMotion.squircle(
+              AppRadius.xl,
+              side: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Finished ${_chapter.name}',
+                textAlign: TextAlign.center,
+                style: context.text.titleMedium?.copyWith(color: Colors.white),
+              ),
+              if (_pages != null) ...[
+                const SizedBox(height: AppSpace.xs),
+                Text(
+                  '${_chapter.shortLabel} · ${_pages!.length} pages',
+                  textAlign: TextAlign.center,
+                  style: context.text.bodySmall
+                      ?.copyWith(color: Colors.white70)
+                      .tabular,
+                ),
+              ],
+              const SizedBox(height: AppSpace.lg),
+              if (next != null)
+                FilledButton.icon(
+                  onPressed: () => _go(1),
+                  icon: const Icon(Icons.skip_next_rounded),
+                  label: Text(
+                    'Next: ${next.name} · Continue',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                )
+              else
+                Text(
+                  "You're caught up — that's the latest chapter.",
+                  textAlign: TextAlign.center,
+                  style: context.text.bodyMedium?.copyWith(
+                    color: Colors.white70,
+                  ),
+                ),
+              const SizedBox(height: AppSpace.sm),
+              OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: Colors.white,
+                  side: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.24),
+                  ),
+                ),
+                onPressed: prev != null ? () => _go(-1) : null,
+                icon: const Icon(Icons.skip_previous_rounded),
+                label: Text(
+                  prev != null ? 'Previous: ${prev.name}' : 'First chapter',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(height: AppSpace.xs),
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: Colors.white70),
+                onPressed: () => Navigator.of(context).pop(),
+                child: const Text('Back to chapters'),
+              ),
+            ],
+          ),
         ),
-        const SizedBox(height: 8),
-        TextButton(
-          onPressed: () => Navigator.of(context).pop(),
-          child: const Text('Back to chapters'),
-        ),
-      ]),
+      ),
     );
   }
 }
@@ -2243,8 +2358,8 @@ class _PageImageState extends State<_PageImage> {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                const Icon(Icons.broken_image_outlined, color: Colors.white54),
-                const SizedBox(height: 8),
+                const Icon(Icons.broken_image_outlined, color: Colors.white70),
+                const SizedBox(height: AppSpace.sm),
                 const Text("Couldn't load this page",
                     textAlign: TextAlign.center,
                     style: TextStyle(color: Colors.white, fontSize: 16)),
@@ -2256,10 +2371,10 @@ class _PageImageState extends State<_PageImage> {
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: Colors.white70, height: 1.35),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: AppSpace.xs),
                 const Text('Tap Retry to try again.',
                     textAlign: TextAlign.center,
-                    style: TextStyle(color: Colors.white54, fontSize: 13)),
+                    style: TextStyle(color: Colors.white70, fontSize: 13)),
                 TextButton(
                   onPressed: () {
                     setState(() => _attempt++);
@@ -2338,7 +2453,7 @@ class _HudSlide extends StatelessWidget {
   required String message,
   required bool offline,
 }) {
-  const title = 'Unable to read this chapter.';
+  const title = "Couldn't load this chapter";
   final lower = message.toLowerCase();
 
   if (offline ||
@@ -2348,18 +2463,18 @@ class _HudSlide extends StatelessWidget {
     return (
       title: title,
       reason:
-          'The page could not be loaded. Please check your internet connection.',
-      action: offline
-          ? 'Download chapters while online to read them anywhere. Tap Try again when you are back online.'
-          : 'Tap Try again when you have a connection.',
+          'This page could not be loaded because there is no connection.',
+      action:
+          offline
+              ? 'Download chapters while online to read them anywhere, or try again once connected.'
+              : 'Check your connection and try again.',
     );
   }
   if (lower.contains('region') || lower.contains('not available in your')) {
     return (
       title: title,
-      reason: 'This chapter is not available in your region.',
-      action:
-          'Try another source, or contact support if the problem persists.',
+      reason: 'This chapter is not available in your region on this source.',
+      action: 'Try again or choose another source.',
     );
   }
   if (lower.contains("couldn't find") ||
@@ -2370,52 +2485,47 @@ class _HudSlide extends StatelessWidget {
       lower.contains('moved')) {
     return (
       title: title,
-      reason:
-          "We couldn't find the content. It may have been removed or moved.",
-      action:
-          'Try another source, or contact support if the problem persists.',
+      reason: 'The source returned no pages. It may have moved or been removed.',
+      action: 'Try again or choose another source.',
     );
   }
   if (lower.contains('403') ||
+      lower.contains('cloudflare') ||
       lower.contains('refused') ||
       lower.contains('restricted') ||
       lower.contains('log in') ||
       lower.contains('upgrade your')) {
     return (
       title: title,
-      reason:
-          'Access to this chapter is restricted. Please log in or upgrade your plan.',
-      action: 'Check access on the source, or pick another source.',
+      reason: 'This site blocked or restricted access to the chapter.',
+      action: 'Try another source for this title.',
     );
   }
   if (lower.contains("isn't installed or trusted")) {
     return (
       title: title,
       reason: message,
-      action:
-          'Trust the extension in the Extension store, or pick another source.',
+      action: 'Trust the extension in Extension store, or pick another source.',
     );
   }
   if (lower.contains('choose a source')) {
     return (
       title: title,
       reason: message,
-      action: 'Pick a source for this title, then open the chapter again.',
+      action: 'Choose a source for this title, then open the chapter again.',
     );
   }
-  if (lower.contains('taking too long')) {
+  if (lower.contains('taking too long') || lower.contains('timed out')) {
     return (
       title: title,
-      reason:
-          'The page could not be loaded. The source took too long to respond.',
-      action: 'Tap Try again. Contact support if the problem persists.',
+      reason: 'The source took too long to respond.',
+      action: 'Tap Try again, or choose another source.',
     );
   }
-  // Source already wrote a clear sentence — keep it as the reason.
   return (
     title: title,
     reason: message,
-    action: 'Tap Try again. Contact support if the problem persists.',
+    action: 'Tap Try again, or choose another source.',
   );
 }
 
@@ -2425,12 +2535,14 @@ class _ErrorView extends StatelessWidget {
     required this.offline,
     required this.onRetry,
     required this.onBack,
+    this.onPickSource,
   });
 
   final String message;
   final bool offline;
   final VoidCallback onRetry;
   final VoidCallback onBack;
+  final VoidCallback? onPickSource;
 
   @override
   Widget build(BuildContext context) {
@@ -2438,45 +2550,85 @@ class _ErrorView extends StatelessWidget {
     return SafeArea(
       child: Center(
         child: Padding(
-          padding: const EdgeInsets.all(28),
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(
-              width: 68,
-              height: 68,
-              decoration: ShapeDecoration(
-                color: Colors.white.withValues(alpha: 0.08),
-                shape: AppMotion.squircle(
-                  20,
-                  side: BorderSide(color: Colors.white.withValues(alpha: 0.14)),
+          padding: const EdgeInsets.all(AppSpace.xl),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 68,
+                  height: 68,
+                  decoration: ShapeDecoration(
+                    color: Colors.white.withValues(alpha: 0.08),
+                    shape: AppMotion.squircle(
+                      AppRadius.xl,
+                      side: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.14),
+                      ),
+                    ),
+                  ),
+                  child: Icon(
+                    offline
+                        ? Icons.cloud_off_rounded
+                        : Icons.error_outline_rounded,
+                    color: Colors.white70,
+                    size: 32,
+                  ),
                 ),
-              ),
-              child: Icon(
-                offline
-                    ? Icons.cloud_off_rounded
-                    : Icons.error_outline_rounded,
-                color: Colors.white70,
-                size: 32,
-              ),
+                const SizedBox(height: AppSpace.lg),
+                Text(
+                  copy.title,
+                  textAlign: TextAlign.center,
+                  style: context.text.titleMedium?.copyWith(color: Colors.white),
+                ),
+                const SizedBox(height: AppSpace.sm),
+                Text(
+                  copy.reason,
+                  textAlign: TextAlign.center,
+                  style: context.text.bodyMedium?.copyWith(
+                    color: Colors.white70,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  copy.action,
+                  textAlign: TextAlign.center,
+                  style: context.text.bodySmall?.copyWith(
+                    color: Colors.white70,
+                    height: 1.35,
+                  ),
+                ),
+                const SizedBox(height: AppSpace.xl),
+                FilledButton.icon(
+                  onPressed: onRetry,
+                  icon: const Icon(Icons.refresh_rounded),
+                  label: const Text('Try again'),
+                ),
+                if (onPickSource != null) ...[
+                  const SizedBox(height: AppSpace.sm),
+                  OutlinedButton.icon(
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: BorderSide(
+                        color: Colors.white.withValues(alpha: 0.24),
+                      ),
+                    ),
+                    onPressed: onPickSource,
+                    icon: const Icon(Icons.swap_horiz_rounded),
+                    label: const Text('Choose another source'),
+                  ),
+                ],
+                const SizedBox(height: AppSpace.sm),
+                TextButton(
+                  style: TextButton.styleFrom(foregroundColor: Colors.white70),
+                  onPressed: onBack,
+                  child: const Text('Back'),
+                ),
+              ],
             ),
-            const SizedBox(height: 16),
-            Text(copy.title,
-                textAlign: TextAlign.center,
-                style: context.text.titleMedium?.copyWith(color: Colors.white)),
-            const SizedBox(height: 8),
-            Text(copy.reason,
-                textAlign: TextAlign.center,
-                style: context.text.bodyMedium?.copyWith(
-                    color: Colors.white70, height: 1.4)),
-            const SizedBox(height: 6),
-            Text(copy.action,
-                textAlign: TextAlign.center,
-                style: context.text.bodySmall?.copyWith(
-                    color: Colors.white54, height: 1.35)),
-            const SizedBox(height: 24),
-            FilledButton(onPressed: onRetry, child: const Text('Try again')),
-            const SizedBox(height: 8),
-            TextButton(onPressed: onBack, child: const Text('Back')),
-          ]),
+          ),
         ),
       ),
     );
@@ -2492,29 +2644,37 @@ class _ChapterBreak extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final muted = context.text.labelMedium?.copyWith(color: Colors.white60);
+    final muted = context.text.labelMedium?.copyWith(color: Colors.white70);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
-      child: Column(children: [
-        Text('End of ${ended.name}',
-            textAlign: TextAlign.center, style: muted),
-        const SizedBox(height: 10),
-        Row(children: [
-          const Expanded(child: Divider(color: Colors.white24)),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Icon(Icons.keyboard_double_arrow_down_rounded,
-                size: 18, color: Colors.white.withValues(alpha: 0.6)),
+      child: Column(
+        children: [
+          Text('End of ${ended.name}', textAlign: TextAlign.center, style: muted),
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              const Expanded(child: Divider(color: Colors.white24)),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                child: Icon(
+                  Icons.keyboard_double_arrow_down_rounded,
+                  size: 18,
+                  color: Colors.white.withValues(alpha: 0.7),
+                ),
+              ),
+              const Expanded(child: Divider(color: Colors.white24)),
+            ],
           ),
-          const Expanded(child: Divider(color: Colors.white24)),
-        ]),
-        const SizedBox(height: 10),
-        Text(next.name,
+          const SizedBox(height: 10),
+          Text(
+            next.name,
             textAlign: TextAlign.center,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: context.text.titleSmall?.copyWith(color: Colors.white)),
-      ]),
+            style: context.text.titleSmall?.copyWith(color: Colors.white),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -2539,23 +2699,30 @@ class _EdgeNote extends StatelessWidget {
       onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 28),
-        child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-          if (loading)
-            const SizedBox(
-              width: 18,
-              height: 18,
-              child: CircularProgressIndicator(
-                  strokeWidth: 2, color: Colors.white54),
-            )
-          else
-            Icon(icon, size: 20, color: Colors.white54),
-          const SizedBox(width: 10),
-          Flexible(
-            child: Text(text,
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            if (loading)
+              const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white70,
+                ),
+              )
+            else
+              Icon(icon, size: 20, color: Colors.white70),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                text,
                 textAlign: TextAlign.center,
-                style: context.text.labelLarge?.copyWith(color: Colors.white70)),
-          ),
-        ]),
+                style: context.text.labelLarge?.copyWith(color: Colors.white70),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -2584,48 +2751,64 @@ class _EdgeError extends StatelessWidget {
     final copy = _chapterFailureCopy(message: rest, offline: offline);
     return Padding(
       padding: const EdgeInsets.fromLTRB(24, 12, 24, 28),
-      child: Column(children: [
-        Icon(
-          offline ? Icons.cloud_off_rounded : Icons.error_outline_rounded,
-          color: Colors.white70,
-        ),
-        if (chapterName != null) ...[
-          const SizedBox(height: 8),
-          Text(chapterName,
+      child: Column(
+        children: [
+          Icon(
+            offline ? Icons.cloud_off_rounded : Icons.error_outline_rounded,
+            color: Colors.white70,
+          ),
+          if (chapterName != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              chapterName,
               textAlign: TextAlign.center,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: context.text.labelMedium
-                  ?.copyWith(color: Colors.white54)),
-        ],
-        const SizedBox(height: 8),
-        Text(copy.title,
-            textAlign: TextAlign.center,
-            style: context.text.titleSmall?.copyWith(color: Colors.white)),
-        const SizedBox(height: 6),
-        Text(copy.reason,
-            textAlign: TextAlign.center,
-            style: context.text.bodyMedium
-                ?.copyWith(color: Colors.white70, height: 1.35)),
-        const SizedBox(height: 4),
-        Text(
-            onSkip != null
-                ? '${copy.action} Or skip this chapter.'
-                : copy.action,
-            textAlign: TextAlign.center,
-            style: context.text.bodySmall
-                ?.copyWith(color: Colors.white54, height: 1.35)),
-        const SizedBox(height: 12),
-        Wrap(spacing: 8, alignment: WrapAlignment.center, children: [
-          FilledButton(onPressed: onRetry, child: const Text('Try again')),
-          if (onSkip != null)
-            OutlinedButton(
-              style: OutlinedButton.styleFrom(foregroundColor: Colors.white),
-              onPressed: onSkip,
-              child: const Text('Skip this chapter'),
+              style: context.text.labelMedium?.copyWith(color: Colors.white70),
             ),
-        ]),
-      ]),
+          ],
+          const SizedBox(height: 8),
+          Text(
+            copy.title,
+            textAlign: TextAlign.center,
+            style: context.text.titleSmall?.copyWith(color: Colors.white),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            copy.reason,
+            textAlign: TextAlign.center,
+            style: context.text.bodyMedium?.copyWith(
+              color: Colors.white70,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            onSkip != null ? '${copy.action} Or skip this chapter.' : copy.action,
+            textAlign: TextAlign.center,
+            style: context.text.bodySmall?.copyWith(
+              color: Colors.white70,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            alignment: WrapAlignment.center,
+            children: [
+              FilledButton(onPressed: onRetry, child: const Text('Try again')),
+              if (onSkip != null)
+                OutlinedButton(
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                  ),
+                  onPressed: onSkip,
+                  child: const Text('Skip this chapter'),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

@@ -4,14 +4,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../models/entry.dart';
 import '../models/reader.dart';
 import '../services/cover_cache.dart';
-import '../screens/extension_store_screen.dart' show langName;
 import '../services/sources/reader_source.dart';
-import '../state/language_filter.dart';
 import '../state/extensions.dart' show incognitoSourceIdsProvider;
+import '../state/language_filter.dart';
 import '../state/providers.dart';
 import '../state/reader.dart';
 import '../theme.dart';
 import '../widgets/common.dart';
+import 'extension_store_screen.dart' show ExtensionStoreScreen, langName;
 
 class PickedSource {
   const PickedSource(this.source, this.series);
@@ -167,12 +167,29 @@ class _SourcePickerScreenState extends ConsumerState<SourcePickerScreen> {
           ),
           if (registry.installed.isEmpty)
             Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-              child: Text(
-                'Searching MangaDex. Install extensions (Settings → Extension '
-                'store) to search their sites too, or add a site from '
-                '"More sources" below.',
-                style: context.text.bodySmall?.copyWith(color: c.onSurfaceVariant),
+              padding: const EdgeInsets.fromLTRB(
+                AppSpace.lg,
+                0,
+                AppSpace.lg,
+                AppSpace.sm,
+              ),
+              child: Card(
+                child: ListTile(
+                  leading: Icon(Icons.extension_outlined, color: c.primary),
+                  title: const Text('Searching MangaDex'),
+                  subtitle: const Text(
+                    'Install extensions to search other sites too.',
+                  ),
+                  trailing: TextButton(
+                    onPressed:
+                        () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                            builder: (_) => const ExtensionStoreScreen(),
+                          ),
+                        ),
+                    child: const Text('Store'),
+                  ),
+                ),
               ),
             ),
           for (final s in _sources)
@@ -180,6 +197,10 @@ class _SourcePickerScreenState extends ConsumerState<SourcePickerScreen> {
               source: s,
               current: s.id == currentId,
               future: _searches[s.id],
+              onRetry:
+                  () => setState(() {
+                    _searches[s.id] = _safeSearch(s, _query.text);
+                  }),
               onPick: (series) => _pick(s, series),
             ),
           if (more.isNotEmpty || filter.isNotEmpty)
@@ -230,54 +251,96 @@ class _SourceResults extends StatelessWidget {
     required this.source,
     required this.future,
     required this.onPick,
+    required this.onRetry,
     this.current = false,
   });
 
   final ReaderSource source;
   final Future<List<SourceSeries>>? future;
   final void Function(SourceSeries) onPick;
+  final VoidCallback onRetry;
   final bool current;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     return Padding(
-      padding: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.only(top: AppSpace.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: Row(children: [
-              Flexible(
-                child: Text(source.name,
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.lg),
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(
+                    source.name,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: context.text.titleSmall),
-              ),
-              const SizedBox(width: 8),
-              TagChip(langName(source.lang)),
-              if (current) ...[
-                const SizedBox(width: 6),
-                const TagChip('Current', icon: Icons.check_rounded),
+                    style: context.text.titleSmall,
+                  ),
+                ),
+                const SizedBox(width: AppSpace.sm),
+                TagChip(langName(source.lang)),
+                if (current) ...[
+                  const SizedBox(width: 6),
+                  const TagChip('Current', icon: Icons.check_rounded),
+                ],
               ],
-            ]),
+            ),
           ),
           const SizedBox(height: 6),
           FutureBuilder<List<SourceSeries>>(
             future: future,
             builder: (context, snap) {
               if (snap.connectionState != ConnectionState.done) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  child: LinearProgressIndicator(minHeight: 2),
+                return SizedBox(
+                  height: 204,
+                  child: SkeletonGroup(
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.lg,
+                      ),
+                      itemCount: 4,
+                      separatorBuilder:
+                          (_, _) => const SizedBox(width: 10),
+                      itemBuilder:
+                          (_, _) => const SizedBox(
+                            width: 110,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                SkeletonBox(
+                                  width: 110,
+                                  height: 156,
+                                  radius: AppRadius.sm,
+                                ),
+                                SizedBox(height: 6),
+                                SkeletonBox(
+                                  width: 88,
+                                  height: 12,
+                                  radius: 6,
+                                ),
+                              ],
+                            ),
+                          ),
+                    ),
+                  ),
                 );
               }
               if (snap.hasError) {
                 return Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-                  child: Text(friendlyError(snap.error!),
-                      style: context.text.bodySmall?.copyWith(color: c.error)),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.lg,
+                    vertical: AppSpace.xs,
+                  ),
+                  child: PanelInlineError(
+                    title: source.name,
+                    message: friendlyError(snap.error!),
+                    onRetry: onRetry,
+                  ),
                 );
               }
               final list = snap.data ?? const <SourceSeries>[];

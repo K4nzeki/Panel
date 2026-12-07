@@ -109,7 +109,11 @@ class LegalScreen extends StatelessWidget {
       body: SafeArea(
         child: ListView(
           padding: EdgeInsets.fromLTRB(
-              20, 8, 20, 40 + MediaQuery.paddingOf(context).bottom),
+            AppSpace.lg,
+            AppSpace.sm,
+            AppSpace.lg,
+            AppSpace.xxl + MediaQuery.paddingOf(context).bottom,
+          ),
           children: [
             Text(
               'Last updated: December 2026\n'
@@ -117,9 +121,9 @@ class LegalScreen extends StatelessWidget {
               style: context.text.bodyMedium?.copyWith(color: c.onSurfaceVariant),
             ),
             for (final (title, body) in legalSections) ...[
-              const SizedBox(height: 20),
+              const SizedBox(height: AppSpace.xl),
               Text(title, style: context.text.titleMedium),
-              const SizedBox(height: 6),
+              const SizedBox(height: AppSpace.xs),
               Text(body, style: context.text.bodyMedium?.copyWith(height: 1.5)),
             ],
           ],
@@ -136,44 +140,133 @@ Future<void> showLegalNoticeOnce(BuildContext context, WidgetRef ref) async {
   final prefs = ref.read(sharedPrefsProvider);
   if ((prefs.getInt(_ackKey) ?? 0) >= legalTermsVersion) return;
   if (!context.mounted) return;
-  const notice = AppFlavor.isPlay
+  const sourceNote = AppFlavor.isPlay
       ? 'Panel does not host content. Metadata, covers, and chapters come '
-          'from third-party providers. All content belongs to its owners. '
-          'You are responsible for lawful use.'
-      : 'Panel does not host content. Titles, covers, and chapters come from '
-          'third-party sources and extensions you choose. You are responsible '
-          'for using them legally where you live.';
+          'from public third-party providers. All content belongs to its '
+          'owners, and you are responsible for lawful use.'
+      : 'Panel does not host content. To read chapters, open Discover or add '
+          'an extension repository in Settings. You are responsible for '
+          'using third-party sources lawfully.';
+  const steps = <(IconData, String, String)>[
+    (
+      Icons.collections_bookmark_outlined,
+      'Welcome to Panel',
+      'Track your manga, manhwa, manhua, and comics in one place. '
+          'Your library, progress, and stats stay offline on this device.',
+    ),
+    (
+      Icons.add_circle_outline_rounded,
+      'Add your first title',
+      'Tap Add title in your Library to track any series, or import an '
+          'existing AniList / MyAnimeList export from Settings.',
+    ),
+    (
+      Icons.explore_outlined,
+      'Pick where to read',
+      sourceNote,
+    ),
+  ];
+
   final ok = await showDialog<bool>(
     context: context,
     barrierDismissible: false,
-    builder: (ctx) => PopScope(
+    builder: (ctx) => const _WelcomeDialog(steps: steps),
+  );
+  if (ok == true) await prefs.setInt(_ackKey, legalTermsVersion);
+}
+
+class _WelcomeDialog extends StatefulWidget {
+  const _WelcomeDialog({required this.steps});
+  final List<(IconData, String, String)> steps;
+
+  @override
+  State<_WelcomeDialog> createState() => _WelcomeDialogState();
+}
+
+class _WelcomeDialogState extends State<_WelcomeDialog> {
+  int _step = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final (icon, title, body) = widget.steps[_step];
+    final isLast = _step == widget.steps.length - 1;
+    return PopScope(
       canPop: false,
       child: AlertDialog(
-        icon: const Icon(Icons.gavel_rounded),
-        title: const Text('Before you start'),
+        icon: Container(
+          width: 48,
+          height: 48,
+          decoration: ShapeDecoration(
+            color: c.primary.withValues(alpha: 0.12),
+            shape: RoundedSuperellipseBorder(
+              borderRadius: BorderRadius.circular(AppRadius.md),
+            ),
+          ),
+          child: Icon(icon, color: c.primary),
+        ),
+        title: Text(title, textAlign: TextAlign.center),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text(notice),
-              const SizedBox(height: 8),
-              TextButton(
-                style: TextButton.styleFrom(padding: EdgeInsets.zero),
-                onPressed: () => openLegalTerms(ctx),
-                child: const Text('Read the full terms'),
+              Text(
+                body,
+                style: context.text.bodyMedium?.copyWith(
+                  color: c.onSurfaceVariant,
+                  height: 1.45,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              if (isLast) ...[
+                const SizedBox(height: AppSpace.sm),
+                Center(
+                  child: TextButton(
+                    onPressed: () => openLegalTerms(context),
+                    child: const Text('Read full terms'),
+                  ),
+                ),
+              ],
+              const SizedBox(height: AppSpace.lg),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  for (var i = 0; i < widget.steps.length; i++)
+                    Container(
+                      width: i == _step ? 20 : 8,
+                      height: 8,
+                      margin: const EdgeInsets.symmetric(horizontal: 3),
+                      decoration: BoxDecoration(
+                        color: i == _step ? c.primary : c.outlineVariant,
+                        borderRadius: BorderRadius.circular(AppRadius.pill),
+                      ),
+                    ),
+                ],
               ),
             ],
           ),
         ),
         actions: [
+          if (_step > 0)
+            TextButton(
+              onPressed: () => setState(() => _step--),
+              child: const Text('Back'),
+            )
+          else
+            TextButton(
+              onPressed: () => setState(() => _step = widget.steps.length - 1),
+              child: const Text('Skip'),
+            ),
           FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('I understand'),
+            onPressed:
+                isLast
+                    ? () => Navigator.pop(context, true)
+                    : () => setState(() => _step++),
+            child: Text(isLast ? 'Get started' : 'Next'),
           ),
         ],
       ),
-    ),
-  );
-  if (ok == true) await prefs.setInt(_ackKey, legalTermsVersion);
+    );
+  }
 }

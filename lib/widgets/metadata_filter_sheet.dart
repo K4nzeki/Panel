@@ -220,21 +220,38 @@ class _FilterSheetState extends State<_FilterSheet> {
         mainAxisSize: MainAxisSize.min,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 0, 16, 4),
-            child: Row(children: [
-              TextButton(onPressed: _reset, child: const Text('Reset')),
-              const Spacer(),
-              FilledButton(
-                onPressed: _apply,
-                style: FilledButton.styleFrom(shape: const StadiumBorder()),
-                child: const Text('Filter'),
-              ),
-            ]),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpace.sm,
+              0,
+              AppSpace.lg,
+              AppSpace.xs,
+            ),
+            child: Row(
+              children: [
+                TextButton(onPressed: _reset, child: const Text('Reset')),
+                Expanded(
+                  child: Text(
+                    'Filters',
+                    textAlign: TextAlign.center,
+                    style: context.text.titleMedium,
+                  ),
+                ),
+                FilledButton(
+                  onPressed: _apply,
+                  style: FilledButton.styleFrom(shape: const StadiumBorder()),
+                  child: const Text('Filter'),
+                ),
+              ],
+            ),
           ),
           Flexible(
             child: ListView(
               padding: EdgeInsets.fromLTRB(
-                  20, 0, 20, 24 + MediaQuery.paddingOf(context).bottom),
+                AppSpace.lg,
+                0,
+                AppSpace.lg,
+                AppSpace.xl + MediaQuery.paddingOf(context).bottom,
+              ),
               shrinkWrap: true,
               children: [
                 _Dropdown(
@@ -267,28 +284,66 @@ class _FilterSheetState extends State<_FilterSheet> {
                       ),
                   ],
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: AppSpace.md),
                 Text('Separate tags with commas (,)', style: hint),
-                Text("Prepend with dash (-) to exclude [ Only for 'Genres & tags' ]",
-                    style: hint),
-                const SizedBox(height: 12),
+                Text(
+                  "Prepend with dash (-) to exclude [ Only for 'Genres & tags' ]",
+                  style: hint,
+                ),
+                const SizedBox(height: AppSpace.md),
                 _field('Genres & tags', _tags,
                     hint: 'action, -ecchi', onChanged: _onTagsChanged),
                 _suggestions(),
-                _field('Artists', _artists),
-                _field('Circles', _circles),
-                _field('Characters', _characters),
-                _field('Collections', _collections),
-                _field('Scanlators', _scanlators),
-                _field('Conventions', _conventions),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpace.md),
+                  child: Material(
+                    color: c.surfaceContainerLow,
+                    shape: AppMotion.squircle(
+                      AppRadius.md,
+                      side: BorderSide(color: c.outlineVariant),
+                    ),
+                    clipBehavior: Clip.antiAlias,
+                    child: Theme(
+                      data: Theme.of(context)
+                          .copyWith(dividerColor: Colors.transparent),
+                      child: ExpansionTile(
+                        initiallyExpanded:
+                            _artists.text.isNotEmpty ||
+                            _circles.text.isNotEmpty ||
+                            _characters.text.isNotEmpty ||
+                            _collections.text.isNotEmpty ||
+                            _scanlators.text.isNotEmpty ||
+                            _conventions.text.isNotEmpty,
+                        title: const Text('More metadata filters'),
+                        subtitle: const Text(
+                          'Artists, circles, characters, collections, scanlators',
+                        ),
+                        childrenPadding: const EdgeInsets.fromLTRB(
+                          AppSpace.lg,
+                          0,
+                          AppSpace.lg,
+                          AppSpace.xs,
+                        ),
+                        children: [
+                          _field('Artists', _artists),
+                          _field('Circles', _circles),
+                          _field('Characters', _characters),
+                          _field('Collections', _collections),
+                          _field('Scanlators', _scanlators),
+                          _field('Conventions', _conventions),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
                 Text('Filter by year uploaded, for example: (>2024)',
                     style: hint),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpace.sm),
                 _field('Uploaded', _uploaded,
                     error: _numberError(_uploaded),
                     keyboard: TextInputType.text),
                 Text('Filter by pages, for example: (>20)', style: hint),
-                const SizedBox(height: 8),
+                const SizedBox(height: AppSpace.sm),
                 _field('Pages', _pages,
                     error: _numberError(_pages),
                     keyboard: TextInputType.text),

@@ -241,33 +241,37 @@ class ResumeButton extends ConsumerWidget {
     // chapters just for a tooltip.
     final label = readButtonLabel(entry, link, const []);
     if (compact) {
-      return Tooltip(
-        message: label,
-        child: TactilePress(
-          pressedScale: 0.90,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: go,
-            child: SizedBox(
-              width: 44,
-              height: 44,
-              child: Center(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: c.primary,
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.22),
-                      width: 1,
+      return Semantics(
+        button: true,
+        label: label,
+        child: Tooltip(
+          message: label,
+          child: TactilePress(
+            pressedScale: 0.90,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: go,
+              child: SizedBox(
+                width: 48,
+                height: 48,
+                child: Center(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: c.primary,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.22),
+                        width: 1,
+                      ),
                     ),
-                  ),
-                  child: SizedBox(
-                    width: 34,
-                    height: 34,
-                    child: Icon(
-                      Icons.play_arrow_rounded,
-                      color: c.onPrimary,
-                      size: 22,
+                    child: SizedBox(
+                      width: 34,
+                      height: 34,
+                      child: Icon(
+                        Icons.play_arrow_rounded,
+                        color: c.onPrimary,
+                        size: 22,
+                      ),
                     ),
                   ),
                 ),
@@ -374,15 +378,27 @@ class EntryGridCard extends ConsumerWidget {
             entry: entry,
             children: [
               Positioned(
-                top: 8,
-                left: 8,
-                child: Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: statusColor,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 1.5),
+                top: AppSpace.sm,
+                left: AppSpace.sm,
+                child: Semantics(
+                  label: 'Status: ${entry.status.label}',
+                  child: Tooltip(
+                    message: entry.status.label,
+                    child: Container(
+                      padding: const EdgeInsets.all(AppSpace.xs),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.65),
+                        borderRadius: BorderRadius.circular(AppRadius.xs),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.22),
+                        ),
+                      ),
+                      child: Icon(
+                        StatusColors.iconOf(entry.status),
+                        size: 14,
+                        color: Colors.white,
+                      ),
+                    ),
                   ),
                 ),
               ),

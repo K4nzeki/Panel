@@ -137,13 +137,24 @@ class _AddTitleSheetState extends ConsumerState<_AddTitleSheet> {
 
     return Column(
       children: [
+        PanelSheetHeader(
+          title: 'Add a title',
+          trailing: IconButton(
+            tooltip: 'Close',
+            icon: const Icon(Icons.close_rounded),
+            onPressed: () => Navigator.of(context).pop(),
+          ),
+        ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+          padding: const EdgeInsets.fromLTRB(
+            AppSpace.lg,
+            0,
+            AppSpace.lg,
+            AppSpace.md,
+          ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Add a title', style: context.text.headlineSmall),
-              const SizedBox(height: 14),
               SegmentedButton<EntryStatus>(
                 showSelectedIcon: false,
                 segments: const [
@@ -161,7 +172,7 @@ class _AddTitleSheetState extends ConsumerState<_AddTitleSheet> {
                 selected: {_status},
                 onSelectionChanged: (s) => setState(() => _status = s.first),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: AppSpace.md),
               if (!_manual)
                 TextField(
                   controller: _search,
@@ -175,6 +186,7 @@ class _AddTitleSheetState extends ConsumerState<_AddTitleSheet> {
                     suffixIcon: _search.text.isEmpty
                         ? null
                         : IconButton(
+                            tooltip: 'Clear search',
                             icon: const Icon(Icons.close_rounded),
                             onPressed: () {
                               _search.clear();

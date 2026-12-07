@@ -112,13 +112,18 @@ class UpdatesScreen extends ConsumerWidget {
               ],
             ),
             if (alerts.isEmpty)
-              const SliverFillRemaining(
+              SliverFillRemaining(
                 hasScrollBody: false,
                 child: EmptyState(
                   icon: Icons.notifications_none_rounded,
                   title: 'No new chapters yet',
                   message: 'When a series you are reading gets a new chapter, '
-                      "it shows up here. Pull down to check now.",
+                      'it shows up here.',
+                  action: FilledButton.icon(
+                    onPressed: checking ? null : refresh,
+                    icon: const Icon(Icons.refresh_rounded),
+                    label: Text(checking ? 'Checking…' : 'Check now'),
+                  ),
                 ),
               )
             else

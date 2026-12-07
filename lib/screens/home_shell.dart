@@ -91,12 +91,12 @@ class _HomeShellState extends ConsumerState<HomeShell> {
     }
   }
 
-  static const _pages = <Widget>[
-    ListScreen(tab: ListTab.library),
-    ListScreen(tab: ListTab.toRead),
-    DiscoverScreen(),
-    StatsScreen(),
-    ProfileScreen(),
+  late final _pages = <Widget>[
+    ListScreen(tab: ListTab.library, onOpenDiscover: () => _select(2)),
+    ListScreen(tab: ListTab.toRead, onOpenDiscover: () => _select(2)),
+    const DiscoverScreen(),
+    const StatsScreen(),
+    const ProfileScreen(),
   ];
 
   void _select(int i) {
@@ -210,57 +210,80 @@ class _HomeShellState extends ConsumerState<HomeShell> {
             ),
           ),
           child: SafeArea(
-            child: SizedBox(
-              height: 56,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  for (var i = 0; i < items.length; i++)
-                    Expanded(
-                      child: TactilePress(
-                        pressedScale: 0.94,
-                        child: GestureDetector(
-                          behavior: HitTestBehavior.opaque,
-                          onTap: () => _select(i),
-                          child: Semantics(
-                            button: true,
-                            selected: _index == i,
-                            label: items[i].label,
-                            child: Column(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                SizedBox(
-                                  height: 24,
-                                  child: Badge(
-                                    isLabelVisible: items[i].badge > 0,
-                                    label: Text('${items[i].badge}', style: const TextStyle().tabular),
-                                    child: Icon(
-                                      _index == i ? items[i].activeIcon : items[i].icon,
-                                      size: 22,
-                                      color: _index == i
-                                          ? context.colors.primary
-                                          : context.colors.onSurfaceVariant,
-                                    ),
+            top: false,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 60),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.xs,
+                  vertical: AppSpace.xs,
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    for (var i = 0; i < items.length; i++)
+                      Expanded(
+                        child: TactilePress(
+                          pressedScale: 0.94,
+                          child: InkResponse(
+                            onTap: () => _select(i),
+                            borderRadius: BorderRadius.circular(AppRadius.sm),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(minHeight: 48),
+                              child: Semantics(
+                                button: true,
+                                selected: _index == i,
+                                label: items[i].label,
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: AppSpace.xs,
+                                    horizontal: 2,
+                                  ),
+                                  child: Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Badge(
+                                        isLabelVisible: items[i].badge > 0,
+                                        label: Text(
+                                          '${items[i].badge}',
+                                          style: const TextStyle().tabular,
+                                        ),
+                                        child: Icon(
+                                          _index == i
+                                              ? items[i].activeIcon
+                                              : items[i].icon,
+                                          size: 22,
+                                          color: _index == i
+                                              ? context.colors.primary
+                                              : context.colors.onSurfaceVariant,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        items[i].label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        textAlign: TextAlign.center,
+                                        style: context.text.labelSmall?.copyWith(
+                                          fontWeight: _index == i
+                                              ? FontWeight.w600
+                                              : FontWeight.w500,
+                                          color: _index == i
+                                              ? context.colors.primary
+                                              : context.colors.onSurfaceVariant,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                                const SizedBox(height: 2),
-                                Text(
-                                  items[i].label,
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: _index == i ? FontWeight.w600 : FontWeight.w500,
-                                    color: _index == i
-                                        ? context.colors.primary
-                                        : context.colors.onSurfaceVariant,
-                                  ),
-                                ),
-                              ],
+                              ),
                             ),
                           ),
                         ),
                       ),
-                    ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

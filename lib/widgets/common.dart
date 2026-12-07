@@ -50,28 +50,32 @@ class CoverImage extends ConsumerWidget {
     final online = ref.watch(onlineProvider);
     final dpr = MediaQuery.devicePixelRatioOf(context);
     // Continuous (superellipse) corners, like the cards around covers.
-    return ClipRSuperellipse(
-      borderRadius: BorderRadius.circular(radius),
-      child: SizedBox(
-        width: width,
-        height: height,
-        child:
-            u == null || u.isEmpty
-                ? _remembered(context, dpr) ?? _Placeholder(title: title)
-                // Decodes the cover at the size it's drawn, not full size: a
-                // grid of covers then takes a fraction of the memory.
-                : LayoutBuilder(
-                  builder:
-                      (context, box) => _image(
-                        context,
-                        u,
-                        online,
-                        decodeWidth(
-                          width ?? (box.hasBoundedWidth ? box.maxWidth : null),
-                          dpr,
+    return Semantics(
+      label: title.trim().isEmpty ? 'Series cover' : '$title cover',
+      image: true,
+      child: ClipRSuperellipse(
+        borderRadius: BorderRadius.circular(radius),
+        child: SizedBox(
+          width: width,
+          height: height,
+          child:
+              u == null || u.isEmpty
+                  ? _remembered(context, dpr) ?? _Placeholder(title: title)
+                  // Decodes the cover at the size it's drawn, not full size: a
+                  // grid of covers then takes a fraction of the memory.
+                  : LayoutBuilder(
+                    builder:
+                        (context, box) => _image(
+                          context,
+                          u,
+                          online,
+                          decodeWidth(
+                            width ?? (box.hasBoundedWidth ? box.maxWidth : null),
+                            dpr,
+                          ),
                         ),
-                      ),
-                ),
+                  ),
+        ),
       ),
     );
   }
@@ -172,10 +176,12 @@ class _Placeholder extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(color: c.surfaceContainerHigh),
       child: Center(
-        child: Text(
-          initial,
-          style: context.text.headlineSmall?.copyWith(
-            color: c.onSurfaceVariant,
+        child: ExcludeSemantics(
+          child: Text(
+            initial,
+            style: context.text.headlineSmall?.copyWith(
+              color: c.onSurfaceVariant,
+            ),
           ),
         ),
       ),
@@ -183,7 +189,7 @@ class _Placeholder extends StatelessWidget {
   }
 }
 
-/// Small rounded label showing a reading status in its color.
+/// Rounded status pill with icon + label so status is never color-only.
 class StatusBadge extends StatelessWidget {
   const StatusBadge(this.status, {super.key, this.dense = false});
   final EntryStatus status;
@@ -192,32 +198,35 @@ class StatusBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = context.statusColors.of(status);
-    return Container(
-      padding: EdgeInsets.symmetric(
-        horizontal: dense ? 7 : 9,
-        vertical: dense ? 2 : 4,
-      ),
-      decoration: ShapeDecoration(
-        color: color.withValues(alpha: 0.14),
-        shape: AppMotion.squircle(AppRadius.sm),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 5),
-          Text(
-            status.label,
-            style: context.text.labelSmall?.copyWith(
+    return Semantics(
+      label: 'Status: ${status.label}',
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: dense ? AppSpace.sm : 10,
+          vertical: dense ? 3 : AppSpace.xs,
+        ),
+        decoration: ShapeDecoration(
+          color: color.withValues(alpha: 0.14),
+          shape: AppMotion.squircle(AppRadius.sm),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              StatusColors.iconOf(status),
+              size: dense ? 13 : 15,
               color: color,
-              fontWeight: FontWeight.w700,
             ),
-          ),
-        ],
+            const SizedBox(width: AppSpace.xs),
+            Text(
+              status.label,
+              style: context.text.labelSmall?.copyWith(
+                color: color,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -342,7 +351,7 @@ class ThinProgress extends StatelessWidget {
   }
 }
 
-/// Friendly empty / error state with an optional action.
+/// Friendly empty / error state with an optional primary and secondary action.
 class EmptyState extends StatelessWidget {
   const EmptyState({
     super.key,
@@ -350,61 +359,140 @@ class EmptyState extends StatelessWidget {
     required this.title,
     required this.message,
     this.action,
+    this.secondaryAction,
   });
 
   final IconData icon;
   final String title;
   final String message;
   final Widget? action;
+  final Widget? secondaryAction;
 
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
     return Center(
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 48),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 72,
-              height: 72,
-              decoration: ShapeDecoration(
-                color: c.primary.withValues(alpha: 0.10),
-                shape: AppMotion.squircle(
-                  AppRadius.xl,
-                  side: BorderSide(color: c.outlineVariant),
+        padding: const EdgeInsets.symmetric(
+          horizontal: AppSpace.xl,
+          vertical: AppSpace.xxl,
+        ),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 68,
+                height: 68,
+                decoration: ShapeDecoration(
+                  color: c.primary.withValues(alpha: 0.10),
+                  shape: AppMotion.squircle(
+                    AppRadius.xl,
+                    side: BorderSide(color: c.outlineVariant),
+                  ),
                 ),
+                child: Icon(icon, size: 30, color: c.primary),
               ),
-              child: Icon(icon, size: 32, color: c.primary),
-            ),
-            const SizedBox(height: 20),
-            Text(
-              title,
-              style: context.text.titleLarge,
-              textAlign: TextAlign.center,
-            ),
-            const SizedBox(height: AppSpace.sm),
-            Text(
-              message,
-              style: context.text.bodyMedium?.copyWith(
-                color: c.onSurfaceVariant,
-                height: 1.4,
+              const SizedBox(height: AppSpace.lg),
+              Text(
+                title,
+                style: context.text.titleLarge,
+                textAlign: TextAlign.center,
               ),
-              textAlign: TextAlign.center,
-            ),
-            if (action != null) ...[
-              const SizedBox(height: AppSpace.xl),
-              action!,
+              const SizedBox(height: AppSpace.sm),
+              Text(
+                message,
+                style: context.text.bodyMedium?.copyWith(
+                  color: c.onSurfaceVariant,
+                  height: 1.4,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              if (action != null || secondaryAction != null) ...[
+                const SizedBox(height: AppSpace.xl),
+                if (action != null) action!,
+                if (action != null && secondaryAction != null)
+                  const SizedBox(height: AppSpace.sm),
+                if (secondaryAction != null) secondaryAction!,
+              ],
             ],
-          ],
+          ),
         ),
       ),
     );
   }
 }
 
-/// Section header used on Stats / Profile / Title sheet.
+/// Shared compact inline error card with a retry button and optional secondary action.
+class PanelInlineError extends StatelessWidget {
+  const PanelInlineError({
+    super.key,
+    required this.message,
+    required this.onRetry,
+    this.title,
+    this.retryLabel = 'Try again',
+    this.secondaryAction,
+  });
+
+  final String? title;
+  final String message;
+  final VoidCallback onRetry;
+  final String retryLabel;
+  final Widget? secondaryAction;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.lg),
+      decoration: ShapeDecoration(
+        color: c.surfaceContainerLow,
+        shape: AppMotion.squircle(
+          AppRadius.lg,
+          side: BorderSide(color: c.outlineVariant),
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.error_outline_rounded, size: 20, color: c.error),
+              const SizedBox(width: AppSpace.sm),
+              Expanded(
+                child: Text(
+                  title ?? 'Something went wrong',
+                  style: context.text.titleSmall,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.xs),
+          Text(
+            message,
+            style: context.text.bodySmall?.copyWith(color: c.onSurfaceVariant),
+          ),
+          const SizedBox(height: AppSpace.md),
+          Wrap(
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.xs,
+            children: [
+              FilledButton.tonal(
+                onPressed: onRetry,
+                child: Text(retryLabel),
+              ),
+              if (secondaryAction != null) secondaryAction!,
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Section header used across Stats, Settings, and sheets.
 class SectionLabel extends StatelessWidget {
   const SectionLabel(this.text, {super.key, this.trailing});
   final String text;
@@ -414,7 +502,7 @@ class SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.fromLTRB(
       AppSpace.xs,
-      20,
+      AppSpace.lg + AppSpace.xs,
       AppSpace.xs,
       AppSpace.sm,
     ),
@@ -432,6 +520,110 @@ class SectionLabel extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Consistent top SliverAppBar across main tabs; scales height cleanly up to 200% font size.
+class PanelSliverAppBar extends StatelessWidget {
+  const PanelSliverAppBar({
+    super.key,
+    required this.title,
+    this.subtitle,
+    this.actions,
+    this.bottom,
+    this.floating = true,
+    this.snap = true,
+  });
+
+  final String title;
+  final String? subtitle;
+  final List<Widget>? actions;
+  final PreferredSizeWidget? bottom;
+  final bool floating;
+  final bool snap;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final scale = MediaQuery.textScalerOf(context).scale(1.0).clamp(1.0, 2.0);
+    final baseHeight = subtitle == null ? 64.0 : 78.0;
+    return SliverAppBar(
+      floating: floating,
+      snap: snap,
+      toolbarHeight: math.max(baseHeight, baseHeight * (0.65 + 0.35 * scale)),
+      titleSpacing: AppSpace.lg,
+      title: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (subtitle != null) ...[
+            Text(
+              subtitle!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.text.labelLarge?.copyWith(
+                color: c.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 2),
+          ],
+          Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: context.text.headlineSmall,
+          ),
+        ],
+      ),
+      actions: actions,
+      bottom: bottom,
+    );
+  }
+}
+
+/// Standard modal sheet header with consistent padding and hierarchy.
+class PanelSheetHeader extends StatelessWidget {
+  const PanelSheetHeader({
+    super.key,
+    required this.title,
+    this.leading,
+    this.trailing,
+  });
+
+  final String title;
+  final Widget? leading;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.lg,
+        0,
+        AppSpace.lg,
+        AppSpace.sm,
+      ),
+      child: Row(
+        children: [
+          if (leading != null) ...[
+            leading!,
+            const SizedBox(width: AppSpace.sm),
+          ],
+          Expanded(
+            child: Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: context.text.titleLarge,
+            ),
+          ),
+          if (trailing != null) ...[
+            const SizedBox(width: AppSpace.sm),
+            trailing!,
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 void showSnack(
@@ -862,22 +1054,21 @@ class FrostedBar extends StatelessWidget {
   }
 }
 
-/// Shared Apple-style sheet helper with spring physics and friction.
+/// Shared sheet helper with spring animation and safe-area support.
 Future<T?> showPanelSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
   bool isScrollControlled = true,
+  bool showDragHandle = true,
   Color? backgroundColor,
 }) {
   return showModalBottomSheet<T>(
     context: context,
+    sheetAnimationStyle: AppMotion.sheet(context),
     isScrollControlled: isScrollControlled,
+    useSafeArea: true,
+    showDragHandle: showDragHandle,
     backgroundColor: backgroundColor ?? context.colors.surface,
-    transitionAnimationController: AnimationController(
-      vsync: Navigator.of(context),
-      duration: const Duration(milliseconds: 420),
-      reverseDuration: const Duration(milliseconds: 220),
-    ),
     builder: builder,
   );
 }

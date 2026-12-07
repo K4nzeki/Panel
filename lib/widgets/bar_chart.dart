@@ -67,7 +67,12 @@ class _SimpleBarChartState extends State<SimpleBarChart> {
             children: [
               for (var i = 0; i < widget.data.length; i++)
                 Expanded(
-                  child: GestureDetector(
+                  child: Semantics(
+                    button: true,
+                    selected: sel == i,
+                    label:
+                        '${widget.data[i].label}: ${widget.data[i].value}${widget.unit}',
+                    child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
                     onTap: () =>
                         setState(() => _selected = _selected == i ? null : i),
@@ -103,6 +108,7 @@ class _SimpleBarChartState extends State<SimpleBarChart> {
                           ),
                         ),
                       ),
+                    ),
                     ),
                   ),
                 ),

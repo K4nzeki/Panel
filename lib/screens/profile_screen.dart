@@ -12,6 +12,7 @@ import '../services/sheet_file.dart';
 import '../state/downloads.dart';
 import '../state/extensions.dart';
 import '../state/providers.dart';
+import '../state/reader.dart';
 import '../theme.dart';
 import '../utils/motion.dart';
 import '../utils/import_merge.dart';
@@ -75,6 +76,50 @@ class ProfileScreen extends ConsumerWidget {
                     onSelectionChanged: (s) =>
                         ref.read(themeModeProvider.notifier).set(s.first),
                   ),
+                ),
+              ),
+
+              const SectionLabel('Reading'),
+              Card(
+                child: Column(
+                  children: [
+                    SwitchListTile(
+                      secondary: const Icon(Icons.view_day_outlined),
+                      title: const Text('Continuous scrolling'),
+                      subtitle: const Text('Scroll directly into the next chapter'),
+                      value: ref.watch(continuousScrollProvider),
+                      onChanged: (v) =>
+                          ref.read(continuousScrollProvider.notifier).set(v),
+                    ),
+                    SwitchListTile(
+                      secondary: const Icon(Icons.linear_scale_rounded),
+                      title: const Text('Progress bar'),
+                      subtitle: const Text('Show reading progress along the bottom'),
+                      value: ref.watch(readerProgressBarProvider),
+                      onChanged: (v) =>
+                          ref.read(readerProgressBarProvider.notifier).set(v),
+                    ),
+                    SwitchListTile(
+                      secondary: const Icon(Icons.zoom_in_rounded),
+                      title: const Text('Double-tap zoom'),
+                      subtitle: const Text('Zoom into a page with a double tap'),
+                      value: ref.watch(doubleTapZoomProvider),
+                      onChanged: (v) =>
+                          ref.read(doubleTapZoomProvider.notifier).set(v),
+                    ),
+                    const Divider(indent: 16, endIndent: 16),
+                    ListTile(
+                      leading: const Icon(Icons.translate_rounded),
+                      title: const Text('Reading language'),
+                      subtitle: const Text('Choose in Sources & extensions'),
+                      trailing: const Icon(Icons.chevron_right_rounded),
+                      onTap: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const ExtensionStoreScreen(),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
 

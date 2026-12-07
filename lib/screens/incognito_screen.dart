@@ -365,6 +365,21 @@ class _IncognitoScreenState extends ConsumerState<IncognitoScreen> {
         controller: _scroll,
         physics: const AlwaysScrollableScrollPhysics(),
         slivers: [
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+              child: Card(
+                color: c.primary.withValues(alpha: 0.10),
+                child: ListTile(
+                  leading: Icon(Icons.visibility_off_outlined, color: c.primary),
+                  title: const Text('Incognito is active'),
+                  subtitle: const Text(
+                    'Saved series and reading activity stay out of Library, History, and Stats.',
+                  ),
+                ),
+              ),
+            ),
+          ),
           if (saved) ...[
             if (savedMap.isNotEmpty) ...[
               SliverToBoxAdapter(

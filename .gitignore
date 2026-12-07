@@ -32,6 +32,9 @@ migrate_working_dir/
 .pub/
 /build/
 /coverage/
+/android/build/
+android/hs_err_pid*.log
+android/replay_pid*.log
 
 # Local Android release signing credentials
 /android/key.properties

@@ -6,6 +6,7 @@ import '../services/extension_repo.dart';
 import '../services/sources/apk_source.dart';
 import '../state/extensions.dart';
 import '../state/language_filter.dart';
+import '../state/providers.dart' show friendlyError;
 import '../theme.dart';
 import '../utils/motion.dart';
 import '../widgets/common.dart';
@@ -400,7 +401,7 @@ class _ExtensionTile extends ConsumerWidget {
               'Allow Panel to install apps, then tap ${update ? 'Update' : 'Install'} again.');
         }
       } catch (e) {
-        if (context.mounted) showSnack(context, e.toString(), error: true);
+        if (context.mounted) showSnack(context, friendlyError(e), error: true);
       }
     }
 
@@ -491,7 +492,7 @@ class _ExtensionTile extends ConsumerWidget {
       await ref.read(apkExtensionsProvider.notifier).trust(e.pkg, key);
       if (context.mounted) showSnack(context, '${e.name} is trusted.');
     } catch (err) {
-      if (context.mounted) showSnack(context, err.toString(), error: true);
+      if (context.mounted) showSnack(context, friendlyError(err), error: true);
     }
   }
 
@@ -637,7 +638,7 @@ class _AddRepoDialogState extends ConsumerState<_AddRepoDialog> {
       if (mounted) {
         setState(() {
           _busy = false;
-          _error = e.toString();
+          _error = friendlyError(e);
         });
       }
     }

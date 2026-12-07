@@ -236,10 +236,11 @@ class SourceException implements Exception {
   String toString() => message;
 }
 
-/// Turns low-level errors (sockets, timeouts) into a [SourceException].
+/// Turns low-level errors (sockets, timeouts, HTTP/Cloudflare blocks) into a [SourceException].
 SourceException sourceError(Object e, String sourceName) {
   if (e is SourceException) return e;
   final s = e.toString();
+  final lower = s.toLowerCase();
   if (s.contains('SocketException') ||
       s.contains('Failed host lookup') ||
       s.contains('ClientException') ||
@@ -248,10 +249,25 @@ SourceException sourceError(Object e, String sourceName) {
         "Couldn't reach $sourceName. Check your connection or try another source.",
         offline: true);
   }
-  if (s.contains('TimeoutException')) {
-    return SourceException('$sourceName is taking too long. Try again.');
+  if (s.contains('TimeoutException') || lower.contains('timed out')) {
+    return SourceException('$sourceName is taking too long. Try again or pick another source.');
   }
-  return SourceException('$sourceName: ${s.replaceFirst('Exception: ', '')}');
+  if (lower.contains('cloudflare') || lower.contains('cf-ray') || lower.contains('just a moment')) {
+    return SourceException('$sourceName is behind a Cloudflare check. Try another source.');
+  }
+  if (lower.contains('403') || lower.contains('forbidden')) {
+    return SourceException('$sourceName blocked this request. Try another source.');
+  }
+  if (lower.contains('404') || lower.contains('not found')) {
+    return SourceException("Couldn't find this on $sourceName. Try another source.");
+  }
+  if (lower.contains('429') || lower.contains('too many requests')) {
+    return SourceException('$sourceName is busy right now. Wait a moment and try again.');
+  }
+  if (lower.contains('500') || lower.contains('502') || lower.contains('503') || lower.contains('504')) {
+    return SourceException('$sourceName is temporarily unavailable. Try again or pick another source.');
+  }
+  return SourceException("$sourceName couldn't load right now. Try again or pick another source.");
 }
 
 /// A source that loads page images itself instead of a plain GET: Mihon

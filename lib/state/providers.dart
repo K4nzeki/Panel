@@ -17,11 +17,13 @@ import '../services/background.dart';
 import '../services/connectivity.dart';
 import '../services/cover_cache.dart';
 import '../services/extension_covers.dart';
+import '../services/extension_repo.dart';
 import '../services/local_store.dart';
 import '../services/mangadex.dart';
 import '../services/sources/mangadex_source.dart';
 import '../services/sources/reader_source.dart';
 import '../services/update_checker.dart';
+import '../services/updater.dart';
 import '../utils/fuzzy.dart';
 import '../utils/import_merge.dart';
 import 'downloads.dart';
@@ -1467,13 +1469,38 @@ final readingDurationProvider = FutureProvider<Duration>(
 // Helpers
 // ---------------------------------------------------------------------------
 
-/// Turns exceptions into a sentence fit for a snackbar.
+/// Turns exceptions into plain-language copy fit for UI messages and snackbars.
 String friendlyError(Object e) {
   if (e is AniListException) return e.message;
   if (e is MangaDexException) return e.message;
   if (e is SourceException) return e.message;
+  if (e is ExtensionRepoException) return e.message;
+  if (e is UpdateException) return e.message;
+  if (e is TimeoutException) {
+    return 'This took too long to respond. Try again or pick another source.';
+  }
+  if (e is FormatException) {
+    return 'Received data Panel could not read. Try again later.';
+  }
   if (EntriesNotifier.isConnectionProblem(e)) {
     return "You're offline. Your library still works; this needs a connection.";
   }
-  return e.toString().replaceFirst('Exception: ', '');
+  final lower = e.toString().toLowerCase();
+  if (lower.contains('cloudflare') || lower.contains('403')) {
+    return 'Blocked by this site (Cloudflare or access check). Try another source.';
+  }
+  if (lower.contains('429') || lower.contains('rate limit')) {
+    return 'Too many requests right now. Wait a moment and try again.';
+  }
+  if (lower.contains('timed out') || lower.contains('timeout')) {
+    return 'This took too long to respond. Try again.';
+  }
+  final cleaned = e
+      .toString()
+      .replaceFirst(RegExp(r'^(Exception|StateError|PlatformException):\s*'), '')
+      .trim();
+  if (cleaned.isEmpty || cleaned.length > 140 || cleaned.contains('\n')) {
+    return 'Something went wrong. Please try again.';
+  }
+  return cleaned;
 }

@@ -18,7 +18,7 @@ import '../theme.dart';
 import '../utils/motion.dart';
 import '../utils/dates.dart';
 import '../widgets/common.dart';
-import '../widgets/entry_sheet.dart' show confirm;
+import '../widgets/entry_sheet.dart' show confirm, promptNumber;
 import 'reader_screen.dart';
 import 'source_picker_screen.dart';
 
@@ -215,13 +215,71 @@ class ChaptersScreen extends ConsumerWidget {
   }
 }
 
-class _ChaptersBody extends ConsumerWidget {
+class _ChaptersBody extends ConsumerStatefulWidget {
   const _ChaptersBody({required this.entry, required this.link});
   final Entry entry;
   final ReadingLink link;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_ChaptersBody> createState() => _ChaptersBodyState();
+}
+
+class _ChaptersBodyState extends ConsumerState<_ChaptersBody> {
+  final _scroll = ScrollController();
+  String? _highlightedKey;
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _jumpToChapter(List<ChapterInfo> visible) async {
+    if (visible.isEmpty) return;
+    final n = await promptNumber(
+      context,
+      title: 'Jump to chapter',
+      initial: widget.entry.chapter > 0 ? widget.entry.chapter : null,
+    );
+    if (n == null || !mounted) return;
+    var bestIdx = -1;
+    var bestDiff = double.infinity;
+    for (var i = 0; i < visible.length; i++) {
+      final num = visible[i].number;
+      if (num == null) continue;
+      final diff = (num - n).abs();
+      if (diff < bestDiff) {
+        bestDiff = diff;
+        bestIdx = i;
+      }
+    }
+    if (bestIdx < 0) {
+      showSnack(context, 'Chapters here have no numbers to jump to');
+      return;
+    }
+    final ch = visible[bestIdx];
+    setState(() => _highlightedKey = ch.key);
+    if (_scroll.hasClients) {
+      // Approximate offset past header/cards (~120 dp) + ~72 dp per row.
+      final target = (120.0 + bestIdx * 72.0)
+          .clamp(0.0, _scroll.position.maxScrollExtent);
+      if (AppMotion.reduceMotion(context)) {
+        _scroll.jumpTo(target);
+      } else {
+        unawaited(_scroll.animateTo(
+          target,
+          duration: const Duration(milliseconds: 350),
+          curve: AppMotion.ease,
+        ));
+      }
+    }
+    showSnack(context, 'Jumped to ${ch.name}');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entry = widget.entry;
+    final link = widget.link;
     final c = context.colors;
     final list = ref.watch(chaptersProvider(entry.id));
     final notifier = ref.read(chaptersProvider(entry.id).notifier);
@@ -354,6 +412,12 @@ class _ChaptersBody extends ConsumerWidget {
       appBar: selecting ? selectionBar : AppBar(
         title: Text(entry.title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [
+          if (visible.isNotEmpty)
+            IconButton(
+              tooltip: 'Jump to chapter',
+              onPressed: () => _jumpToChapter(visible),
+              icon: const Icon(Icons.tag_rounded),
+            ),
           PopupMenuButton<String>(
             onSelected: (v) async {
               switch (v) {
@@ -427,6 +491,7 @@ class _ChaptersBody extends ConsumerWidget {
       body: RefreshIndicator(
         onRefresh: notifier.refresh,
         child: CustomScrollView(
+          controller: _scroll,
           physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverToBoxAdapter(
@@ -617,6 +682,7 @@ class _ChaptersBody extends ConsumerWidget {
                     chapter: visible[i],
                     shown: shown,
                     showGroup: groups.length > 1,
+                    highlighted: visible[i].key == _highlightedKey,
                   ),
                 ),
               ),
@@ -684,41 +750,89 @@ class _ScanlatorFilter extends ConsumerWidget {
     }
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      padding: const EdgeInsets.fromLTRB(
+        AppSpace.lg,
+        AppSpace.xs,
+        AppSpace.lg,
+        AppSpace.xs,
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(children: [
-            Text('Scanlators', style: context.text.labelLarge),
-            const Spacer(),
-            if (active.isNotEmpty)
-              TextButton(
-                onPressed: () => notifier.setScanlators(entryId, const {}),
-                child: const Text('Show all'),
-              ),
-          ]),
+          Row(
+            children: [
+              Text('Scanlators', style: context.text.labelLarge),
+              if (active.isNotEmpty) ...[
+                const SizedBox(width: AppSpace.sm),
+                TagChip(
+                  'Filtered · ${active.length}/${groups.length}',
+                  icon: Icons.filter_alt_outlined,
+                ),
+              ],
+              const Spacer(),
+              if (active.isNotEmpty)
+                TextButton(
+                  onPressed: () => notifier.setScanlators(entryId, const {}),
+                  child: const Text('Reset'),
+                ),
+            ],
+          ),
+          const SizedBox(height: AppSpace.xs),
           Wrap(
-            spacing: 8,
-            runSpacing: 4,
+            spacing: AppSpace.sm,
+            runSpacing: AppSpace.xs,
             children: [
               for (final g in groups)
                 GestureDetector(
                   // Long-press: only this group.
                   onLongPress: () => notifier.setScanlators(entryId, {g}),
                   child: FilterChip(
-                    label: Text('$g  ${counts[g]}',
-                        style: const TextStyle().tabular),
+                    label: Text(
+                      '$g  ${counts[g]}',
+                      style: const TextStyle().tabular,
+                    ),
                     selected: on(g),
                     onSelected: (_) => toggle(g),
                   ),
                 ),
             ],
           ),
-          Text(
-            'Tap to hide or show a group, long-press to show only that one. '
-            'Resume and "next chapter" follow this filter.',
-            style: context.text.bodySmall
-                ?.copyWith(color: context.colors.onSurfaceVariant),
+          const SizedBox(height: AppSpace.xs),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Tap to toggle groups · Resume follows this filter.',
+                  style: context.text.bodySmall?.copyWith(
+                    color: context.colors.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              PopupMenuButton<String>(
+                tooltip: 'Show only one group',
+                onSelected: (g) => notifier.setScanlators(entryId, {g}),
+                itemBuilder: (_) => [
+                  for (final g in groups)
+                    PopupMenuItem(
+                      value: g,
+                      child: Text('Only $g (${counts[g]})'),
+                    ),
+                ],
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.sm,
+                    vertical: AppSpace.xs,
+                  ),
+                  child: Text(
+                    'Only one…',
+                    style: context.text.labelMedium?.copyWith(
+                      color: context.colors.primary,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -733,6 +847,7 @@ class _ChapterTile extends ConsumerWidget {
     required this.chapter,
     required this.shown,
     required this.showGroup,
+    this.highlighted = false,
   });
 
   final Entry entry;
@@ -740,6 +855,7 @@ class _ChapterTile extends ConsumerWidget {
   final ChapterInfo chapter;
   final List<ChapterInfo> shown;
   final bool showGroup;
+  final bool highlighted;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -857,6 +973,9 @@ class _ChapterTile extends ConsumerWidget {
     );
 
     final sub = [
+      if (isLast) 'Current',
+      if (read && !isLast) 'Read',
+      if (downloaded) 'Downloaded',
       if (showGroup) chapter.scanlatorLabel,
       if (chapter.uploadedAt != null) relativeTime(chapter.uploadedAt!),
       if (isLast && link.lastPageCount != null)
@@ -864,41 +983,69 @@ class _ChapterTile extends ConsumerWidget {
             '${link.lastFinished ? '' : ' · on page ${link.lastPage + 1}'}',
     ].join(' · ');
 
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-      selected: selected,
-      onTap: selectedKeys.isNotEmpty ? toggleSelect : open,
-      onLongPress: preview
-          ? null
-          : selectedKeys.isNotEmpty
-              ? toggleSelect
-              : () => _menu(context, ref, read, toggleSelect),
-      leading: selected
-          ? Icon(Icons.check_circle_rounded, color: c.primary)
-          : isLast
-          ? Icon(Icons.bookmark_rounded, color: c.primary)
-          : Icon(read ? Icons.check_circle_rounded : Icons.circle_outlined,
-              size: 20, color: read ? c.onSurfaceVariant : c.outline),
-      title: Text(
-        chapter.name,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-        style: TextStyle(
-          color: read && !isLast ? c.onSurfaceVariant : null,
-          fontWeight: isLast ? FontWeight.w700 : null,
-        ).tabular,
-      ),
-      subtitle: sub.isEmpty
-          ? null
-          : Text(sub,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.text.bodySmall
-                  ?.copyWith(color: c.onSurfaceVariant)
-                  .tabular),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [star, trailing],
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.sm, vertical: 2),
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: selected
+              ? c.primary.withValues(alpha: 0.12)
+              : isLast
+                  ? c.primary.withValues(alpha: 0.08)
+                  : highlighted
+                      ? c.secondaryContainer.withValues(alpha: 0.5)
+                      : Colors.transparent,
+          shape: AppMotion.squircle(
+            AppRadius.md,
+            side: isLast || highlighted
+                ? BorderSide(color: c.primary.withValues(alpha: 0.35))
+                : BorderSide.none,
+          ),
+        ),
+        child: ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.md,
+            vertical: 2,
+          ),
+          selected: selected,
+          onTap: selectedKeys.isNotEmpty ? toggleSelect : open,
+          onLongPress: preview
+              ? null
+              : selectedKeys.isNotEmpty
+                  ? toggleSelect
+                  : () => _menu(context, ref, read, toggleSelect),
+          leading: selected
+              ? Icon(Icons.check_circle_rounded, color: c.primary)
+              : isLast
+                  ? Icon(Icons.bookmark_rounded, color: c.primary)
+                  : Icon(
+                      read ? Icons.check_circle_rounded : Icons.circle_outlined,
+                      size: 20,
+                      color: read ? c.onSurfaceVariant : c.outline,
+                    ),
+          title: Text(
+            chapter.name,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              color: read && !isLast ? c.onSurfaceVariant : null,
+              fontWeight: isLast ? FontWeight.w700 : null,
+            ).tabular,
+          ),
+          subtitle: sub.isEmpty
+              ? null
+              : Text(
+                  sub,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: context.text.bodySmall
+                      ?.copyWith(color: c.onSurfaceVariant)
+                      .tabular,
+                ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [star, trailing],
+          ),
+        ),
       ),
     );
   }
