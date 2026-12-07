@@ -117,24 +117,6 @@ class _HomeShellState extends ConsumerState<HomeShell> {
   Widget build(BuildContext context) {
     final toReadCount = ref.watch(
         statusCountsProvider.select((m) => m[EntryStatus.toRead] ?? 0));
-    // New chapters found while you're in the app: say so here too.
-    ref.listen<List<ChapterAlert>>(inboxProvider, (before, now) {
-      String key(ChapterAlert a) => '${a.entryId}@${a.at.millisecondsSinceEpoch}';
-      final old = {for (final a in before ?? const <ChapterAlert>[]) key(a)};
-      final added = now
-          .where((a) =>
-              !a.read && a.at.isAfter(_openedAt) && !old.contains(key(a)))
-          .length;
-      if (added <= 0) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(added == 1
-            ? 'A series you read has a new chapter'
-            : '$added series you read have new chapters'),
-        action: SnackBarAction(
-            label: 'View', onPressed: () => openUpdates(context, ref)),
-      ));
-    });
-
     // The connection dropped: a short toast instead of a banner.
     ref.listen<bool>(onlineProvider, (was, now) {
       if (was == true && !now) showOfflineToast(context);
