@@ -164,21 +164,33 @@ class StatsScreen extends ConsumerWidget {
                                 label: 'active streak',
                                 icon: Icons.local_fire_department_rounded),
                           ]),
-                          const SizedBox(height: 8),
-                          SimpleBarChart(
-                            labelEvery: 3,
-                            unit: ' ch',
-                            data: [
-                              for (var i = 0; i < days.length; i++)
-                                BarDatum(
-                                  i == days.length - 1
-                                      ? 'Today'
-                                      : fmt.format(days[i].day),
-                                  days[i].chapters,
-                                  highlight: i == days.length - 1,
+                          if (total == 0)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 16),
+                              child: Text(
+                                'Your chart will fill in as you read.',
+                                style: context.text.bodySmall?.copyWith(
+                                  color: c.onSurfaceVariant,
                                 ),
-                            ],
-                          ),
+                              ),
+                            )
+                          else ...[
+                            const SizedBox(height: 8),
+                            SimpleBarChart(
+                              labelEvery: 3,
+                              unit: ' ch',
+                              data: [
+                                for (var i = 0; i < days.length; i++)
+                                  BarDatum(
+                                    i == days.length - 1
+                                        ? 'Today'
+                                        : fmt.format(days[i].day),
+                                    days[i].chapters,
+                                    highlight: i == days.length - 1,
+                                  ),
+                              ],
+                            ),
+                          ],
                         ],
                       );
                     },
