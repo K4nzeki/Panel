@@ -46,10 +46,10 @@ class SpringCurve extends Curve {
 abstract final class AppMotion {
   /// Spring open, quick ease-out close for every modal bottom sheet.
   static const AnimationStyle sheetStyle = AnimationStyle(
-    curve: SpringCurve(),
-    duration: Duration(milliseconds: 420),
-    reverseCurve: Curves.easeOutCubic,
-    reverseDuration: Duration(milliseconds: 220),
+    curve: SpringCurve(dampingRatio: 1.0),
+    duration: Duration(milliseconds: 320),
+    reverseCurve: SpringCurve(dampingRatio: 1.0),
+    reverseDuration: Duration(milliseconds: 260),
   );
 
   /// [sheetStyle], or instant under reduced motion.
@@ -74,14 +74,14 @@ abstract final class AppMotion {
   static const SpringDescription spring = SpringDescription(
     mass: 1.0,
     stiffness: 380.0,
-    damping: 31.19, // 2 * 0.8 * sqrt(380) ≈ 31.19
+    damping: 38.99, // critically damped: 2 * sqrt(380)
   );
 
   /// Slightly softer spring for sheets, panels, and larger surfaces (~1.5% overshoot).
   static const SpringDescription sheetSpring = SpringDescription(
     mass: 1.0,
     stiffness: 300.0,
-    damping: 27.71, // 2 * 0.8 * sqrt(300) ≈ 27.71
+    damping: 34.64, // critically damped: 2 * sqrt(300)
   );
 
   /// Critically damped spring for zoom reset, HUD settle, and scroll settle (zero oscillation).

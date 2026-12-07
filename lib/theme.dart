@@ -25,19 +25,19 @@ class StatusColors extends ThemeExtension<StatusColors> {
   };
 
   static const light = StatusColors({
-    EntryStatus.toRead: Color(0xFF6D28D9),
-    EntryStatus.reading: Color(0xFF1D4ED8),
-    EntryStatus.finished: Color(0xFF166534),
-    EntryStatus.dropped: Color(0xFFB91C1C),
-    EntryStatus.cancelled: Color(0xFF475569),
+    EntryStatus.toRead: Color(0xFF3634A3),
+    EntryStatus.reading: Color(0xFF005FCC),
+    EntryStatus.finished: Color(0xFF1F7A36),
+    EntryStatus.dropped: Color(0xFFD70015),
+    EntryStatus.cancelled: Color(0xFF636366),
   });
 
   static const dark = StatusColors({
-    EntryStatus.toRead: Color(0xFFA78BFA),
-    EntryStatus.reading: Color(0xFF60A5FA),
-    EntryStatus.finished: Color(0xFF4ADE80),
-    EntryStatus.dropped: Color(0xFFF87171),
-    EntryStatus.cancelled: Color(0xFF94A3B8),
+    EntryStatus.toRead: Color(0xFFA8A7FF),
+    EntryStatus.reading: Color(0xFF0A84FF),
+    EntryStatus.finished: Color(0xFF30D158),
+    EntryStatus.dropped: Color(0xFFFF453A),
+    EntryStatus.cancelled: Color(0xFF98989D),
   });
 
   @override
@@ -94,7 +94,7 @@ abstract final class AppSpace {
 ///   `16 dp` screen edge margin and `8 dp` rhythm.
 /// - **Shape**: Continuous superellipse corners via [AppRadius] (`8, 12, 14,
 ///   18, 22, 26, 999`).
-/// - **Color & Contrast**: Warm amber accent (`primary`) on tinted neutrals;
+/// - **Color & Contrast**: iOS system neutrals with blue as the sole accent;
 ///   status colors are always paired with [StatusColors.iconOf] or text labels.
 ///   All text meets WCAG AA (>= 4.5:1) in both themes.
 /// - **Elevation**: Tonal surface containers (`surfaceContainerLow` -> `High`)
@@ -103,7 +103,8 @@ abstract final class AppSpace {
 /// - **Motion**: Short (150–250 ms) springs via `AppMotion`, reduced when
 ///   `MediaQuery.disableAnimationsOf` is enabled.
 class AppTheme {
-  static const _seed = Color(0xFFE0A030); // warm amber, like the web app
+  static const _iosBlue = Color(0xFF007AFF);
+  static const _iosBlueText = Color(0xFF005FCC);
 
   /// System status & navigation bar icon contrast for [brightness].
   static SystemUiOverlayStyle overlayStyle(Brightness brightness) {
@@ -120,53 +121,47 @@ class AppTheme {
   }
 
   static ThemeData light() => _build(
-    ColorScheme.fromSeed(
-      seedColor: _seed,
-      brightness: Brightness.light,
-    ).copyWith(
-      primary: const Color(0xFF9A6208),
+    const ColorScheme.light(
+      primary: _iosBlueText,
       onPrimary: Colors.white,
-      secondary: const Color(0xFF475569),
+      secondary: _iosBlueText,
       onSecondary: Colors.white,
-      secondaryContainer: const Color(0xFFECEAE4),
-      onSecondaryContainer: const Color(0xFF1E242B),
-      tertiary: const Color(0xFFB57414),
+      tertiary: _iosBlue,
       onTertiary: Colors.white,
-      surface: const Color(0xFFF9F8F5),
-      surfaceContainerLowest: const Color(0xFFFFFFFF),
-      surfaceContainerLow: const Color(0xFFF3F1EC),
-      surfaceContainer: const Color(0xFFECEAE3),
-      surfaceContainerHigh: const Color(0xFFE4E1D9),
-      onSurface: const Color(0xFF141619),
-      onSurfaceVariant: const Color(0xFF5D636C),
-      outline: const Color(0xFFC9C5BC),
-      outlineVariant: const Color(0xFFE3E0D8),
+      surface: Color(0xFFF2F2F7),
+      surfaceContainerLowest: Colors.white,
+      surfaceContainerLow: Colors.white,
+      surfaceContainer: Color(0xFFE5E5EA),
+      surfaceContainerHigh: Color(0xFFE5E5EA),
+      onSurface: Color(0xFF1C1C1E),
+      onSurfaceVariant: Color(0xFF3C3C43),
+      outline: Color(0xFF8E8E93),
+      outlineVariant: Color(0x4A3C3C43),
+      error: Color(0xFFD70015),
+      onError: Colors.white,
     ),
     StatusColors.light,
   );
 
   static ThemeData dark() => _build(
-    ColorScheme.fromSeed(
-      seedColor: _seed,
-      brightness: Brightness.dark,
-    ).copyWith(
-      primary: const Color(0xFFF5B54A),
-      onPrimary: const Color(0xFF231703),
-      secondary: const Color(0xFF94A3B8),
-      onSecondary: const Color(0xFF0F141A),
-      secondaryContainer: const Color(0xFF1B2027),
-      onSecondaryContainer: const Color(0xFFE2E6EC),
-      tertiary: const Color(0xFFF5B54A),
-      onTertiary: const Color(0xFF231703),
-      surface: const Color(0xFF0A0C0F),
-      surfaceContainerLowest: const Color(0xFF07090B),
-      surfaceContainerLow: const Color(0xFF12161B),
-      surfaceContainer: const Color(0xFF171C22),
-      surfaceContainerHigh: const Color(0xFF1F252D),
-      onSurface: const Color(0xFFF2F4F7),
-      onSurfaceVariant: const Color(0xFF949CA6),
-      outline: const Color(0xFF343B46),
-      outlineVariant: const Color(0xFF222830),
+    const ColorScheme.dark(
+      primary: Color(0xFF0A84FF),
+      onPrimary: Colors.black,
+      secondary: Color(0xFF0A84FF),
+      onSecondary: Colors.black,
+      tertiary: Color(0xFF0A84FF),
+      onTertiary: Colors.black,
+      surface: Colors.black,
+      surfaceContainerLowest: Colors.black,
+      surfaceContainerLow: Color(0xFF1C1C1E),
+      surfaceContainer: Color(0xFF2C2C2E),
+      surfaceContainerHigh: Color(0xFF3A3A3C),
+      onSurface: Colors.white,
+      onSurfaceVariant: Color(0xFFEBEBF5),
+      outline: Color(0xFF8E8E93),
+      outlineVariant: Color(0x4AEBEBF5),
+      error: Color(0xFFFF453A),
+      onError: Colors.black,
     ),
     StatusColors.dark,
   );
@@ -242,7 +237,7 @@ class AppTheme {
       labelSmall: t.labelSmall?.copyWith(letterSpacing: 0.25).tabular,
     );
     final controlRadius = BorderRadius.circular(AppRadius.md);
-    final hairline = BorderSide(color: scheme.outlineVariant, width: 1);
+    final hairline = BorderSide(color: scheme.outlineVariant, width: 0.5);
 
     return base.copyWith(
       textTheme: text,
@@ -259,7 +254,7 @@ class AppTheme {
       cardTheme: CardThemeData(
         elevation: 0,
         margin: EdgeInsets.zero,
-        color: scheme.surfaceContainerLow,
+        color: scheme.surfaceContainerLowest,
         surfaceTintColor: Colors.transparent,
         shape: RoundedSuperellipseBorder(
           borderRadius: BorderRadius.circular(AppRadius.lg),
@@ -268,7 +263,7 @@ class AppTheme {
       navigationBarTheme: NavigationBarThemeData(
         height: 64,
         elevation: 0,
-        backgroundColor: scheme.surfaceContainerLow,
+        backgroundColor: scheme.surface.withValues(alpha: 0.82),
         surfaceTintColor: Colors.transparent,
         indicatorColor: scheme.primary.withValues(alpha: 0.14),
         indicatorShape: RoundedSuperellipseBorder(
