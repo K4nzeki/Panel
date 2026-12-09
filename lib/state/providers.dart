@@ -466,18 +466,19 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
   /// sites alike.
   Future<void> _refreshChapterLists({bool all = false}) async {
     if (!ref.mounted) return;
+    final links = ref.read(readingLinksProvider);
     final autoSet = ref.read(autoDownloadProvider);
     final targetIds = [
       for (final e in _current)
         if (!e.isPrivate &&
             (all ||
                 autoSet.contains(e.id) ||
+                links.containsKey(e.id) ||
                 e.status == EntryStatus.reading ||
                 e.status == EntryStatus.toRead))
           e.id
     ];
     if (targetIds.isEmpty) return;
-    final links = ref.read(readingLinksProvider);
     final incognito = ref.read(incognitoSourceIdsProvider);
     var first = true;
     for (final id in targetIds) {

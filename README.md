@@ -22,7 +22,9 @@ from it. The format is `MAJOR.MINOR.PATCH+BUILD`. Bump it in every release:
   Android refuses to install an update whose build number isn't higher than
   the installed one.
 
-Current: **3.9.9+47**. New: Fix chapter removal and lowering accounting in Stats: resetting chapter to 0 keeps Stats and adds a reread, while lowering to a value above 0 takes chapters off Stats.
+Current: **3.9.10+48**. New: Fix background chapter list refreshing for linked titles regardless of status to ensure total and latest chapters update automatically.
+
+Previous: **3.9.9+47**. New: Fix chapter removal and lowering accounting in Stats: resetting chapter to 0 keeps Stats and adds a reread, while lowering to a value above 0 takes chapters off Stats.
 
 Previous: **3.9.8+46**. New: Add automatic transient-load retry in reader, fix source picker scrolling with reduced motion, and add Mark as unread to chapter multi-select.
 
