@@ -493,15 +493,14 @@ class PrivateEntriesNotifier extends Notifier<Map<String, Entry>> {
     ref.read(readingLinksProvider.notifier).syncToChapter(e.id, 0);
   }
 
-  Future<void> setChapter(Entry e, int next,
-      {bool countsAsReread = true}) async {
+  Future<void> setChapter(Entry e, int next) async {
     final max = e.knownChapters;
     if (max != null && max > 0 && next > max) {
       next = max;
     }
     if (next == e.chapter) return;
     var optimistic = e.copyWith(chapter: next, lastReadAt: DateTime.now());
-    if (next == 0 && e.chapter > 0 && countsAsReread) {
+    if (next == 0 && e.chapter > 0) {
       optimistic = optimistic.copyWith(reread: e.reread + 1);
     }
     await save(e, optimistic);

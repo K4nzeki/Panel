@@ -766,11 +766,11 @@ Future<void> markChaptersUnread(
   if (private) {
     await ref
         .read(privateEntriesProvider.notifier)
-        .setChapter(current, target, countsAsReread: false);
+        .setChapter(current, target);
   } else {
     await ref
         .read(entriesProvider.notifier)
-        .setChapter(current, target, countsAsReread: false);
+        .setChapter(current, target);
   }
 }
 

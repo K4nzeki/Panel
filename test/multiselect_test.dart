@@ -211,7 +211,7 @@ void main() {
       await t.runAsync(() => markChaptersUnread(ref, updated, chapters, allSelected: true));
       final allCleared = c.read(entriesProvider).value!.first;
       expect(allCleared.chapter, 0);
-      expect(allCleared.reread, 0);
+      expect(allCleared.reread, 1);
       expect(c.read(readChaptersProvider)[e.id], isEmpty);
     });
   });

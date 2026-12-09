@@ -722,11 +722,8 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
 
   /// Sets the chapter you're on. Reading anything of a To Read title moves
   /// it into the library automatically; resetting progress back to 0 from
-  /// a started title automatically marks a reread, unless
-  /// [countsAsReread] is false (marking chapters unread is a correction,
-  /// not a reread: it takes the chapters off Stats instead).
-  Future<void> setChapter(Entry e, int next,
-      {bool haptic = false, bool countsAsReread = true}) async {
+  /// a started title automatically marks a reread.
+  Future<void> setChapter(Entry e, int next, {bool haptic = false}) async {
     final max = e.knownChapters;
     if (max != null && max > 0 && next > max) {
       next = max;
@@ -738,7 +735,7 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     if (next > e.chapter && e.status == EntryStatus.toRead) {
       patch['status'] = EntryStatus.reading.label;
       optimistic = optimistic.copyWith(status: EntryStatus.reading);
-    } else if (next == 0 && e.chapter > 0 && countsAsReread) {
+    } else if (next == 0 && e.chapter > 0) {
       final nextReread = e.reread + 1;
       patch['reread'] = nextReread;
       optimistic = optimistic.copyWith(reread: nextReread);
