@@ -5,6 +5,7 @@ import '../models/entry.dart';
 import '../services/inbox.dart';
 import '../state/inbox.dart';
 import '../state/providers.dart';
+import '../state/reader.dart';
 import '../theme.dart';
 import '../utils/dates.dart';
 import '../utils/motion.dart';
@@ -159,7 +160,7 @@ class UpdatesScreen extends ConsumerWidget {
   }
 }
 
-class _AlertTile extends StatelessWidget {
+class _AlertTile extends ConsumerWidget {
   const _AlertTile({
     super.key,
     required this.alert,
@@ -174,14 +175,23 @@ class _AlertTile extends StatelessWidget {
   final VoidCallback onDismissed;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = context.colors;
     final e = entry;
     // Prefer what's in the list now (a cover may have been found since).
     final cover = (e?.coverUrl?.isNotEmpty ?? false) ? e!.coverUrl : alert.coverUrl;
-    final waiting = e == null ? alert.unread : e.unreadChapters;
-    final caughtUp = e != null && waiting == 0;
-    final n = alert.unread;
+    final info = ref.watch(filteredChaptersProvider(alert.entryId));
+    final latest = info.latestFilteredChapter?.round() ?? alert.latest;
+    final n = e != null ? (latest - e.chapter).clamp(0, 999999) : alert.unread;
+    final caughtUp = e != null && n == 0;
+    final isFilteredDiff = info.isFiltered &&
+        info.latestFilteredChapter != null &&
+        info.unfilteredLatest != null &&
+        info.latestFilteredChapter != info.unfilteredLatest;
+
+    final updateText = isFilteredDiff
+        ? 'Chapter $latest is out (${info.unfilteredLatest} total) · $n new chapter${n == 1 ? '' : 's'}'
+        : 'Chapter $latest is out · $n new chapter${n == 1 ? '' : 's'}';
 
     return Dismissible(
       key: ValueKey('dismiss-${alert.entryId}'),
@@ -241,8 +251,7 @@ class _AlertTile extends StatelessWidget {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          'Chapter ${alert.latest} is out · '
-                          '$n new chapter${n == 1 ? '' : 's'}',
+                          updateText,
                           style: context.text.bodySmall
                               ?.copyWith(color: c.onSurfaceVariant)
                               .tabular,

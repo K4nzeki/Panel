@@ -703,6 +703,42 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     await setChapter(e, target < 0 ? 0 : target, haptic: true);
   }
 
+  Future<void> bumpFilteredChapter(Entry e, int by) async {
+    final link = ref.read(readingLinksProvider)[e.id];
+    final chapterList = ref.read(chaptersProvider(e.id));
+    final info = getFilteredChaptersInfo(e, link, chapterList.chapters);
+    if (info.isEmpty) return;
+
+    final order = info.readingOrderList;
+    int currentIndex = -1;
+    if (e.chapter > 0) {
+      double bestDiff = double.infinity;
+      for (var i = 0; i < order.length; i++) {
+        final n = order[i].number;
+        if (n != null) {
+          final diff = (n - e.chapter).abs();
+          if (diff < bestDiff) {
+            bestDiff = diff;
+            currentIndex = i;
+          }
+        }
+      }
+      if (currentIndex < 0) {
+        currentIndex = (e.chapter - 1).clamp(0, order.length - 1);
+      }
+    } else {
+      currentIndex = -1;
+    }
+
+    final targetIndex = (currentIndex + by).clamp(0, order.length - 1);
+    final targetChapter = order[targetIndex];
+    final targetNum = targetChapter.number != null
+        ? targetChapter.number!.round()
+        : targetIndex + 1;
+
+    await setChapter(e, targetNum < 0 ? 0 : targetNum, haptic: true);
+  }
+
   /// Adds a reread: the count goes up and the chapter starts over at 0.
   /// One save, so [withChapterAccounting] banks the chapters read so far
   /// and Stats keeps them (see test/stats_accounting_test.dart).

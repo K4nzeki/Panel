@@ -1272,12 +1272,96 @@ class ResumeTarget {
   ChapterInfo get chapter => order[index];
 }
 
+class FilteredChaptersInfo {
+  const FilteredChaptersInfo({
+    required this.allChapters,
+    required this.filteredChapters,
+    required this.readingOrderList,
+    required this.activeScanlators,
+    required this.unfilteredTotal,
+    required this.filteredTotal,
+    required this.latestFilteredChapter,
+    required this.unfilteredLatest,
+    required this.isFiltered,
+  });
+
+  final List<ChapterInfo> allChapters;
+  final List<ChapterInfo> filteredChapters;
+  final List<ChapterInfo> readingOrderList;
+  final Set<String> activeScanlators;
+  final int unfilteredTotal;
+  final int filteredTotal;
+  final double? latestFilteredChapter;
+  final int? unfilteredLatest;
+  final bool isFiltered;
+
+  bool get isEmpty => filteredTotal == 0;
+}
+
+FilteredChaptersInfo getFilteredChaptersInfo(
+    Entry entry, ReadingLink? link, List<ChapterInfo> allChapters) {
+  final counts = <String, int>{};
+  for (final ch in allChapters) {
+    counts[ch.scanlatorLabel] = (counts[ch.scanlatorLabel] ?? 0) + 1;
+  }
+  final isFiltered = link != null && link.scanlators.isNotEmpty;
+  final active = link?.scanlators.where(counts.containsKey).toSet() ?? const {};
+  final shown = isFiltered && active.isEmpty
+      ? const <ChapterInfo>[]
+      : filterByScanlator(allChapters, active);
+  final order = readingOrder(shown, preferred: link?.lastScanlator);
+
+  double? latestNum;
+  if (order.isNotEmpty) {
+    for (final c in order) {
+      if (c.number != null) {
+        if (latestNum == null || c.number! > latestNum) {
+          latestNum = c.number;
+        }
+      }
+    }
+  }
+
+  return FilteredChaptersInfo(
+    allChapters: allChapters,
+    filteredChapters: shown,
+    readingOrderList: order,
+    activeScanlators: active,
+    unfilteredTotal: entry.knownChapters ?? allChapters.length,
+    filteredTotal: order.length,
+    latestFilteredChapter: latestNum,
+    unfilteredLatest: entry.latestChapter,
+    isFiltered: isFiltered,
+  );
+}
+
+final filteredChaptersProvider =
+    Provider.family<FilteredChaptersInfo, String>((ref, entryId) {
+  final entry = ref.watch(entriesProvider).value?.where((e) => e.id == entryId).firstOrNull;
+  final link = ref.watch(readingLinksProvider)[entryId];
+  final chapterList = ref.watch(chaptersProvider(entryId));
+  if (entry == null) {
+    return const FilteredChaptersInfo(
+      allChapters: [],
+      filteredChapters: [],
+      readingOrderList: [],
+      activeScanlators: {},
+      unfilteredTotal: 0,
+      filteredTotal: 0,
+      latestFilteredChapter: null,
+      unfilteredLatest: null,
+      isFiltered: false,
+    );
+  }
+  return getFilteredChaptersInfo(entry, link, chapterList.chapters);
+});
+
 /// Where Resume opens: the chapter and page you stopped at; the next
 /// chapter if you finished it; otherwise the first chapter after the one
 /// your library says you're on (or the very first, if you haven't started).
 ResumeTarget? resolveResume(Entry e, ReadingLink link, List<ChapterInfo> all) {
-  final order = readingOrder(filterByScanlator(all, link.scanlators),
-      preferred: link.lastScanlator);
+  final info = getFilteredChaptersInfo(e, link, all);
+  final order = info.readingOrderList;
   if (order.isEmpty) return null;
 
   final lastN = link.lastChapterNumber;
@@ -1300,6 +1384,24 @@ ResumeTarget? resolveResume(Entry e, ReadingLink link, List<ChapterInfo> all) {
   if (e.chapter <= 0) return ResumeTarget(order, 0, 0);
   final next = order.indexWhere((c) => c.number != null && c.number! > e.chapter);
   if (next >= 0) return ResumeTarget(order, next, 0);
+
+  // Fallback if current chapter / last-read chapter is filtered out or past filtered set:
+  if (lastN != null) {
+    int bestIdx = 0;
+    double bestDiff = double.infinity;
+    for (var i = 0; i < order.length; i++) {
+      final n = order[i].number;
+      if (n != null) {
+        final diff = (n - lastN).abs();
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestIdx = i;
+        }
+      }
+    }
+    return ResumeTarget(order, bestIdx, 0);
+  }
+
   return ResumeTarget(order, order.length - 1, 0, caughtUp: true);
 }
 

@@ -201,141 +201,199 @@ class _EntrySheet extends ConsumerWidget {
 
         // ---- Chapter stepper (set progress by hand) ----
         const SizedBox(height: AppSpace.lg),
-        Container(
-          padding: const EdgeInsets.all(AppSpace.lg),
-          decoration: ShapeDecoration(
-            color: c.surfaceContainerLow,
-            shape: AppMotion.squircle(
-              AppRadius.xl,
-              side: BorderSide(color: c.outlineVariant),
-            ),
-          ),
-          child: Column(
-            children: [
-              Row(
+        Builder(builder: (context) {
+          final info = ref.watch(filteredChaptersProvider(entryId));
+          final list = ref.watch(chaptersProvider(entryId));
+          if (info.isEmpty && !list.loading && list.chapters.isNotEmpty) {
+            return Container(
+              padding: const EdgeInsets.all(AppSpace.lg),
+              decoration: ShapeDecoration(
+                color: c.surfaceContainerLow,
+                shape: AppMotion.squircle(
+                  AppRadius.xl,
+                  side: BorderSide(color: c.outlineVariant),
+                ),
+              ),
+              child: Column(
                 children: [
-                  RoundIconButton(
-                    icon: Icons.remove_rounded,
-                    tooltip: 'Previous chapter (-1)',
-                    onTap:
-                        e.chapter > 0
-                            ? () => run(() => notifier.bumpChapter(e, -1))
-                            : null,
+                  const Icon(Icons.filter_list_off_rounded, size: 32),
+                  const SizedBox(height: 8),
+                  const Text('No chapters match the active scanlator filter'),
+                  const SizedBox(height: 12),
+                  FilledButton.tonal(
+                    onPressed: () => run(() async {
+                      ref.read(readingLinksProvider.notifier).setScanlators(entryId, const {});
+                    }),
+                    child: const Text('Reset filter'),
                   ),
-                  Expanded(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(AppRadius.sm),
-                      onTap: () => run(() async {
-                        final v = await promptNumber(
-                          context,
-                          title: 'Current chapter',
-                          initial: e.chapter,
-                          max: e.knownChapters,
-                        );
-                        if (v == null || v == e.chapter) return;
-                        await notifier.bumpChapter(e, (v - e.chapter).toInt());
-                      }),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          vertical: AppSpace.xs,
-                        ),
-                        child: Column(
-                          children: [
-                            Text(
-                              'Chapter',
-                              style: context.text.labelMedium?.copyWith(
-                                color: c.onSurfaceVariant,
+                ],
+              ),
+            );
+          }
+
+          final maxCh = info.filteredTotal > 0 ? info.filteredTotal : e.knownChapters;
+          final filteredProgress = maxCh != null && maxCh > 0 ? (e.chapter / maxCh).clamp(0.0, 1.0).toDouble() : e.progress;
+
+          return Container(
+            padding: const EdgeInsets.all(AppSpace.lg),
+            decoration: ShapeDecoration(
+              color: c.surfaceContainerLow,
+              shape: AppMotion.squircle(
+                AppRadius.xl,
+                side: BorderSide(color: c.outlineVariant),
+              ),
+            ),
+            child: Column(
+              children: [
+                Row(
+                  children: [
+                    RoundIconButton(
+                      icon: Icons.remove_rounded,
+                      tooltip: 'Previous chapter (-1)',
+                      onTap: e.chapter > 0
+                          ? () => run(() => notifier.bumpFilteredChapter(e, -1))
+                          : null,
+                    ),
+                    Expanded(
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                        onTap: () => run(() async {
+                          if (info.readingOrderList.isEmpty) {
+                            final v = await promptNumber(
+                              context,
+                              title: 'Current chapter',
+                              initial: e.chapter,
+                              max: maxCh,
+                            );
+                            if (v == null || v == e.chapter) return;
+                            await notifier.setChapter(e, v);
+                            return;
+                          }
+                          final selected = await showDialog<ChapterInfo>(
+                            context: context,
+                            builder: (ctx) => AlertDialog(
+                              title: const Text('Jump to chapter'),
+                              content: SizedBox(
+                                width: double.maxFinite,
+                                height: 300,
+                                child: ListView.builder(
+                                  itemCount: info.readingOrderList.length,
+                                  itemBuilder: (ctx, i) {
+                                    final ch = info.readingOrderList[i];
+                                    return ListTile(
+                                      title: Text(ch.name),
+                                      subtitle: ch.scanlatorLabel != 'Unknown' ? Text(ch.scanlatorLabel) : null,
+                                      onTap: () => Navigator.pop(ctx, ch),
+                                    );
+                                  },
+                                ),
                               ),
+                              actions: [
+                                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+                              ],
                             ),
-                            AnimatedSwitcher(
-                              duration: AppMotion.fadeDur(context),
-                              switchInCurve: AppMotion.ease,
-                              transitionBuilder:
-                                  (child, anim) => FadeTransition(
-                                    opacity: anim,
-                                    child:
-                                        AppMotion.reduceMotion(context)
-                                            ? child
-                                            : ScaleTransition(
-                                              scale: Tween<double>(
-                                                begin: 0.92,
-                                                end: 1,
-                                              ).animate(anim),
-                                              child: child,
-                                            ),
-                                  ),
-                              child: Text(
-                                '${e.chapter}',
-                                key: ValueKey(e.chapter),
+                          );
+                          if (selected == null || selected.number == null) return;
+                          await notifier.setChapter(e, selected.number!.round());
+                        }),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            vertical: AppSpace.xs,
+                          ),
+                          child: Column(
+                            children: [
+                              Text(
+                                'Chapter',
+                                style: context.text.labelMedium?.copyWith(
+                                  color: c.onSurfaceVariant,
+                                ),
+                              ),
+                              AnimatedSwitcher(
+                                duration: AppMotion.fadeDur(context),
+                                switchInCurve: AppMotion.ease,
+                                transitionBuilder:
+                                    (child, anim) => FadeTransition(
+                                      opacity: anim,
+                                      child:
+                                          AppMotion.reduceMotion(context)
+                                              ? child
+                                              : ScaleTransition(
+                                                scale: Tween<double>(
+                                                  begin: 0.92,
+                                                  end: 1,
+                                                ).animate(anim),
+                                                child: child,
+                                              ),
+                                    ),
+                                child: Text(
+                                  '${e.chapter}',
+                                  key: ValueKey(e.chapter),
+                                  style:
+                                      context.text.displaySmall
+                                          ?.copyWith(fontWeight: FontWeight.w700)
+                                          .tabular,
+                                ),
+                              ),
+                              Text(
+                                info.isFiltered
+                                    ? '${info.filteredTotal} of ${info.unfilteredTotal} · filtered'
+                                    : (maxCh != null ? 'of $maxCh · tap to jump' : 'tap to jump'),
                                 style:
-                                    context.text.displaySmall
-                                        ?.copyWith(fontWeight: FontWeight.w700)
+                                    context.text.labelMedium
+                                        ?.copyWith(color: c.onSurfaceVariant)
                                         .tabular,
                               ),
-                            ),
-                            Text(
-                              e.knownChapters != null
-                                  ? 'of ${e.knownChapters} · tap to jump'
-                                  : 'tap to jump',
-                              style:
-                                  context.text.labelMedium
-                                      ?.copyWith(color: c.onSurfaceVariant)
-                                      .tabular,
-                            ),
-                          ],
+                            ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  RoundIconButton(
-                    icon: Icons.add_rounded,
-                    tooltip: 'Next chapter (+1)',
-                    onTap:
-                        e.knownChapters == null ||
-                                e.chapter < e.knownChapters!
-                            ? () => run(() => notifier.bumpChapter(e, 1))
-                            : null,
-                  ),
-                ],
-              ),
-              if (e.progress != null) ...[
-                const SizedBox(height: 14),
-                ThinProgress(
-                  value: e.progress,
-                  color: context.statusColors.of(e.status),
+                    RoundIconButton(
+                      icon: Icons.add_rounded,
+                      tooltip: 'Next chapter (+1)',
+                      onTap: maxCh == null || e.chapter < maxCh
+                          ? () => run(() => notifier.bumpFilteredChapter(e, 1))
+                          : null,
+                    ),
+                  ],
                 ),
-              ],
-              const SizedBox(height: 10),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  TextButton.icon(
-                    onPressed:
-                        e.knownChapters == null ||
-                                e.chapter < e.knownChapters!
-                            ? () => run(() => notifier.bumpChapter(e, 5))
-                            : null,
-                    icon: const Icon(Icons.fast_forward_rounded, size: 18),
-                    label: const Text('+5 chapters'),
+                if (filteredProgress != null) ...[
+                  const SizedBox(height: 14),
+                  ThinProgress(
+                    value: filteredProgress,
+                    color: context.statusColors.of(e.status),
                   ),
                 ],
-              ),
-              // Smart Update: when the next chapter is likely (Reading only).
-              if (e.status == EntryStatus.reading &&
-                  nextChapterLabel(e.nextRelease()) != null) ...[
-                const SizedBox(height: 6),
-                Center(
-                  child: Text(
-                    nextChapterLabel(e.nextRelease())!,
-                    style: context.text.labelMedium?.copyWith(
-                      color: context.colors.onSurfaceVariant,
+                const SizedBox(height: 10),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    TextButton.icon(
+                      onPressed: maxCh == null || e.chapter < maxCh
+                          ? () => run(() => notifier.bumpFilteredChapter(e, 5))
+                          : null,
+                      icon: const Icon(Icons.fast_forward_rounded, size: 18),
+                      label: const Text('+5 chapters'),
+                    ),
+                  ],
+                ),
+                // Smart Update: when the next chapter is likely (Reading only).
+                if (e.status == EntryStatus.reading &&
+                    nextChapterLabel(e.nextRelease()) != null) ...[
+                  const SizedBox(height: 6),
+                  Center(
+                    child: Text(
+                      nextChapterLabel(e.nextRelease())!,
+                      style: context.text.labelMedium?.copyWith(
+                        color: context.colors.onSurfaceVariant,
+                      ),
                     ),
                   ),
-                ),
+                ],
               ],
-            ],
-          ),
-        ),
+            ),
+          );
+        }),
 
         // ---- Status ----
         const SectionLabel('Status'),
@@ -669,9 +727,16 @@ class SourceRow extends ConsumerWidget {
       );
     }
 
-    final latest = entry.latestChapter;
+    final info = ref.watch(filteredChaptersProvider(entry.id));
+    final latest = info.latestFilteredChapter?.round() ?? entry.latestChapter;
+    final unread = info.latestFilteredChapter != null
+        ? (info.latestFilteredChapter!.floor() - entry.chapter).clamp(0, 999999)
+        : entry.unreadChapters;
+    final isFilteredDiff = info.isFiltered &&
+        info.latestFilteredChapter != null &&
+        info.unfilteredLatest != null &&
+        info.latestFilteredChapter != info.unfilteredLatest;
     final checked = entry.latestCheckedAt;
-    final unread = entry.unreadChapters;
     return Card(
       child: ListTile(
         leading: Icon(
@@ -681,8 +746,12 @@ class SourceRow extends ConsumerWidget {
         title: Text(latest == null
             ? 'MangaDex · no English chapters yet'
             : unread > 0
-                ? 'Chapter $latest is out · $unread new'
-                : 'Up to date · latest is Ch $latest'),
+                ? (isFilteredDiff
+                    ? 'Chapter $latest is out (${info.unfilteredLatest} total) · $unread new'
+                    : 'Chapter $latest is out · $unread new')
+                : (isFilteredDiff
+                    ? 'Up to date · latest is Ch $latest (${info.unfilteredLatest} total)'
+                    : 'Up to date · latest is Ch $latest')),
         subtitle: Text(checked == null
             ? 'Checked every 5 hours'
             : 'Checked ${relativeTime(checked)} · every 5 hours'),
