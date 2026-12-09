@@ -707,36 +707,23 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     final link = ref.read(readingLinksProvider)[e.id];
     final chapterList = ref.read(chaptersProvider(e.id));
     final info = getFilteredChaptersInfo(e, link, chapterList.chapters);
-    if (info.isEmpty) return;
+    if (info.isEmpty || info.readingOrderList.isEmpty) return;
 
     final order = info.readingOrderList;
-    int currentIndex = -1;
-    if (e.chapter > 0) {
-      double bestDiff = double.infinity;
-      for (var i = 0; i < order.length; i++) {
-        final n = order[i].number;
-        if (n != null) {
-          final diff = (n - e.chapter).abs();
-          if (diff < bestDiff) {
-            bestDiff = diff;
-            currentIndex = i;
-          }
-        }
-      }
-      if (currentIndex < 0) {
-        currentIndex = (e.chapter - 1).clamp(0, order.length - 1);
-      }
-    } else {
-      currentIndex = -1;
-    }
+    final currentIndex = info.findCurrentIndex(e.chapter);
+    final baseIndex = currentIndex < 0 ? 0 : currentIndex;
 
-    final targetIndex = (currentIndex + by).clamp(0, order.length - 1);
+    final targetIndex = (baseIndex + by).clamp(0, order.length - 1);
     final targetChapter = order[targetIndex];
-    final targetNum = targetChapter.number != null
-        ? targetChapter.number!.round()
-        : targetIndex + 1;
 
-    await setChapter(e, targetNum < 0 ? 0 : targetNum, haptic: true);
+    await setChapterInFilter(e, targetChapter, haptic: true);
+  }
+
+  /// Sets progress from a filtered chapter item without clamping to [Entry.knownChapters].
+  Future<void> setChapterInFilter(Entry e, ChapterInfo chapter, {bool haptic = false}) async {
+    final n = chapter.number;
+    final next = n != null ? n.round() : e.chapter;
+    await setChapter(e, next, haptic: haptic, maxOverride: next);
   }
 
   /// Adds a reread: the count goes up and the chapter starts over at 0.
@@ -760,8 +747,8 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
   /// Sets the chapter you're on. Reading anything of a To Read title moves
   /// it into the library automatically; resetting progress back to 0 from
   /// a started title automatically marks a reread.
-  Future<void> setChapter(Entry e, int next, {bool haptic = false}) async {
-    final max = e.knownChapters;
+  Future<void> setChapter(Entry e, int next, {bool haptic = false, int? maxOverride}) async {
+    final max = maxOverride ?? e.knownChapters;
     if (max != null && max > 0 && next > max) {
       next = max;
     }

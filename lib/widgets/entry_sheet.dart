@@ -231,8 +231,14 @@ class _EntrySheet extends ConsumerWidget {
             );
           }
 
+          final currentIndex = info.findCurrentIndex(e.chapter);
+          final order = info.readingOrderList;
+          final canPrev = !info.isEmpty && currentIndex > 0 && e.chapter > 0;
+          final canNext = !info.isEmpty && order.isNotEmpty && currentIndex < order.length - 1;
           final maxCh = info.filteredTotal > 0 ? info.filteredTotal : e.knownChapters;
-          final filteredProgress = maxCh != null && maxCh > 0 ? (e.chapter / maxCh).clamp(0.0, 1.0).toDouble() : e.progress;
+          final filteredProgress = info.filteredTotal > 0 && currentIndex >= 0
+              ? ((currentIndex + 1) / info.filteredTotal).clamp(0.0, 1.0).toDouble()
+              : e.progress;
 
           return Container(
             padding: const EdgeInsets.all(AppSpace.lg),
@@ -250,7 +256,7 @@ class _EntrySheet extends ConsumerWidget {
                     RoundIconButton(
                       icon: Icons.remove_rounded,
                       tooltip: 'Previous chapter (-1)',
-                      onTap: e.chapter > 0
+                      onTap: canPrev
                           ? () => run(() => notifier.bumpFilteredChapter(e, -1))
                           : null,
                     ),
@@ -293,8 +299,8 @@ class _EntrySheet extends ConsumerWidget {
                               ],
                             ),
                           );
-                          if (selected == null || selected.number == null) return;
-                          await notifier.setChapter(e, selected.number!.round());
+                          if (selected == null) return;
+                          await notifier.setChapterInFilter(e, selected);
                         }),
                         child: Padding(
                           padding: const EdgeInsets.symmetric(
@@ -335,9 +341,7 @@ class _EntrySheet extends ConsumerWidget {
                                 ),
                               ),
                               Text(
-                                info.isFiltered
-                                    ? '${info.filteredTotal} of ${info.unfilteredTotal} · filtered'
-                                    : (maxCh != null ? 'of $maxCh · tap to jump' : 'tap to jump'),
+                                info.subtitleLabel,
                                 style:
                                     context.text.labelMedium
                                         ?.copyWith(color: c.onSurfaceVariant)
@@ -351,7 +355,7 @@ class _EntrySheet extends ConsumerWidget {
                     RoundIconButton(
                       icon: Icons.add_rounded,
                       tooltip: 'Next chapter (+1)',
-                      onTap: maxCh == null || e.chapter < maxCh
+                      onTap: canNext
                           ? () => run(() => notifier.bumpFilteredChapter(e, 1))
                           : null,
                     ),
@@ -369,7 +373,7 @@ class _EntrySheet extends ConsumerWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     TextButton.icon(
-                      onPressed: maxCh == null || e.chapter < maxCh
+                      onPressed: canNext
                           ? () => run(() => notifier.bumpFilteredChapter(e, 5))
                           : null,
                       icon: const Icon(Icons.fast_forward_rounded, size: 18),

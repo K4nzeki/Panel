@@ -1296,6 +1296,40 @@ class FilteredChaptersInfo {
   final bool isFiltered;
 
   bool get isEmpty => filteredTotal == 0;
+
+  int get count => filteredTotal;
+  double? get firstNumber => readingOrderList.isNotEmpty ? readingOrderList.first.number : null;
+  double? get maxNumber => latestFilteredChapter;
+
+  String get subtitleLabel {
+    if (!isFiltered) {
+      return unfilteredTotal > 0 ? '$unfilteredTotal chapters · tap to jump' : 'tap to jump';
+    }
+    final groupDesc = activeScanlators.length == 1
+        ? activeScanlators.first.toLowerCase()
+        : '${activeScanlators.length} groups';
+    return '$filteredTotal chapters · $groupDesc · tap to jump';
+  }
+
+  int findCurrentIndex(int currentChapterNum) {
+    if (readingOrderList.isEmpty) return -1;
+    int bestIdx = -1;
+    double bestDiff = double.infinity;
+    for (var i = 0; i < readingOrderList.length; i++) {
+      final n = readingOrderList[i].number;
+      if (n != null) {
+        final diff = (n - currentChapterNum).abs();
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestIdx = i;
+        }
+      }
+    }
+    if (bestIdx < 0) {
+      bestIdx = (currentChapterNum - 1).clamp(0, readingOrderList.length - 1);
+    }
+    return bestIdx;
+  }
 }
 
 FilteredChaptersInfo getFilteredChaptersInfo(
