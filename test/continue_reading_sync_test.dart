@@ -1,7 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:panel/models/entry.dart';
 import 'package:panel/models/reader.dart';
-import 'package:panel/state/reader.dart' show resolveResume;
+import 'package:panel/state/reader.dart' show resolveResume, readingLinksProvider;
+import 'package:panel/state/providers.dart' show sharedPrefsProvider;
+import 'package:shared_preferences/shared_preferences.dart';
 
 ReadingLink _link({double? n = 10, bool finished = false}) => ReadingLink(
       sourceId: 's',
@@ -96,6 +99,20 @@ void main() {
       final t = resolveResume(_entry(9), l, _chapters)!;
       expect(t.chapter.number, 10);
       expect(t.page, 3);
+    });
+
+    test('addReread resets chapter to 0 and clears Continue Reading bookmark', () async {
+      SharedPreferences.setMockInitialValues({});
+      final prefs = await SharedPreferences.getInstance();
+      final container = ProviderContainer(
+          overrides: [sharedPrefsProvider.overrideWithValue(prefs)]);
+      addTearDown(container.dispose);
+      container.read(readingLinksProvider.notifier).state = {'1': _link(n: 10, finished: true)};
+      container.read(readingLinksProvider.notifier).syncToChapter('1', 0);
+      expect(container.read(readingLinksProvider)['1']!.hasProgress, isFalse);
+      final t = resolveResume(_entry(0), container.read(readingLinksProvider)['1']!, _chapters)!;
+      expect(t.chapter.number, 1);
+      expect(t.page, 0);
     });
   });
 }

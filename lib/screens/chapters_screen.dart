@@ -374,8 +374,19 @@ class _ChaptersBodyState extends ConsumerState<_ChaptersBody> {
           icon: const Icon(Icons.done_all_rounded),
         ),
         IconButton(
-          tooltip: 'Delete downloads',
+          tooltip: 'Mark as unread',
           onPressed: () async {
+            await markChaptersUnread(ref, entry, picked,
+                allSelected: picked.length >= shown.length);
+            clearSelection();
+            if (context.mounted) showSnack(context, 'Marked as unread');
+          },
+          icon: const Icon(Icons.remove_done_rounded),
+        ),
+        PopupMenuButton<String>(
+          tooltip: 'More',
+          onSelected: (v) async {
+            if (v != 'delete') return;
             final have = [
               for (final ch in picked)
                 if (ref.read(downloadsProvider).find(entry.id, ch.key) != null)
@@ -398,7 +409,9 @@ class _ChaptersBodyState extends ConsumerState<_ChaptersBody> {
             }
             clearSelection();
           },
-          icon: const Icon(Icons.delete_outline_rounded),
+          itemBuilder: (_) => const [
+            PopupMenuItem(value: 'delete', child: Text('Delete downloads')),
+          ],
         ),
       ],
     );
@@ -715,6 +728,50 @@ Future<int> markChaptersRead(
   return ref
       .read(downloadsProvider.notifier)
       .deleteRead(entryId, keys: [for (final c in chapters) c.key]);
+}
+
+/// Marks [chapters] unread: they leave the finished set, and the library's
+/// chapter goes back to just before the earliest of them that counted as
+/// read (a title reads "up to chapter N", so everything after it would
+/// still look read otherwise). Selecting every chapter lands on 0.
+///
+/// This is a correction, not a reread: no reread is added, and the chapters
+/// come off Stats like any other drop in the chapter number.
+Future<void> markChaptersUnread(
+    WidgetRef ref, Entry entry, List<ChapterInfo> chapters,
+    {bool allSelected = false}) async {
+  ref.read(readChaptersProvider.notifier).unfinish(entry.id, chapters);
+  final private = entry.id.startsWith(privateEntryPrefix);
+  final current = private
+      ? ref.read(privateEntriesProvider)[entry.id]
+      : ref.read(entriesProvider).value
+          ?.where((e) => e.id == entry.id)
+          .firstOrNull;
+  if (current == null) return;
+  int target = 0;
+  if (!allSelected) {
+    double? first;
+    for (final c in chapters) {
+      final n = c.number;
+      if (n != null && (first == null || n < first)) {
+        first = n;
+      }
+    }
+    if (first != null) {
+      final prev = first.ceil() - 1;
+      target = prev < 0 ? 0 : prev;
+    }
+  }
+  if (target >= current.chapter) return;
+  if (private) {
+    await ref
+        .read(privateEntriesProvider.notifier)
+        .setChapter(current, target, countsAsReread: false);
+  } else {
+    await ref
+        .read(entriesProvider.notifier)
+        .setChapter(current, target, countsAsReread: false);
+  }
 }
 
 class _ScanlatorFilter extends ConsumerWidget {

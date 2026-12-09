@@ -147,6 +147,8 @@ class _SourcePickerScreenState extends ConsumerState<SourcePickerScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Choose a source')),
       body: ListView(
+        // The Filter field in More sources must not hold the list back.
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.fromLTRB(0, 4, 0, 32),
         children: [
           Padding(

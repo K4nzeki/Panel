@@ -440,19 +440,14 @@ class _EntrySheet extends ConsumerWidget {
                     icon: Icons.add_rounded,
                     tooltip: 'Increase rereads',
                     small: true,
-                    onTap:
-                        () => run(
-                          () => notifier.save(
-                            e,
-                            e.copyWith(reread: e.reread + 1),
-                            {'reread': e.reread + 1},
-                          ),
-                        ),
+                    onTap: () => run(() => notifier.addReread(e)),
                   ),
                   const SizedBox(width: AppSpace.md),
                   Expanded(
                     child: Text(
-                      'Each reread counts as another finish in your stats.',
+                      'Each reread counts as another finish in your stats. '
+                      'Adding one starts the chapter over at 0; chapters you '
+                      'already read stay in Stats.',
                       style: context.text.bodySmall?.copyWith(
                         color: c.onSurfaceVariant,
                       ),

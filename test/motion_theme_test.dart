@@ -64,7 +64,37 @@ void main() {
         axisDirection: AxisDirection.down,
         devicePixelRatio: 1.0,
       );
+      // Past the start: pulling further stops, coming back is free.
       expect(reduced.applyPhysicsToUserOffset(metrics, -10), 0.0);
+      expect(reduced.applyPhysicsToUserOffset(metrics, 10), 10);
+    });
+
+    test('scrolling back from past the end is never slowed or blocked', () {
+      FixedScrollMetrics past(double pixels) => FixedScrollMetrics(
+            minScrollExtent: 0,
+            maxScrollExtent: 100,
+            pixels: pixels,
+            viewportDimension: 500,
+            axisDirection: AxisDirection.down,
+            devicePixelRatio: 1.0,
+          );
+      for (final reducedMotion in [false, true]) {
+        final physics = PanelScrollPhysics(reducedMotion: reducedMotion);
+        // 150 px past the end; a negative offset moves back towards content.
+        expect(physics.applyPhysicsToUserOffset(past(250), -10), -10);
+        // In range nothing changes.
+        expect(physics.applyPhysicsToUserOffset(past(50), 10), 10);
+        expect(physics.applyPhysicsToUserOffset(past(50), -10), -10);
+      }
+      // Pulling further past the end is resisted (or stopped).
+      const normal = PanelScrollPhysics();
+      final deeper = normal.applyPhysicsToUserOffset(past(250), 10);
+      expect(deeper, greaterThan(0));
+      expect(deeper, lessThan(10));
+      expect(
+          const PanelScrollPhysics(reducedMotion: true)
+              .applyPhysicsToUserOffset(past(250), 10),
+          0.0);
     });
   });
 

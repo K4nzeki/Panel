@@ -107,6 +107,37 @@ void main() {
       expect(await today(), 10);
     });
 
+    test('adding a reread resets the chapter to 0 and keeps Stats', () async {
+      final a = entry(chapter: 0);
+      final b = a.copyWith(chapter: 10);
+      await LocalStore.recordActivity(a, b, {'chapter': 10});
+      // What EntriesNotifier.addReread saves: reread + chapter 0 together.
+      final after = change(b, b.copyWith(reread: 1, chapter: 0));
+      await LocalStore.recordActivity(
+          b, after, {'reread': 1, 'chapter': 0});
+      expect(after.chapter, 0);
+      expect(after.chaptersCounted, 10);
+      expect(await today(), 10);
+      // Reading again adds on top of what was kept.
+      final again = change(after, after.copyWith(chapter: 4));
+      await LocalStore.recordActivity(after, again, {'chapter': 4});
+      expect(again.chaptersCounted, 14);
+      expect(await today(), 14);
+    });
+
+    test('marking everything unread takes the chapters off, no reread',
+        () async {
+      final a = entry(chapter: 0);
+      final b = a.copyWith(chapter: 10);
+      await LocalStore.recordActivity(a, b, {'chapter': 10});
+      // setChapter(..., 0, countsAsReread: false): chapter only.
+      final after = change(b, b.copyWith(chapter: 0));
+      await LocalStore.recordActivity(b, after, {'chapter': 0});
+      expect(after.reread, 0);
+      expect(after.chaptersCounted, 0);
+      expect(await today(), 0);
+    });
+
     test('deleting a title takes its chapters off; undo puts them back',
             () async {
           final a = entry(chapter: 0);

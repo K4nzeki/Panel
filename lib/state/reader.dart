@@ -247,8 +247,10 @@ class ReadingLinksNotifier extends Notifier<Map<String, ReadingLink>> {
   /// at or just past [chapter] stays (your page in it is still right).
   void syncToChapter(String entryId, int chapter) {
     final l = state[entryId];
-    if (l == null || !l.bookmarkAheadOf(chapter)) return;
-    _put(entryId, l.withoutBookmark());
+    if (l == null) return;
+    if (chapter == 0 || l.bookmarkAheadOf(chapter)) {
+      _put(entryId, l.withoutBookmark());
+    }
   }
 
   void setScanlators(String entryId, Set<String> scanlators) {
@@ -478,14 +480,28 @@ class PrivateEntriesNotifier extends Notifier<Map<String, Entry>> {
     await setChapter(e, target < 0 ? 0 : target);
   }
 
-  Future<void> setChapter(Entry e, int next) async {
+  /// Adds a reread: the count goes up and the chapter starts over at 0.
+  Future<void> addReread(Entry e) async {
+    await save(
+      e,
+      e.copyWith(
+        reread: e.reread + 1,
+        chapter: 0,
+        lastReadAt: DateTime.now(),
+      ),
+    );
+    ref.read(readingLinksProvider.notifier).syncToChapter(e.id, 0);
+  }
+
+  Future<void> setChapter(Entry e, int next,
+      {bool countsAsReread = true}) async {
     final max = e.knownChapters;
     if (max != null && max > 0 && next > max) {
       next = max;
     }
     if (next == e.chapter) return;
     var optimistic = e.copyWith(chapter: next, lastReadAt: DateTime.now());
-    if (next == 0 && e.chapter > 0) {
+    if (next == 0 && e.chapter > 0 && countsAsReread) {
       optimistic = optimistic.copyWith(reread: e.reread + 1);
     }
     await save(e, optimistic);
@@ -755,6 +771,18 @@ class ReadChaptersNotifier extends Notifier<Map<String, Set<String>>> {
           ref.read(entriesProvider.notifier).markReadUpTo(entryId, n.floor()));
     }
     return true;
+  }
+
+  /// Takes [chapters] back out of the finished set (Mark as unread).
+  /// Doesn't touch the library's chapter number: the caller lowers that.
+  void unfinish(String entryId, Iterable<ChapterInfo> chapters) {
+    final had = state[entryId];
+    if (had == null || had.isEmpty) return;
+    final keys = {...had}..removeAll([for (final c in chapters) c.key]);
+    if (keys.length == had.length) return;
+    state = {...state, entryId: keys};
+    unawaited(ref.read(sharedPrefsProvider).setString(_key,
+        jsonEncode({for (final e in state.entries) e.key: e.value.toList()})));
   }
 
   /// Forgets a title's finished chapters (e.g. it was removed).

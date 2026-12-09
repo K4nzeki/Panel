@@ -166,11 +166,53 @@ void main() {
     test('selection is per title and the bar actions are wired', () {
       final s = File('lib/screens/chapters_screen.dart').readAsStringSync();
       for (final t in ["tooltip: 'Favorite'", "tooltip: 'Mark as read'",
-          "tooltip: 'Delete downloads'", "tooltip: 'Select all'"]) {
+          "tooltip: 'Mark as unread'", "tooltip: 'Select all'"]) {
         expect(s, contains(t));
       }
       expect(s, contains('selectedChaptersProvider(entry.id)'));
       expect(s, contains("title: const Text('Select')")); // long-press menu
+    });
+
+    testWidgets('Mark as unread lowers chapter, removes from finished, keeps no reread',
+        (t) async {
+      const id = 'entry-1';
+      final (c, _, _) = (await t.runAsync(() => setup(id, chapters)))!;
+      await t.runAsync(() => c.read(entriesProvider.future));
+      final entries = c.read(entriesProvider.notifier);
+      final e = (await t.runAsync(() => entries.add(
+        title: 'T',
+        type: EntryType.manga,
+        status: EntryStatus.reading,
+        chapter: 3,
+      )))!;
+      final read = c.read(readChaptersProvider.notifier);
+      for (final ch in chapters) {
+        read.finish(e.id, ch);
+      }
+      expect(c.read(readChaptersProvider)[e.id], {'a', 'b', 'c'});
+
+      late WidgetRef ref;
+      await t.pumpWidget(UncontrolledProviderScope(
+          container: c,
+          child: Consumer(builder: (_, r, _) {
+            ref = r;
+            return const SizedBox();
+          })));
+
+      // Select Ch 2 and Ch 3 (earliest selected is Ch 2).
+      await t.runAsync(() => markChaptersUnread(ref, e, [chapters[1], chapters[2]]));
+
+      final updated = c.read(entriesProvider).value!.first;
+      expect(updated.chapter, 1); // 2 - 1 = 1
+      expect(updated.reread, 0); // No reread added
+      expect(c.read(readChaptersProvider)[e.id], {'a'}); // Ch 2 and 3 removed from finished
+
+      // Select all (Ch 1, 2, 3) -> chapter becomes 0.
+      await t.runAsync(() => markChaptersUnread(ref, updated, chapters, allSelected: true));
+      final allCleared = c.read(entriesProvider).value!.first;
+      expect(allCleared.chapter, 0);
+      expect(allCleared.reread, 0);
+      expect(c.read(readChaptersProvider)[e.id], isEmpty);
     });
   });
 

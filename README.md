@@ -22,7 +22,11 @@ from it. The format is `MAJOR.MINOR.PATCH+BUILD`. Bump it in every release:
   Android refuses to install an update whose build number isn't higher than
   the installed one.
 
-Current: **3.9.7+45**. New: Add automatic transient-load retry in reader to prevent false chapter errors.
+Current: **3.9.8+46**. New: Add automatic transient-load retry in reader, fix source picker scrolling with reduced motion, and add Mark as unread to chapter multi-select.
+
+Previous: **3.9.7+45**. New: Add automatic transient-load retry in reader to prevent false chapter errors.
+
+Previous: **3.9.7+45**. New: Add automatic transient-load retry in reader to prevent false chapter errors.
 
 Previous: **3.9.6+44**. New: Add smooth tab change transition.
 

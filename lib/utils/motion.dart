@@ -471,10 +471,6 @@ class PanelScrollPhysics extends BouncingScrollPhysics {
 
   @override
   double applyPhysicsToUserOffset(ScrollMetrics position, double offset) {
-    if (reducedMotion) {
-      if (!position.outOfRange) return offset;
-      return 0.0;
-    }
     if (!position.outOfRange) return offset;
 
     final double overscrollPastStart =
@@ -484,10 +480,20 @@ class PanelScrollPhysics extends BouncingScrollPhysics {
     final double overscrollPast =
         math.max(overscrollPastStart, overscrollPastEnd);
 
-    final bool easing = (overscrollPastStart > 0.0 && offset < 0.0) ||
-        (overscrollPastEnd > 0.0 && offset > 0.0);
+    // Dragging back towards the content.
+    // When past start (pixels < minScrollExtent): offset > 0 increases pixels towards start.
+    // When past end (pixels > maxScrollExtent): offset < 0 decreases pixels towards end.
+    final bool easing = (overscrollPastStart > 0.0 && offset > 0.0) ||
+        (overscrollPastEnd > 0.0 && offset < 0.0);
 
-    if (!easing) return offset;
+    // Coming back is never slowed down or blocked: a list that ends past
+    // its edge (a section collapsed, a filter shortened it, or a fling hit
+    // the end) must scroll straight back with the finger.
+    if (easing) return offset;
+
+    // Pulling further past the edge: no stretch at all with reduced
+    // motion, otherwise more resistance the further it's pulled.
+    if (reducedMotion) return 0.0;
 
     // Derivative of rubberBand(u) expressed in terms of current displacement y:
     // dy/du = c * (R - y)^2 / R^2 (clamped safely below R).

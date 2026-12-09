@@ -14,6 +14,7 @@ import 'package:path_provider/path_provider.dart';
 import '../models/entry.dart';
 import '../models/reader.dart';
 import '../services/chapter_cache.dart';
+import '../services/connectivity.dart';
 import '../services/downloads.dart';
 import '../services/local_store.dart';
 import '../services/page_cache.dart';
@@ -150,6 +151,18 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   late final DownloadsNotifier _downloads;
   AppLifecycleListener? _lifecycle;
 
+  /// The app is hidden (home button, app switcher, screen off). A chapter
+  /// that fails to load while away is almost always the phone cutting the
+  /// network, not the chapter: it isn't shown as an error, it just loads
+  /// again on return ([_reloadOnResume]).
+  bool _inBackground = false;
+  bool _reloadOnResume = false;
+
+  /// Checks for the connection coming back while a "no connection" error
+  /// is on screen, then opens the chapter again by itself.
+  Timer? _reconnectTimer;
+  int _reconnectTry = 0;
+
   /// Layout in use; follows [readingModeProvider] (your pick, or the
   /// title type's default).
   late ReadingMode _mode;
@@ -282,15 +295,36 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       _lifecycle = AppLifecycleListener(
         onInactive: _flush,
         onHide: () {
+          _inBackground = true;
           _flush();
           _stopClock();
         },
-        onPause: _flush,
+        onPause: () {
+          _inBackground = true;
+          _flush();
+        },
         onDetach: _flush,
+        onShow: () => _inBackground = false,
         onResume: () {
+          _inBackground = false;
           _clock.activity();
-          if (mounted && (_error != null || _pages == null)) {
-            _load();
+          if (!mounted) return;
+          // The network needs a moment after the app comes back: forget
+          // the cached "offline" answer and retry a few times.
+          ConnectivityService.invalidate();
+          if (_error != null || _pages == null || _reloadOnResume) {
+            _reloadOnResume = false;
+            _load(patient: true);
+          } else {
+            // Neighbouring chapters that failed while away try again.
+            final retryNext = _nextError != null;
+            final retryPrev = _prevError != null;
+            if (retryNext || retryPrev) {
+              setState(() => _nextError = _prevError = null);
+            }
+            if (retryNext) _appendNext(patient: true);
+            if (retryPrev) _prependPrev(patient: true);
+            _extendIfNeeded(patient: true);
           }
         },
       );
@@ -340,6 +374,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   @override
   void dispose() {
     _lifecycle?.dispose();
+    _reconnectTimer?.cancel();
     _saveTimer?.cancel();
     _scrubTimer?.cancel();
     _scrub.dispose();
@@ -492,6 +527,38 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     return _pageLists.peek(link.sourceId, widget.order[i].key);
   }
 
+  /// While a "no connection" error is showing, asks now and then whether
+  /// the connection is back (5 s, 10 s, 20 s… up to a minute apart) and
+  /// opens the chapter again by itself, so the error doesn't stay on
+  /// screen after the network is fine again.
+  void _watchConnection() {
+    _reconnectTimer?.cancel();
+    if (!mounted) return;
+    final mainOffline = _error != null && _offline;
+    final nextOffline = _nextError != null && _nextError!.startsWith('offline');
+    final prevOffline = _prevError != null && _prevError!.contains('offline');
+    if (!mainOffline && !nextOffline && !prevOffline) return;
+    final wait = ConnectivityService.retryDelay(_reconnectTry++);
+    _reconnectTimer = Timer(wait, () async {
+      if (!mounted || _inBackground) return;
+      final online = await ConnectivityService.isOnline(force: true);
+      if (!mounted) return;
+      if (online) {
+        if (_error != null && _offline) {
+          _load(isRetry: true);
+        }
+        if (_nextError != null && _nextError!.startsWith('offline')) {
+          _retryEdge(next: true);
+        }
+        if (_prevError != null && _prevError!.contains('offline')) {
+          _retryEdge(next: false);
+        }
+      } else {
+        _watchConnection();
+      }
+    });
+  }
+
   /// Chapter [i]'s pages: downloaded files, or the source's images (the
   /// page list fetched ahead of time when there is one). Throws a
   /// [SourceException] with a message fit for the screen.
@@ -523,11 +590,43 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     }
   }
 
+  Future<_Segment?> _fetchSegmentWithRetry(int i,
+      {bool isRetry = false, bool patient = false, int gen = 0}) async {
+    final delays = isRetry
+        ? const <Duration>[]
+        : patient
+            ? const [
+                Duration(milliseconds: 600),
+                Duration(milliseconds: 1500),
+                Duration(milliseconds: 3000),
+              ]
+            : const [Duration(milliseconds: 400)];
+    for (var attempt = 0;; attempt++) {
+      try {
+        return await _fetchSegment(i);
+      } catch (e) {
+        if (!mounted || (gen != 0 && gen != _gen)) return null;
+        final noSource =
+            sourceError(e, 'The source').message.startsWith('Choose a source');
+        if (attempt >= delays.length || noSource) rethrow;
+        await Future<void>.delayed(delays[attempt]);
+        if (!mounted || (gen != 0 && gen != _gen)) return null;
+        if (patient) ConnectivityService.invalidate();
+      }
+    }
+  }
+
   /// Opens chapter [_index] on its own: the first open, Retry, the
   /// chapter buttons, or a new strip. Continuous scrolling then loads the
   /// chapters around it as you scroll.
-  Future<void> _load({bool isRetry = false}) async {
+  ///
+  /// A failed open is tried again before an error shows: once after 400 ms,
+  /// or, with [patient] (the app just came back and the network is still
+  /// waking up), three more times over a few seconds. [isRetry] (you
+  /// tapped Try again) shows the result straight away.
+  Future<void> _load({bool isRetry = false, bool patient = false}) async {
     final gen = ++_gen;
+    _reconnectTimer?.cancel();
     // Leaving this chapter (or retrying it): stop loading its pages.
     _prefetch?.cancel();
     _prefetch = null;
@@ -536,9 +635,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       _evictDecoded(seg.pages);
     }
     _zoom.currentState?.reset(animate: false);
+    final workedMomentsAgo =
+        _active != null && _active!.index == _index && _pages != null;
     setState(() {
-      _pages = null;
-      _active = null;
+      if (!workedMomentsAgo) {
+        _pages = null;
+        _active = null;
+      }
       _error = null;
       _finished = false;
       _settling = false;
@@ -546,34 +649,33 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       _pageOffset = 0;
       _resetEdges();
     });
-    _Segment seg;
+    _Segment? loaded;
+    Object? failure;
     try {
-      seg = await _fetchSegment(_index);
+      loaded = await _fetchSegmentWithRetry(_index,
+          isRetry: isRetry, patient: patient, gen: gen);
     } catch (e) {
       if (!mounted || gen != _gen) return;
-      if (!isRetry) {
-        await Future<void>.delayed(const Duration(milliseconds: 400));
-        if (!mounted || gen != _gen) return;
-        try {
-          seg = await _fetchSegment(_index);
-        } catch (e2) {
-          if (!mounted || gen != _gen) return;
-          final err = sourceError(e2, 'The source');
-          setState(() {
-            _offline = err.offline;
-            _error = err.message;
-          });
-          return;
-        }
-      } else {
-        final err = sourceError(e, 'The source');
-        setState(() {
-          _offline = err.offline;
-          _error = err.message;
-        });
+      failure = e;
+    }
+    if (loaded == null) {
+      // Failed while the app was hidden: say nothing, load again on return.
+      if (_inBackground) {
+        _reloadOnResume = true;
         return;
       }
+      final err = sourceError(failure ?? 'unknown', 'The source');
+      setState(() {
+        _offline = err.offline;
+        if (!workedMomentsAgo) {
+          _error = err.message;
+        }
+      });
+      _watchConnection();
+      return;
     }
+    final seg = loaded;
+    _reconnectTry = 0;
     if (!mounted || gen != _gen) return;
     final pages = seg.pages;
     final start = _startPage.clamp(0, pages.length - 1);
@@ -716,7 +818,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
   // ---- Continuous scrolling ----
 
   /// Loads the chapter after the strip's last one onto the end.
-  Future<void> _appendNext() async {
+  Future<void> _appendNext({bool patient = false, bool isRetry = false}) async {
     final last = _strip.lastIndex;
     if (!_continuous || last == null || _loadingNext || _nextError != null) {
       return;
@@ -726,8 +828,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final gen = _gen;
     setState(() => _loadingNext = true);
     try {
-      final seg = await _fetchSegment(i);
-      if (!mounted || gen != _gen) return;
+      final seg = await _fetchSegmentWithRetry(i,
+          patient: patient, isRetry: isRetry, gen: gen);
+      if (seg == null || !mounted || gen != _gen) return;
       setState(() {
         _strip.append(i, seg);
         _loadingNext = false;
@@ -738,18 +841,24 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       _trimStrip();
     } catch (e) {
       if (!mounted || gen != _gen) return;
+      if (_inBackground) {
+        // Failed while away: retried on return (see onResume).
+        setState(() => _loadingNext = false);
+        return;
+      }
       final err = sourceError(e, 'The source');
       setState(() {
         _loadingNext = false;
         // Chapter name is already on _ChapterBreak above.
         _nextError = err.offline ? 'offline\n${err.message}' : err.message;
       });
+      _watchConnection();
     }
   }
 
   /// Loads the chapter before the strip's first one above it. The strip
   /// grows upwards from its anchor, so what's on screen doesn't move.
-  Future<void> _prependPrev() async {
+  Future<void> _prependPrev({bool patient = false, bool isRetry = false}) async {
     final first = _strip.firstIndex;
     if (!_continuous || first == null || _loadingPrev || _prevError != null) {
       return;
@@ -759,8 +868,9 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
     final gen = _gen;
     setState(() => _loadingPrev = true);
     try {
-      final seg = await _fetchSegment(i);
-      if (!mounted || gen != _gen) return;
+      final seg = await _fetchSegmentWithRetry(i,
+          patient: patient, isRetry: isRetry, gen: gen);
+      if (seg == null || !mounted || gen != _gen) return;
       setState(() {
         _strip.prepend(i, seg);
         _loadingPrev = false;
@@ -771,6 +881,10 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
       _trimStrip();
     } catch (e) {
       if (!mounted || gen != _gen) return;
+      if (_inBackground) {
+        setState(() => _loadingPrev = false);
+        return;
+      }
       final err = sourceError(e, 'The source');
       setState(() {
         _loadingPrev = false;
@@ -778,6 +892,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         _prevError =
             '${widget.order[i].name}\n${err.offline ? 'offline\n' : ''}${err.message}';
       });
+      _watchConnection();
     }
   }
 
@@ -792,7 +907,7 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
         _prevError = null;
       }
     });
-    next ? _appendNext() : _prependPrev();
+    next ? _appendNext(isRetry: true) : _prependPrev(isRetry: true);
   }
 
   /// Decodes the pages you'd see first when scrolling into [seg].
@@ -821,11 +936,13 @@ class _ReaderScreenState extends ConsumerState<ReaderScreen> {
 
   /// After a load or a jump: if the strip ends (or starts) on screen, load
   /// the next (or previous) chapter without waiting for a scroll.
-  void _extendIfNeeded() {
+  void _extendIfNeeded({bool patient = false}) {
     if (!mounted || !_continuous || !_scroll.hasClients) return;
     final pos = _scroll.position;
     if (!pos.hasContentDimensions) return;
-    if (pos.extentAfter < pos.viewportDimension * 2.5) _appendNext();
+    if (pos.extentAfter < pos.viewportDimension * 2.5) {
+      _appendNext(patient: patient);
+    }
   }
 
   /// The strip reached [seg] (it's at the reading line now): it becomes

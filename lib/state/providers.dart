@@ -702,10 +702,31 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     await setChapter(e, target < 0 ? 0 : target, haptic: true);
   }
 
+  /// Adds a reread: the count goes up and the chapter starts over at 0.
+  /// One save, so [withChapterAccounting] banks the chapters read so far
+  /// and Stats keeps them (see test/stats_accounting_test.dart).
+  Future<void> addReread(Entry e) async {
+    final patch = <String, dynamic>{
+      'reread': e.reread + 1,
+      'chapter': 0,
+    };
+    final optimistic = e.copyWith(
+      reread: e.reread + 1,
+      chapter: 0,
+      lastReadAt: DateTime.now(),
+    );
+    await save(e, optimistic, patch);
+    // Continue Reading must not stay on the old chapter.
+    ref.read(readingLinksProvider.notifier).syncToChapter(e.id, 0);
+  }
+
   /// Sets the chapter you're on. Reading anything of a To Read title moves
   /// it into the library automatically; resetting progress back to 0 from
-  /// a started title automatically marks a reread.
-  Future<void> setChapter(Entry e, int next, {bool haptic = false}) async {
+  /// a started title automatically marks a reread, unless
+  /// [countsAsReread] is false (marking chapters unread is a correction,
+  /// not a reread: it takes the chapters off Stats instead).
+  Future<void> setChapter(Entry e, int next,
+      {bool haptic = false, bool countsAsReread = true}) async {
     final max = e.knownChapters;
     if (max != null && max > 0 && next > max) {
       next = max;
@@ -717,7 +738,7 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     if (next > e.chapter && e.status == EntryStatus.toRead) {
       patch['status'] = EntryStatus.reading.label;
       optimistic = optimistic.copyWith(status: EntryStatus.reading);
-    } else if (next == 0 && e.chapter > 0) {
+    } else if (next == 0 && e.chapter > 0 && countsAsReread) {
       final nextReread = e.reread + 1;
       patch['reread'] = nextReread;
       optimistic = optimistic.copyWith(reread: nextReread);

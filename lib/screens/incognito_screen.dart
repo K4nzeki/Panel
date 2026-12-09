@@ -938,8 +938,7 @@ class _IncognitoSeriesMenu extends ConsumerWidget {
             RoundIconButton(
               icon: Icons.add_rounded,
               small: true,
-              onTap: () => run(() => notifier.save(
-                  e, e.copyWith(reread: e.reread + 1))),
+              onTap: () => run(() => notifier.addReread(e)),
             ),
             const SizedBox(width: 12),
             Expanded(
