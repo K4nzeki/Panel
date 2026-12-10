@@ -10,7 +10,7 @@ import 'package:flutter_riverpod/legacy.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/entry.dart';
-import '../models/reader.dart' show ChapterInfo, ReadingLink;
+import '../models/reader.dart' show ChapterInfo, ReadingLink, SourceSeries;
 import '../models/release_prediction.dart' show mergeReleaseDates;
 import '../services/anilist.dart';
 import '../services/background.dart';
@@ -506,9 +506,11 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
   /// from the source) unless [keepCover] is set, and reads its newest chapter.
   Future<void> linkSource(Entry e, SourceManga m, {bool keepCover = false}) async {
     int? latest;
-    try {
-      latest = await ref.read(mangaDexProvider).latestChapter(m.id);
-    } catch (_) {}
+    if (m.sourceId == MangaDexSource.sourceId || MangaDexService.idFrom(m.sourceId) != null) {
+      try {
+        latest = await ref.read(mangaDexProvider).latestChapter(m.id);
+      } catch (_) {}
+    }
     if (!ref.mounted) return;
     // The title may have changed while MangaDex answered (a cover found from
     // the reading source, a chapter read): build on what it is now, so
@@ -538,6 +540,67 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     );
     // The search result had no cover: ask MangaDex for this series' cover.
     if (!useCover) await fillCoverFromSource(e.id);
+  }
+
+  /// Connects an added entry [e] to an installed extension/source.
+  /// If [source] and [series] are provided, links directly.
+  /// Otherwise, searches installed extension sources for an exact/best title match.
+  /// If no installed extension matches, falls back to linking to MangaDex.
+  Future<void> connectSource(
+    Entry e, {
+    ReaderSource? source,
+    SourceSeries? series,
+  }) async {
+    if (source != null) {
+      final s = series ?? SourceSeries(key: source.id, title: e.title);
+      ref.read(readingLinksProvider.notifier).choose(e.id, source, s);
+      await linkSource(
+        e,
+        SourceManga(
+          id: s.key,
+          title: s.title,
+          coverUrl: s.coverUrl ?? e.coverUrl,
+          sourceIdOverride: source.id,
+        ),
+        keepCover: true,
+      );
+      return;
+    }
+
+    final registry = ref.read(readerSourcesProvider);
+    final installed = registry.installed;
+
+    for (final s in installed) {
+      try {
+        final found = await s.search(e.title);
+        final match = found.where((x) => x.title.trim().toLowerCase() == e.title.trim().toLowerCase()).firstOrNull
+            ?? found.firstOrNull;
+        if (match != null) {
+          ref.read(readingLinksProvider.notifier).choose(e.id, s, match);
+          await linkSource(
+            e,
+            SourceManga(
+              id: match.key,
+              title: match.title,
+              coverUrl: match.coverUrl,
+              sourceIdOverride: s.id,
+            ),
+            keepCover: true,
+          );
+          return;
+        }
+      } catch (_) {}
+    }
+
+    try {
+      final md = await ref.read(mangaDexProvider).findExact(e.title);
+      if (md != null) {
+        final mangadex = registry.mangadex;
+        final s = SourceSeries(key: md.id, title: md.title, coverUrl: md.coverUrl);
+        ref.read(readingLinksProvider.notifier).choose(e.id, mangadex, s);
+        await linkSource(e, md, keepCover: true);
+      }
+    } catch (_) {}
   }
 
   /// Stops checking [e] (and stops the background job linking it again).

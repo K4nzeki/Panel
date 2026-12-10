@@ -169,27 +169,20 @@ class _HomeShellState extends ConsumerState<HomeShell> {
               ),
             ),
           Expanded(
-            child: AnimatedSwitcher(
-              duration: AppMotion.dur(context, const Duration(milliseconds: 160)),
-              reverseDuration: AppMotion.dur(context, const Duration(milliseconds: 120)),
-              transitionBuilder: (child, animation) => FadeTransition(
-                opacity: CurvedAnimation(parent: animation, curve: Curves.easeOut),
-                child: child,
-              ),
-              child: KeyedSubtree(
-                key: ValueKey(_index),
-                child: IndexedStack(
-                  index: _index,
-                  children: [
-                    for (var i = 0; i < _pages.length; i++)
-                      // Hidden tabs stay alive but stop ticking (skeletons, spinners).
-                      TickerMode(
-                        enabled: i == _index,
-                        child: _built.contains(i) ? _pages[i] : const SizedBox.shrink(),
-                      ),
-                  ],
-                ),
-              ),
+            // One IndexedStack only: wrapping it in AnimatedSwitcher + a
+            // per-tab KeyedSubtree used to rebuild a second stack during the
+            // fade, so Library/To Read FABs briefly existed twice under the
+            // same heroTag and "Add title" vanished after switching tabs.
+            child: IndexedStack(
+              index: _index,
+              children: [
+                for (var i = 0; i < _pages.length; i++)
+                  // Hidden tabs stay alive but stop ticking (skeletons, spinners).
+                  TickerMode(
+                    enabled: i == _index,
+                    child: _built.contains(i) ? _pages[i] : const SizedBox.shrink(),
+                  ),
+              ],
             ),
           ),
         ],

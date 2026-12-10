@@ -332,14 +332,14 @@ class _ListScreenState extends ConsumerState<ListScreen> {
               },
               child: const Text('Clear filters'),
             ),
-            secondaryAction:
-                status != null && !hasSearch
-                    ? TextButton.icon(
-                      onPressed: () => showAddTitleSheet(context, status: status),
-                      icon: const Icon(Icons.add_rounded),
-                      label: Text('Add ${status.label} title'),
-                    )
-                    : null,
+            secondaryAction: TextButton.icon(
+              onPressed: () => showAddTitleSheet(
+                context,
+                status: status ?? (_isLibrary ? EntryStatus.reading : EntryStatus.toRead),
+              ),
+              icon: const Icon(Icons.add_rounded),
+              label: Text(status != null ? 'Add ${status.label} title' : 'Add title'),
+            ),
           ),
         ),
       ];
@@ -615,6 +615,14 @@ class _Header extends ConsumerWidget {
               )
               : null,
       actions: [
+        IconButton(
+          tooltip: isLibrary ? 'Add title' : 'Add to To Read',
+          onPressed: () => showAddTitleSheet(
+            context,
+            status: isLibrary ? EntryStatus.reading : EntryStatus.toRead,
+          ),
+          icon: const Icon(Icons.add_rounded),
+        ),
         const UpdatesButton(),
         if (!online)
           IconButton(

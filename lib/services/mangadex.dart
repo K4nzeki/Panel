@@ -16,6 +16,7 @@ class SourceManga {
     this.status,
     this.year,
     this.tags = const [],
+    this.sourceIdOverride,
   });
 
   final String id;
@@ -25,9 +26,10 @@ class SourceManga {
   final String? coverUrl;
   final String? status; // ongoing, completed, hiatus, cancelled
   final int? year;
+  final String? sourceIdOverride;
 
   /// Value stored in `entries.source_id`.
-  String get sourceId => '${MangaDexService.prefix}$id';
+  String get sourceId => sourceIdOverride ?? '${MangaDexService.prefix}$id';
 
   SourceManga withCover(String? url) => SourceManga(
         id: id,

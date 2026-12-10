@@ -5,7 +5,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/entry.dart';
+import '../services/sources/reader_source.dart';
 import '../state/providers.dart';
+import '../state/reader.dart';
 import '../theme.dart';
 import '../utils/motion.dart';
 import '../utils/title_case.dart';
@@ -43,7 +45,7 @@ Future<bool> addResult(BuildContext context, WidgetRef ref, SearchResult r,
     return false;
   }
   try {
-    await notifier.add(
+    final entry = await notifier.add(
       title: r.title,
       type: r.type,
       status: status,
@@ -51,6 +53,7 @@ Future<bool> addResult(BuildContext context, WidgetRef ref, SearchResult r,
       author: r.author,
       totalChapters: r.totalChapters,
     );
+    unawaited(notifier.connectSource(entry));
     unawaited(HapticFeedback.lightImpact());
     if (context.mounted) {
       showSnack(context,
@@ -374,6 +377,7 @@ class _ManualFormState extends ConsumerState<_ManualForm> {
   final _chapter = TextEditingController();
   final _link = TextEditingController();
   EntryType _type = EntryType.manga;
+  ReaderSource? _selectedSource;
   bool _saving = false;
 
   @override
@@ -402,7 +406,7 @@ class _ManualFormState extends ConsumerState<_ManualForm> {
     if (link.isNotEmpty && !link.contains('://')) link = 'https://$link';
     setState(() => _saving = true);
     try {
-      await notifier.add(
+      final entry = await notifier.add(
         title: title,
         type: _type,
         status: widget.status,
@@ -410,6 +414,7 @@ class _ManualFormState extends ConsumerState<_ManualForm> {
         author: _author.text.trim().isEmpty ? null : _author.text.trim(),
         readOnUrl: link.isEmpty ? null : link,
       );
+      unawaited(notifier.connectSource(entry, source: _selectedSource));
       if (!mounted) return;
       Navigator.of(context).pop();
       showSnack(context, 'Added “$title”');
@@ -424,6 +429,8 @@ class _ManualFormState extends ConsumerState<_ManualForm> {
   Widget build(BuildContext context) {
     const gap = SizedBox(height: 12);
     final digits = [FilteringTextInputFormatter.digitsOnly];
+    final installedSources = ref.watch(readerSourcesProvider).primary;
+
     return Form(
       key: _form,
       child: ListView(
@@ -461,6 +468,28 @@ class _ManualFormState extends ConsumerState<_ManualForm> {
             onSelectionChanged: (s) => setState(() => _type = s.first),
           ),
           gap,
+          if (installedSources.isNotEmpty) ...[
+            DropdownButtonFormField<ReaderSource?>(
+              value: _selectedSource,
+              decoration: const InputDecoration(
+                labelText: 'Extension / Source (optional)',
+                prefixIcon: Icon(Icons.extension_outlined),
+              ),
+              items: [
+                const DropdownMenuItem<ReaderSource?>(
+                  value: null,
+                  child: Text('Auto-connect to source'),
+                ),
+                for (final s in installedSources)
+                  DropdownMenuItem<ReaderSource?>(
+                    value: s,
+                    child: Text(s.name),
+                  ),
+              ],
+              onChanged: (s) => setState(() => _selectedSource = s),
+            ),
+            gap,
+          ],
           TextFormField(
             controller: _chapter,
             keyboardType: TextInputType.number,
