@@ -162,9 +162,11 @@ class Entry {
   /// *read*): a new chapter coming out only moves this number.
   int? get knownChapters {
     final total = totalChapters, latest = latestChapter;
-    if (total == null || total <= 0) return (latest ?? 0) > 0 ? latest : null;
-    if (latest == null || latest <= total) return total;
-    return latest;
+    final maxKnown = (total == null || total <= 0)
+        ? ((latest ?? 0) > 0 ? latest : null)
+        : ((latest == null || latest <= total) ? total : latest);
+    if (maxKnown == null) return null;
+    return maxKnown > chapter ? maxKnown : chapter;
   }
 
   /// 0..1 progress (chapters read / [knownChapters]), or null when the

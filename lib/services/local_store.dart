@@ -185,8 +185,21 @@ class LocalStore {
   }
 
   /// [patch] uses the same column names as [Entry.toJson].
-  static Entry applyPatch(Entry e, Map<String, dynamic> patch) =>
-      Entry.fromJson({...e.toJson(), ...patch});
+  static Entry applyPatch(Entry e, Map<String, dynamic> patch) {
+    if (patch.containsKey('latest_chapter')) {
+      final val = patch['latest_chapter'];
+      if (val != null) {
+        final newLatest = (val as num).toInt();
+        final currentLatest = e.latestChapter;
+        if (currentLatest != null && currentLatest > newLatest) {
+          final copy = Map<String, dynamic>.from(patch);
+          copy['latest_chapter'] = currentLatest;
+          return Entry.fromJson({...e.toJson(), ...copy});
+        }
+      }
+    }
+    return Entry.fromJson({...e.toJson(), ...patch});
+  }
 
   // ---- Stats (chapters per day, finishes per month) ----
 

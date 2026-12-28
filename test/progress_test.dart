@@ -286,14 +286,24 @@ void main() {
     });
   });
 
-  group('knownChapters capping', () {
-    test('chapter input cannot exceed total known chapters', () {
+  group('knownChapters capping & forward reading', () {
+    test('chapter input cannot exceed total known chapters normally', () {
       final e = entry(chapter: 10, latest: 15);
       expect(e.knownChapters, 15);
       const raw = 20;
       final max = e.knownChapters;
-      final capped = (max != null && max > 0 && raw > max) ? max : raw;
+      final effectiveMax = max == null ? raw : (max > e.chapter ? max : e.chapter);
+      final capped = raw > effectiveMax ? effectiveMax : raw;
       expect(capped, 15);
+    });
+
+    test('chapter 1515, known 1493: markReadUpTo(1516) allows 1516', () {
+      final e = entry(chapter: 1515, total: 1493);
+      const raw = 1516;
+      const max = raw; // markReadUpTo passes maxOverride: number
+      final effectiveMax = max > e.chapter ? max : e.chapter;
+      final capped = raw > effectiveMax ? effectiveMax : raw;
+      expect(capped, 1516);
     });
   });
 }

@@ -107,10 +107,12 @@ class UpdateChecker {
           await _pause();
           final checkedAt = DateTime.now().toUtc().toIso8601String();
           final patch = <String, dynamic>{'latest_checked_at': checkedAt};
-          if (latest != null && latest != e.latestChapter) {
-            patch['latest_chapter'] = latest;
+          if (latest != null) {
             final before = e.latestChapter;
-            if (latest > e.chapter && (before == null || latest > before)) {
+            if (before == null || latest > before) {
+              patch['latest_chapter'] = latest;
+            }
+            if (latest != before && latest > e.chapter && (before == null || latest > before)) {
               updates.add(SeriesUpdate(e, latest));
             }
           }

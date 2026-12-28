@@ -14,6 +14,7 @@ import '../models/reader.dart' show ChapterInfo, ReadingLink, SourceSeries;
 import '../models/release_prediction.dart' show mergeReleaseDates;
 import '../services/anilist.dart';
 import '../services/background.dart';
+import '../services/chapter_cache.dart';
 import '../services/connectivity.dart';
 import '../services/cover_cache.dart';
 import '../services/extension_covers.dart';
@@ -207,6 +208,7 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     unawaited(Future<void>.delayed(const Duration(milliseconds: 800), () async {
       if (!ref.mounted) return;
       _saveCovers(_current);
+      await _runLibraryRepair();
       await refresh();
     }));
     return saved;
@@ -511,6 +513,20 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
         latest = await ref.read(mangaDexProvider).latestChapter(m.id);
       } catch (_) {}
     }
+    final cached = await ChapterCache.read(m.sourceId, m.id);
+    int? cachedLatest;
+    if (cached != null) {
+      for (final c in cached.chapters) {
+        final n = c.number;
+        if (n != null && (cachedLatest == null || n > cachedLatest)) {
+          cachedLatest = n.floor();
+        }
+      }
+    }
+    final resolvedLatest = (latest != null && cachedLatest != null)
+        ? (latest > cachedLatest ? latest : cachedLatest)
+        : (latest ?? cachedLatest);
+
     if (!ref.mounted) return;
     // The title may have changed while MangaDex answered (a cover found from
     // the reading source, a chapter read): build on what it is now, so
@@ -527,13 +543,13 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
       cur,
       cur.copyWith(
         sourceId: Nullable(m.sourceId),
-        latestChapter: Nullable(latest),
+        latestChapter: resolvedLatest == null ? const Nullable(null) : Nullable(resolvedLatest),
         latestCheckedAt: Nullable(now),
         coverUrl: useCover ? Nullable(cover) : null,
       ),
       {
         'source_id': m.sourceId,
-        'latest_chapter': latest,
+        'latest_chapter': resolvedLatest,
         'latest_checked_at': now.toUtc().toIso8601String(),
         if (useCover) 'cover_url': cover,
       },
@@ -622,14 +638,19 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     final cur = _current.where((x) => x.id == e.id).firstOrNull;
     if (cur == null) return;
     final now = DateTime.now();
+    final newLatest = latest != null && (cur.latestChapter == null || latest > cur.latestChapter!)
+        ? latest
+        : cur.latestChapter;
+    final patch = <String, dynamic>{
+      'latest_checked_at': now.toUtc().toIso8601String(),
+      if (newLatest != cur.latestChapter && newLatest != null) 'latest_chapter': newLatest,
+    };
     await save(
       cur,
       cur.copyWith(
-          latestChapter: Nullable(latest), latestCheckedAt: Nullable(now)),
-      {
-        'latest_chapter': latest,
-        'latest_checked_at': now.toUtc().toIso8601String(),
-      },
+          latestChapter: newLatest == null ? const Nullable(null) : Nullable(newLatest),
+          latestCheckedAt: Nullable(now)),
+      patch,
     );
   }
 
@@ -760,10 +781,9 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
   }
 
   Future<void> bumpChapter(Entry e, int by) async {
-    final max = e.knownChapters;
     final raw = e.chapter + by;
-    final target = (max != null && max > 0 && raw > max) ? max : raw;
-    await setChapter(e, target < 0 ? 0 : target, haptic: true);
+    final target = by > 0 ? (raw > e.chapter ? raw : e.chapter) : raw;
+    await setChapter(e, target < 0 ? 0 : target, haptic: true, maxOverride: by > 0 ? target : null);
   }
 
   Future<void> bumpFilteredChapter(Entry e, int by) async {
@@ -812,8 +832,9 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
   /// a started title automatically marks a reread.
   Future<void> setChapter(Entry e, int next, {bool haptic = false, int? maxOverride}) async {
     final max = maxOverride ?? e.knownChapters;
-    if (max != null && max > 0 && next > max) {
-      next = max;
+    final effectiveMax = max == null ? next : (max > e.chapter ? max : e.chapter);
+    if (next > effectiveMax) {
+      next = effectiveMax;
     }
     if (next == e.chapter) return;
     if (haptic) unawaited(HapticFeedback.selectionClick());
@@ -838,6 +859,128 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     }
   }
 
+  Future<void> _runLibraryRepair() async {
+    try {
+      final prefs = ref.read(sharedPrefsProvider);
+      const repairedKey = 'library_repaired_ids_v2';
+      final repairedIds = {...?prefs.getStringList(repairedKey)};
+
+      // 1. Repair main entries
+      final entries = [..._current];
+      for (final e in entries) {
+        if (repairedIds.contains(e.id)) continue;
+        try {
+          final link = ref.read(readingLinksProvider)[e.id];
+          final oldKnown = e.knownChapters;
+
+          int? newest;
+          if (link != null) {
+            final cached = isPreviewId(e.id) ? null : await ChapterCache.read(link.sourceId, link.seriesKey);
+            if (cached != null && cached.chapters.isNotEmpty) {
+              for (final c in cached.chapters) {
+                final n = c.number;
+                if (n != null && (newest == null || n > newest)) newest = n.floor();
+              }
+            } else if (await ConnectivityService.isOnline()) {
+              try {
+                final source = ref.read(readerSourcesProvider).forLink(link);
+                final list = await source.chapters(link.seriesKey);
+                if (list.isNotEmpty) {
+                  if (!isPreviewId(e.id)) {
+                    unawaited(ChapterCache.write(link.sourceId, link.seriesKey, list));
+                  }
+                  for (final c in list) {
+                    final n = c.number;
+                    if (n != null && (newest == null || n > newest)) newest = n.floor();
+                  }
+                }
+              } catch (_) {}
+              await Future<void>.delayed(const Duration(milliseconds: 300));
+            }
+          }
+
+          final newLatest = newest != null && newest > (e.latestChapter ?? 0) ? newest : e.latestChapter;
+          var updated = e;
+          if (newLatest != e.latestChapter && newLatest != null) {
+            updated = updated.copyWith(latestChapter: Nullable(newLatest));
+          }
+
+          if (link != null && link.lastChapterNumber != null) {
+            if (e.reread > 0) {
+              ref.read(readingLinksProvider.notifier).syncToChapter(e.id, 0);
+            } else {
+              final bookmarkNum = link.lastChapterNumber!;
+              final targetChapter = link.lastFinished
+                  ? bookmarkNum.floor()
+                  : (bookmarkNum.floor() - 1).clamp(0, 999999);
+              if (bookmarkNum > updated.chapter &&
+                  (oldKnown == null || updated.chapter >= oldKnown) &&
+                  targetChapter > updated.chapter) {
+                updated = updated.copyWith(chapter: targetChapter);
+              }
+            }
+          }
+
+          if (updated != e) {
+            final index = _current.indexWhere((x) => x.id == e.id);
+            if (index >= 0) {
+              final nextList = [..._current];
+              nextList[index] = updated;
+              _set(nextList);
+            }
+          }
+
+          repairedIds.add(e.id);
+          await prefs.setStringList(repairedKey, repairedIds.toList());
+        } catch (_) {}
+      }
+
+      // 2. Repair Incognito entries
+      try {
+        final incognitoNotifier = ref.read(privateEntriesProvider.notifier);
+        final incognitoEntries = ref.read(privateEntriesProvider).values.toList();
+        for (final e in incognitoEntries) {
+          if (repairedIds.contains(e.id)) continue;
+          try {
+            final link = ref.read(readingLinksProvider)[e.id];
+            final oldKnown = e.knownChapters;
+            int? newest;
+            if (link != null) {
+              final cached = await ChapterCache.read(link.sourceId, link.seriesKey);
+              if (cached != null && cached.chapters.isNotEmpty) {
+                for (final c in cached.chapters) {
+                  final n = c.number;
+                  if (n != null && (newest == null || n > newest)) newest = n.floor();
+                }
+              }
+            }
+            final newLatest = newest != null && newest > (e.latestChapter ?? 0) ? newest : e.latestChapter;
+            var updated = e;
+            if (newLatest != e.latestChapter && newLatest != null) {
+              updated = updated.copyWith(latestChapter: Nullable(newLatest));
+            }
+            if (link != null && link.lastChapterNumber != null && e.reread == 0) {
+              final bookmarkNum = link.lastChapterNumber!;
+              final targetChapter = link.lastFinished
+                  ? bookmarkNum.floor()
+                  : (bookmarkNum.floor() - 1).clamp(0, 999999);
+              if (bookmarkNum > updated.chapter &&
+                  (oldKnown == null || updated.chapter >= oldKnown) &&
+                  targetChapter > updated.chapter) {
+                updated = updated.copyWith(chapter: targetChapter);
+              }
+            }
+            if (updated != e) {
+              incognitoNotifier.save(e, updated);
+            }
+            repairedIds.add(e.id);
+            await prefs.setStringList(repairedKey, repairedIds.toList());
+          } catch (_) {}
+        }
+      } catch (_) {}
+    } catch (_) {}
+  }
+
   bool _isEntrySourceIncognito(String entryId) {
     try {
       final link = ref.read(readingLinksProvider)[entryId];
@@ -855,7 +998,7 @@ class EntriesNotifier extends AsyncNotifier<List<Entry>> {
     if (_isEntrySourceIncognito(entryId)) return;
     final e = _current.where((x) => x.id == entryId).firstOrNull;
     if (e == null || number <= e.chapter) return;
-    await setChapter(e, number);
+    await setChapter(e, number, maxOverride: number);
   }
 
   /// Opening the reader: stamps "last read", and a To Read title you start

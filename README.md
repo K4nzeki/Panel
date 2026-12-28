@@ -22,7 +22,9 @@ from it. The format is `MAJOR.MINOR.PATCH+BUILD`. Bump it in every release:
   Android refuses to install an update whose build number isn't higher than
   the installed one.
 
-Current: **3.9.14+52**. New: (describe this release)
+Current: **3.9.15+53**. New: Fix wrong chapter counts, stuck reading progress, and automatic library repair.
+
+Previous: **3.9.14+52**. New: (describe this release)
 
 Previous: **3.9.13+51**. New: (describe this release)
 

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:panel/models/entry.dart';
+import 'package:panel/services/local_store.dart';
 import 'package:panel/services/mangadex.dart';
 import 'package:panel/services/update_checker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -120,6 +121,42 @@ void main() {
       final updates = await checker.run(const [entry], (_, _) async {}, force: true);
       expect(updates.length, 1);
       expect(updates.single.latest, 20);
+    });
+
+    test('latest 372 + MangaDex returns 177 -> stays 372, no notification', () async {
+      final checker = UpdateChecker(source: _MockMangaDex(177));
+      const entry = Entry(
+        id: '1',
+        title: 'X',
+        type: EntryType.manhwa,
+        status: EntryStatus.reading,
+        chapter: 10,
+        latestChapter: 372,
+        sourceId: 'mangadex:abc',
+      );
+      final patches = <String, Map<String, dynamic>>{};
+      final updates = await checker.run(const [entry], (id, p) async {
+        patches[id] = p;
+      }, force: true);
+      expect(updates, isEmpty);
+      // latest_chapter should not be lowered in patch (should only have latest_checked_at)
+      expect(patches['1']?.containsKey('latest_chapter'), isFalse);
+    });
+
+    test('stale background patch cannot lower latestChapter', () {
+      const entry = Entry(
+        id: '1',
+        title: 'X',
+        type: EntryType.manhwa,
+        status: EntryStatus.reading,
+        chapter: 10,
+        latestChapter: 372,
+        sourceId: 'mangadex:abc',
+      );
+      final patched = LocalStore.applyPatch(entry, {'latest_chapter': 177});
+      expect(patched.latestChapter, 372);
+      final explicitNull = LocalStore.applyPatch(entry, {'latest_chapter': null});
+      expect(explicitNull.latestChapter, isNull);
     });
   });
 }

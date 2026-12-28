@@ -474,10 +474,9 @@ class PrivateEntriesNotifier extends Notifier<Map<String, Entry>> {
   }
 
   Future<void> bumpChapter(Entry e, int by) async {
-    final max = e.knownChapters;
     final raw = e.chapter + by;
-    final target = (max != null && max > 0 && raw > max) ? max : raw;
-    await setChapter(e, target < 0 ? 0 : target);
+    final target = by > 0 ? (raw > e.chapter ? raw : e.chapter) : raw;
+    await setChapter(e, target < 0 ? 0 : target, maxOverride: by > 0 ? target : null);
   }
 
   /// Adds a reread: the count goes up and the chapter starts over at 0.
@@ -493,10 +492,11 @@ class PrivateEntriesNotifier extends Notifier<Map<String, Entry>> {
     ref.read(readingLinksProvider.notifier).syncToChapter(e.id, 0);
   }
 
-  Future<void> setChapter(Entry e, int next) async {
-    final max = e.knownChapters;
-    if (max != null && max > 0 && next > max) {
-      next = max;
+  Future<void> setChapter(Entry e, int next, {int? maxOverride}) async {
+    final max = maxOverride ?? e.knownChapters;
+    final effectiveMax = max == null ? next : (max > e.chapter ? max : e.chapter);
+    if (next > effectiveMax) {
+      next = effectiveMax;
     }
     if (next == e.chapter) return;
     var optimistic = e.copyWith(chapter: next, lastReadAt: DateTime.now());
@@ -546,10 +546,13 @@ class PrivateEntriesNotifier extends Notifier<Map<String, Entry>> {
     final cur = state[e.id];
     if (cur == null) return;
     final now = DateTime.now();
+    final newLatest = latest != null && (cur.latestChapter == null || latest > cur.latestChapter!)
+        ? latest
+        : cur.latestChapter;
     await save(
       cur,
       cur.copyWith(
-        latestChapter: latest == null ? const Nullable(null) : Nullable(latest),
+        latestChapter: newLatest == null ? const Nullable(null) : Nullable(newLatest),
         latestCheckedAt: Nullable(now),
       ),
     );
@@ -1100,6 +1103,25 @@ class ChaptersNotifier extends Notifier<ChapterList> {
     if (cached != null && cached.chapters.isNotEmpty) {
       state = ChapterList(
           chapters: cached.chapters, fetchedAt: cached.fetchedAt, loading: true);
+      double? newest;
+      for (final c in cached.chapters) {
+        final n = c.number;
+        if (n != null && (newest == null || n > newest)) newest = n;
+      }
+      if (newest != null && !entryId.startsWith(privateEntryPrefix)) {
+        unawaited(ref
+            .read(entriesProvider.notifier)
+            .noteLatestFromReader(entryId, newest.floor()));
+      }
+      if (entryId.startsWith(privateEntryPrefix)) {
+        ref
+            .read(privateEntriesProvider.notifier)
+            .noteReleases(entryId, cached.chapters, latest: newest?.floor());
+      } else {
+        unawaited(ref
+            .read(entriesProvider.notifier)
+            .noteReleaseDates(entryId, cached.chapters));
+      }
     }
     await _fetch(gen);
   }
@@ -1356,6 +1378,19 @@ FilteredChaptersInfo getFilteredChaptersInfo(
     }
   }
 
+  double? maxAllNum;
+  for (final c in allChapters) {
+    if (c.number != null) {
+      if (maxAllNum == null || c.number! > maxAllNum) {
+        maxAllNum = c.number;
+      }
+    }
+  }
+  final latestCh = entry.latestChapter;
+  final effectiveLatest = (latestCh != null && maxAllNum != null)
+      ? (latestCh > maxAllNum.floor() ? latestCh : maxAllNum.floor())
+      : (latestCh ?? maxAllNum?.floor());
+
   return FilteredChaptersInfo(
     allChapters: allChapters,
     filteredChapters: shown,
@@ -1364,7 +1399,7 @@ FilteredChaptersInfo getFilteredChaptersInfo(
     unfilteredTotal: entry.knownChapters ?? allChapters.length,
     filteredTotal: order.length,
     latestFilteredChapter: latestNum,
-    unfilteredLatest: entry.latestChapter,
+    unfilteredLatest: effectiveLatest,
     isFiltered: isFiltered,
   );
 }
